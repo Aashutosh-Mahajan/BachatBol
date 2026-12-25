@@ -1,0 +1,116 @@
+{
+  "_about": "Every line with a verdict or a number. Code fills the fields; the AI never writes these. money is formatted in rupees, date as a spoken date. reviewed_by stays null until a fluent reader approves the language.",
+  "languages": {"en-IN": {"reviewed_by": null}, "hi-IN": {"reviewed_by": null}},
+  "sentences": {
+    "buy_within_today": {
+      "fields": {"item": "text", "price": "money"},
+      "en-IN": "Yes, buy it. {item} at {price} fits what is safe to spend today.",
+      "hi-IN": "हाँ, ले लीजिए। {item} की कीमत {price} है, जो आज के सुरक्षित खर्च में आती है।"
+    },
+    "buy_spare_money": {
+      "fields": {"item": "text", "price": "money", "essentials": "money"},
+      "en-IN": "Yes, buy it. {item} at {price} fits your spare money until payday, and {essentials} stays aside for essentials.",
+      "hi-IN": "हाँ, ले लीजिए। {item} की कीमत {price} है, जो अगली आमदनी तक आपके अतिरिक्त पैसों में आती है। ज़रूरी खर्च के लिए {essentials} अलग रहेंगे।"
+    },
+    "buy_effect": {
+      "fields": {"before": "money", "after": "money"},
+      "en-IN": "Safe to spend today goes from {before} to {after}.",
+      "hi-IN": "आज का सुरक्षित खर्च {before} से घटकर {after} हो जाएगा।"
+    },
+    "buy_caution": {
+      "fields": {"left": "money"},
+      "en-IN": "Careful: this uses more than half your spare money. {left} of it will be left until payday.",
+      "hi-IN": "ध्यान दें: इसमें आपके आधे से ज़्यादा अतिरिक्त पैसे लग जाएँगे। अगली आमदनी तक उनमें से {left} बचेंगे।"
+    },
+    "buy_essential": {
+      "fields": {"item": "text", "price": "money"},
+      "en-IN": "Yes, buy it. {item} at {price} fits today's essentials.",
+      "hi-IN": "हाँ, ले लीजिए। {item} की कीमत {price} है, जो आज के ज़रूरी खर्च में आती है।"
+    },
+    "wait_until": {
+      "fields": {"item": "text", "price": "money", "date": "date"},
+      "en-IN": "Wait until {date}. {item} at {price} is more than what is safe today, but it should fit by then if you spend nothing else.",
+      "hi-IN": "{date} तक रुकिए। {item} की कीमत {price} है, जो आज के सुरक्षित खर्च से ज़्यादा है। अगर और कोई खर्च न हो, तो तब तक यह आपके बजट में आ जाएगा।"
+    },
+    "wait_next_income": {
+      "fields": {"item": "text", "price": "money", "date": "date"},
+      "en-IN": "Wait for your next income on {date}. {item} at {price} would use money kept for essentials now. This is an estimate.",
+      "hi-IN": "{date} को अगली आमदनी आने तक रुकिए। {item} की कीमत {price} है, और अभी लेने पर ज़रूरी खर्च के पैसे लग जाएँगे। यह एक अनुमान है।"
+    },
+    "skip": {
+      "fields": {"item": "text", "price": "money"},
+      "en-IN": "Skip it for now. {item} at {price} does not fit your money this month. You can make it a goal instead.",
+      "hi-IN": "अभी रहने दीजिए। {item} की कीमत {price} है, जो इस बार के बजट में नहीं आती। चाहें तो इसे अपना लक्ष्य बना लीजिए।"
+    },
+    "essential_over_limit": {
+      "fields": {"limit": "money"},
+      "en-IN": "That is over today's limit for essentials, which is {limit}.",
+      "hi-IN": "यह आज के ज़रूरी खर्च की सीमा से ज़्यादा है। आज की सीमा {limit} है।"
+    },
+    "ask_balance": {
+      "fields": {},
+      "en-IN": "I need your bank balance before I can answer.",
+      "hi-IN": "जवाब देने से पहले मुझे आपका बैंक बैलेंस चाहिए।"
+    },
+    "ask_fresh_balance": {
+      "fields": {},
+      "en-IN": "Your balance is more than a week old. Please update it so I can answer.",
+      "hi-IN": "आपका बैलेंस एक हफ़्ते से ज़्यादा पुराना है। जवाब के लिए कृपया इसे अपडेट कीजिए।"
+    },
+    "ask_next_income_date": {
+      "fields": {},
+      "en-IN": "When is your next income expected? I need the date before I can answer.",
+      "hi-IN": "आपकी अगली आमदनी कब आएगी? जवाब देने से पहले मुझे तारीख चाहिए।"
+    },
+    "home_safe_today": {
+      "fields": {"safe": "money"},
+      "en-IN": "You can safely spend {safe} today.",
+      "hi-IN": "आज आप {safe} तक आराम से खर्च कर सकते हैं।"
+    },
+    "home_essentials_covered": {
+      "fields": {},
+      "en-IN": "Essentials covered, nothing extra today.",
+      "hi-IN": "ज़रूरी खर्च के पैसे अलग हैं, पर आज और कुछ खर्च न करें।"
+    },
+    "home_nothing_left": {
+      "fields": {},
+      "en-IN": "Nothing is safe to spend today.",
+      "hi-IN": "आज खर्च करने के लिए कोई सुरक्षित रकम नहीं है।"
+    },
+    "home_tight_month": {
+      "fields": {"short": "money", "guide": "money"},
+      "en-IN": "You are {short} short for essentials. Try to keep to about {guide} a day until payday.",
+      "hi-IN": "ज़रूरी खर्च के लिए {short} कम पड़ रहे हैं। अगली आमदनी तक रोज़ लगभग {guide} में काम चलाने की कोशिश कीजिए।"
+    },
+    "spoken_item": {
+      "fields": {},
+      "en-IN": "This item",
+      "hi-IN": "इस चीज़"
+    },
+    "please_clarify": {
+      "fields": {},
+      "en-IN": "I did not understand that. Please say it again, with the item and the price.",
+      "hi-IN": "मैं समझ नहीं पाया। कृपया चीज़ का नाम और कीमत फिर से बताइए।"
+    },
+    "cannot_move_money": {
+      "fields": {},
+      "en-IN": "I can't move money or make payments. I can only help you track and plan.",
+      "hi-IN": "मैं पैसे नहीं भेज सकता और भुगतान नहीं कर सकता। मैं सिर्फ़ हिसाब रखने और योजना बनाने में मदद कर सकता हूँ।"
+    },
+    "outage_voice": {
+      "fields": {},
+      "en-IN": "Voice is not available right now. Here is the answer in text.",
+      "hi-IN": "अभी आवाज़ उपलब्ध नहीं है। जवाब यहाँ लिखा है।"
+    },
+    "outage_ai": {
+      "fields": {},
+      "en-IN": "Smart features are not available right now. You can still type your spending and see what is safe to spend.",
+      "hi-IN": "अभी कुछ सुविधाएँ उपलब्ध नहीं हैं। आप खर्च लिखकर जोड़ सकते हैं और आज का सुरक्षित खर्च देख सकते हैं।"
+    },
+    "demo_limit": {
+      "fields": {},
+      "en-IN": "The demo's live voice limit is used up. This is a recorded sample.",
+      "hi-IN": "डेमो में लाइव आवाज़ की सीमा पूरी हो गई है। यह पहले से रिकॉर्ड किया हुआ नमूना है।"
+    }
+  }
+}

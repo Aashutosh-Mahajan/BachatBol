@@ -1,0 +1,27 @@
+{
+  "name": "bachatbol-web",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "npx --yes serve out -l 4173",
+    "lint": "next lint",
+    "test:retry": "node --experimental-strip-types scripts/retry-key.test.mjs",
+    "test:ist": "node --experimental-strip-types scripts/ist-time.test.mjs"
+  },
+  "dependencies": {
+    "next": "15.5.9",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.3",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3"
+  }
+}

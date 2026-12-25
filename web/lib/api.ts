@@ -1,0 +1,88 @@
+import type { Lang } from "./copy";
+import { joinApiUrl } from "./apiUrl";
+import { mockFetch } from "./mock";
+import { clearSession, getToken } from "./session";
+
+const EXPIRED_KEY = "bachatbol.sessionExpired";
+
+function expireSession() {
+  if (typeof window === "undefined") return;
+  clearSession();
+  sessionStorage.setItem(EXPIRED_KEY, "1");
+  if (window.location.pathname !== "/") window.location.replace("/");
+}
+
+export { joinApiUrl };
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function apiBase(): string | null {
+  const base = process.env.NEXT_PUBLIC_API_BASE;
+  if (!base) return null;
+  return base.replace(/\/+$/, "");
+}
+
+export function usingMock(): boolean {
+  return apiBase() == null;
+}
+
+export async function api<T>(
+  path: string,
+  options: {
+    method?: string;
+    body?: unknown;
+    lang: Lang;
+    idempotent?: boolean;
+    idempotencyKey?: string;
+    version?: number;
+  },
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+  else if (options.idempotent) {
+    throw new Error("IDEMPOTENCY_KEY_REQUIRED");
+  }
+  if (options.version != null) headers["If-Match"] = String(options.version);
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false && usingMock()) {
+    return mockFetch(
+      path,
+      { method: options.method, headers, body: options.body ? JSON.stringify(options.body) : undefined },
+      options.lang,
+    ) as Promise<T>;
+  }
+
+  if (usingMock()) {
+    return mockFetch(
+      path,
+      { method: options.method, headers, body: options.body ? JSON.stringify(options.body) : undefined },
+      options.lang,
+    ) as Promise<T>;
+  }
+
+  const response = await fetch(joinApiUrl(apiBase() ?? "", path), {
+    method: options.method ?? "GET",
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  if (response.status === 204) return null as T;
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 401 && path !== "/demo/session") expireSession();
+    const message = data?.error?.message ?? `HTTP ${response.status}`;
+    throw new ApiError(message, response.status);
+  }
+  return data as T;
+}

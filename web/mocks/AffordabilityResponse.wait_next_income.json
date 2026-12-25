@@ -1,0 +1,37 @@
+{
+  "verdict_id": "00000000-0000-4000-8000-000000000025",
+  "verdict": "WAIT",
+  "wait_until": "2027-01-25",
+  "wait_is_estimate": true,
+  "reason_code": "fits_next_cycle",
+  "missing": [],
+  "essential": false,
+  "price_paise": 2000000,
+  "safe_today_paise": 100000,
+  "safe_today_after_paise": null,
+  "essentials_set_aside_paise": 1200000,
+  "essential_limit_today_paise": 40000,
+  "left_after_paise": -200000,
+  "lines": [
+    {
+      "key": "pool",
+      "amount_paise": 3000000
+    },
+    {
+      "key": "essentials",
+      "amount_paise": -1200000
+    },
+    {
+      "key": "price",
+      "amount_paise": -2000000
+    }
+  ],
+  "caution": false,
+  "reply_text": "Wait for your next income on 25 January. A laptop at ₹20,000 would use money kept for essentials now. This is an estimate.",
+  "coach_text": null,
+  "verify_status": "fallback",
+  "as_of": "2026-12-26T09:15:00+05:30",
+  "balance_age_minutes": 0,
+  "is_stale": false,
+  "ledger_version": 12
+}

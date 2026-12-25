@@ -1,0 +1,203 @@
+:root {
+  --ink: #1b2a24;
+  --ink-soft: #3d5248;
+  --paper: #f3ead7;
+  --paper-2: #e7dcc4;
+  --leaf: #1f6b4a;
+  --leaf-deep: #0f3d2c;
+  --saffron: #c9842a;
+  --clay: #a33b32;
+  --line: #cbb892;
+  --card: #fff8ea;
+  --shadow: 0 18px 40px rgba(27, 42, 36, 0.12);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100dvh;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 500px at 10% -10%, #f7e7c2 0%, transparent 55%),
+    radial-gradient(900px 400px at 110% 0%, #d7eadc 0%, transparent 50%),
+    var(--paper);
+  font-family: "Nunito Sans", "Noto Sans Devanagari", sans-serif;
+}
+
+a { color: inherit; }
+button, input, select { font: inherit; }
+
+.phone {
+  width: min(430px, 100%);
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: 18px 16px 140px;
+}
+
+.brand {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.brand h1 {
+  font-family: Fraunces, "Noto Serif Devanagari", serif;
+  font-size: 2rem;
+  margin: 0;
+  letter-spacing: -0.03em;
+}
+.brand small { color: var(--ink-soft); }
+
+.banner {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border: 1px dashed var(--saffron);
+  background: #fff3d8;
+  color: #6a4a12;
+  border-radius: 12px;
+  font-size: 0.92rem;
+}
+
+.hero {
+  margin-top: 28px;
+  padding: 22px 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+}
+.hero p { color: var(--ink-soft); line-height: 1.45; }
+
+.btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: var(--leaf-deep);
+  color: #f7f1e4;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn.secondary {
+  background: transparent;
+  color: var(--leaf-deep);
+  border: 1px solid var(--leaf);
+}
+.btn.danger { background: var(--clay); }
+.btn:disabled { opacity: 0.55; cursor: wait; }
+
+.row { display: flex; gap: 8px; }
+.row .btn { width: auto; flex: 1; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 16px;
+  margin-top: 14px;
+}
+.safe {
+  font-family: Fraunces, "Noto Serif Devanagari", serif;
+  font-size: 2.4rem;
+  margin: 6px 0 0;
+}
+.muted { color: var(--ink-soft); }
+.warn { color: var(--clay); }
+
+.lines { list-style: none; padding: 0; margin: 8px 0 0; }
+.lines li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--paper-2);
+}
+
+.tx {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--paper-2);
+}
+.tx strong { font-size: 1.05rem; }
+.chip {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e5f3ea;
+  color: var(--leaf-deep);
+  font-size: 0.78rem;
+}
+
+label { display: block; margin: 12px 0 6px; font-weight: 700; }
+input, select {
+  width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.check { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.check input { width: auto; }
+
+.nav {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: min(430px, calc(100% - 16px));
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 8px;
+  background: rgba(15, 61, 44, 0.94);
+  border-radius: 18px;
+}
+.nav a {
+  text-decoration: none;
+  color: #f3ead7;
+  text-align: center;
+  padding: 10px 4px;
+  border-radius: 12px;
+  font-size: 0.82rem;
+}
+.nav a.active { background: #1f6b4a; }
+
+.verdict-card {
+  scroll-margin-bottom: 120px;
+  margin-bottom: 24px;
+}
+.verdict {
+  font-family: Fraunces, serif;
+  font-size: 2rem;
+  margin: 0;
+}
+.verdict.BUY { color: var(--leaf); }
+.verdict.WAIT { color: var(--saffron); }
+.verdict.SKIP, .verdict.ASK { color: var(--clay); }
+
+.samples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.samples button {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.lang {
+  display: flex;
+  gap: 6px;
+}
+.lang button {
+  border: 1px solid var(--line);
+  background: transparent;
+  border-radius: 999px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.lang button.on { background: var(--leaf-deep); color: #fff; border-color: var(--leaf-deep); }
