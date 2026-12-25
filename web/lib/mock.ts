@@ -22,6 +22,7 @@ import skipEssential from "@/mocks/AffordabilityResponse.skip_essential_over_lim
 import askBalance from "@/mocks/AffordabilityResponse.ask_balance.json";
 import speechText from "@/mocks/SpeechResponse.text_only.json";
 import sentences from "@/mocks/sentences.json";
+import { showDate } from "./dates";
 import type {
   AffordabilityRequest,
   AffordabilityResponse,
@@ -155,7 +156,7 @@ function sentence(id: string, lang: Lang, fields: Record<string, string> = {}): 
   };
   const row = table.sentences[id];
   if (!row) return "";
-  return fill(row[lang] ?? row["en-IN"], fields);
+  return fill((row as Record<string, string>)[lang] ?? row["en-IN"], fields);
 }
 
 function homeMessage(safe: SafeToSpend, lang: Lang): string {
@@ -222,11 +223,7 @@ function localizeBuy(response: AffordabilityResponse, lang: Lang, item: string):
   } else if (response.reason_code === "within_safe_today") {
     reply = sentence("buy_within_today", lang, { item, price });
   } else if (response.verdict === "WAIT" && response.wait_until) {
-    const date = new Intl.DateTimeFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
-      day: "numeric",
-      month: "long",
-      timeZone: "Asia/Kolkata",
-    }).format(new Date(response.wait_until + "T00:00:00+05:30"));
+    const date = showDate(new Date(response.wait_until + "T00:00:00+05:30"), lang, { month: "long" }, "Asia/Kolkata");
     reply = response.wait_is_estimate
       ? sentence("wait_next_income", lang, { item, price, date })
       : sentence("wait_until", lang, { item, price, date });

@@ -1,6 +1,5 @@
 /** Pure helpers for the demo's sample alerts. Mirrors evals/e2e/run_e2e.py. */
 import type { CaptureNotification, CaptureResult } from "./contracts";
-import type { Lang } from "./copy";
 
 export type SampleUpload = Pick<
   CaptureNotification,
@@ -99,7 +98,7 @@ const hi: Copy = {
   blocked: "फ़ोन पर ही रोका गया (रिकॉर्ड किया नतीजा)। कुछ नहीं भेजा गया।",
 };
 
-export const sampleCopy: Record<Lang, Copy> = { "en-IN": en, "hi-IN": hi };
+export const sampleCopy: Record<"en-IN" | "hi-IN", Copy> = { "en-IN": en, "hi-IN": hi };
 
 /** Which line to show. It always follows what the server answered. */
 export function resultKey(sample: Sample, outcomes: Outcome[]): string {

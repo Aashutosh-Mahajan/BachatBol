@@ -1,10 +1,11 @@
-import type { Lang } from "./copy";
+import { fill, type Lang } from "./copy";
+import { numberLocale, showDate } from "./dates";
 
 /** Display only. Does not apply money rules. */
 export function formatPaise(paise: number, lang: Lang): string {
   const rupees = paise / 100;
   const fraction = paise % 100 === 0 ? 0 : 2;
-  return new Intl.NumberFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
+  return new Intl.NumberFormat(numberLocale(lang), {
     style: "currency",
     currency: "INR",
     minimumFractionDigits: fraction,
@@ -13,29 +14,16 @@ export function formatPaise(paise: number, lang: Lang): string {
 }
 
 export function formatAge(minutes: number | null, lang: Lang): string {
-  if (minutes == null) {
-    return lang === "hi-IN" ? "बैलेंस का समय अज्ञात" : "Balance age unknown";
-  }
-  if (minutes < 60) {
-    return lang === "hi-IN" ? `${minutes} मिनट पहले` : `${minutes} min ago`;
-  }
+  if (minutes == null) return fill(lang, "ageUnknown", {});
+  if (minutes < 60) return fill(lang, "ageMinutes", { n: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) {
-    return lang === "hi-IN" ? `${hours} घंटे पहले` : `${hours} h ago`;
-  }
+  if (hours < 48) return fill(lang, "ageHours", { n: hours });
   const days = Math.floor(hours / 24);
-  return lang === "hi-IN" ? `${days} दिन पहले` : `${days} days ago`;
+  return fill(lang, "ageDays", { n: days });
 }
 
 export function formatWhen(iso: string, lang: Lang): string {
-  const date = new Date(iso);
-  return new Intl.DateTimeFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Asia/Kolkata",
-  }).format(date);
+  return showDate(new Date(iso), lang, { month: "short", time: true }, "Asia/Kolkata");
 }
 
 export { toIstIso } from "./ist";

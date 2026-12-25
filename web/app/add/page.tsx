@@ -74,7 +74,7 @@ function AddForm() {
     event.preventDefault();
     const amount_paise = parseRupeesToPaise(amount);
     if (amount_paise == null || amount_paise <= 0) {
-      setError(lang === "hi-IN" ? "रकम सही लिखें।" : "Enter a valid amount.");
+      setError(t(lang, "amountInvalid"));
       return;
     }
     setBusy(true);

@@ -1,5 +1,4 @@
-/* Anek Latin and Anek Devanagari, SIL Open Font License 1.1, see OFL.txt. Cut down from the originals.
-   The ascent and descent settings centre text in buttons and rows. */
+/* Anek Latin, SIL Open Font License 1.1, see OFL.txt. Other scripts load only for the chosen language. */
 @font-face {
   font-family: "Anek";
   src: url("/fonts/anek-latin.woff2") format("woff2");
@@ -10,16 +9,4 @@
   descent-override: 33%;
   line-gap-override: 0%;
   unicode-range: U+0020-007E, U+00A0, U+00B7, U+2013-2014, U+2018-201D, U+2026, U+2192, U+2212, U+20B9;
-}
-/* One weight and width only, declared for all of them so the browser does not fake a bold. */
-@font-face {
-  font-family: "Anek";
-  src: url("/fonts/anek-devanagari.woff2") format("woff2");
-  font-weight: 400 600;
-  font-stretch: 100% 125%;
-  font-display: swap;
-  ascent-override: 98%;
-  descent-override: 33%;
-  line-gap-override: 0%;
-  unicode-range: U+0900-0970, U+200C-200D, U+25CC;
 }

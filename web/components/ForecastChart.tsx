@@ -37,7 +37,7 @@ export function ForecastChart({ forecast, today, lang }: { forecast: Forecast; t
       <div className="days" aria-hidden="true" style={{ gap: bars.length > 14 ? 2 : undefined }}>
         {bars.map((bar, index) => (
           <span key={bar.date}>
-            {labels.includes(index) ? <em className={place(index)}>{dayLabel(bar.date, today, lang)}</em> : null}
+            {labels.includes(index) ? <em className={place(index)}>{dayLabel(bar.date, today, lang, t(lang, "pickToday"))}</em> : null}
           </span>
         ))}
       </div>
