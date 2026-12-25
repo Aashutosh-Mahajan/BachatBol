@@ -12,11 +12,12 @@ class Settings:
     database_url: str = field(repr=False)
     static_dir: Path | None = None
     demo_limit: int = 100
-    speech_ip_limit: int = 300
+    speech_ip_limit: int = 60
     speech_user_limit: int = 5
-    account_limit: int = 5
+    account_limit: int = 30
     agent_user_limit: int = 20
     agent_ip_limit: int = 300
+    accounts_daily: int = 1000
 
     @classmethod
     def from_env(cls):
@@ -30,6 +31,7 @@ class Settings:
             int(os.getenv("ACCOUNTS_PER_HOUR", cls.account_limit)),
             int(os.getenv("AGENTS_PER_USER_PER_HOUR", cls.agent_user_limit)),
             int(os.getenv("AGENTS_PER_IP_PER_HOUR", cls.agent_ip_limit)),
+            int(os.getenv("ACCOUNTS_PER_DAY", cls.accounts_daily)),
         )
 
     def connect(self):

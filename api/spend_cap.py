@@ -15,8 +15,11 @@ def _amount(value):
 
 
 class PostgresSpendCapStore:
-    def __init__(self, settings: Settings, daily_cap_paise=0, *, clock=None):
+    def __init__(
+        self, settings: Settings, daily_cap_paise=0, *, clock=None, speech_network=None
+    ):
         self.settings = settings
+        self.speech_network = speech_network
         self.daily_cap_paise = _amount(daily_cap_paise)
         self.clock = clock or (lambda: datetime.now(UTC))
 
@@ -47,6 +50,25 @@ class PostgresSpendCapStore:
                     cap_paise=self.daily_cap_paise,
                     day_ist=day,
                 )
+            if self.speech_network:
+                # Charge attempts against a conservative network allowance even
+                # if the provider fails. The global counter still settles normally.
+                allowance = self.daily_cap_paise // 5
+                attempts = db.execute(
+                    """INSERT INTO quota(scope,bucket,used)
+                    VALUES (%s,%s::date::timestamp AT TIME ZONE 'Asia/Kolkata',%s)
+                    ON CONFLICT(scope,bucket) DO UPDATE SET used=quota.used+excluded.used
+                    RETURNING used""",
+                    ("speech:daily:" + self.speech_network, day, amount),
+                ).fetchone()[0]
+                if attempts > allowance:
+                    raise SpendCapExceededError(
+                        "Network speech allowance reached",
+                        requested_paise=amount,
+                        spent_paise=attempts - amount,
+                        cap_paise=allowance,
+                        day_ist=day,
+                    )
             key = uuid4()
             db.execute(
                 "UPDATE spend_days SET used_paise=used_paise+%s WHERE day_ist=%s",

@@ -11,6 +11,9 @@
     "AccountSession": {
       "$ref": "#/$defs/AccountSession"
     },
+    "RecoveryCode": {
+      "$ref": "#/$defs/RecoveryCode"
+    },
     "Profile": {
       "$ref": "#/$defs/Profile"
     },
@@ -3113,6 +3116,23 @@
         "daily_essentials_paise"
       ],
       "title": "Profile",
+      "type": "object"
+    },
+    "RecoveryCode": {
+      "additionalProperties": false,
+      "properties": {
+        "recovery_code": {
+          "maxLength": 64,
+          "minLength": 26,
+          "pattern": "^[- ]*([0-9A-HJKMNP-TV-Za-hjkmnp-tv-z][- ]*){26}$",
+          "title": "Recovery Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recovery_code"
+      ],
+      "title": "RecoveryCode",
       "type": "object"
     },
     "SafeToSpend": {

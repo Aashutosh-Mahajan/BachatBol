@@ -40,7 +40,7 @@ def register_errors(app: FastAPI):
                     "code": exc.code,
                     "message": message,
                     "details": exc.details,
-                    "request_id": str(uuid4()),
+                    "request_id": request.scope.get("request_id") or str(uuid4()),
                     "retryable": exc.status in (429, 503),
                     "retry_after_s": exc.retry_after,
                 }
@@ -96,3 +96,5 @@ def register_errors(app: FastAPI):
     @app.exception_handler(Exception)
     async def internal(request: Request, exc: Exception):
         return await error(request, ApiError(500, "INTERNAL", "Internal server error"))
+
+    return error

@@ -2,5 +2,5 @@
   "account_id": "00000000-0000-4000-8000-000000000016",
   "token": "example-only-not-a-credential-00000000000000",
   "is_demo": false,
-  "warning": "If you lose this token, you cannot recover this account."
+  "warning": "Without a saved recovery code, you cannot recover a lost account."
 }

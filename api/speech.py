@@ -104,7 +104,9 @@ def say(
             settings.speech_ip_limit,
         ):
             return reply("RATE_LIMITED")
-    budget = PostgresSpendCapStore(settings, cap)
+    budget = PostgresSpendCapStore(
+        settings, cap, speech_network=sha256(ip.encode()).hexdigest()
+    )
     with SarvamClient(spend_cap=budget) as client:
         speaker = None
         if (

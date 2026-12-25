@@ -69,6 +69,10 @@ class DemoSession(Model):
     is_demo: Literal[True]
 
 
+class RecoveryCode(Model):
+    recovery_code: str = Field(pattern=r"^[- ]*([0-9A-HJKMNP-TV-Za-hjkmnp-tv-z][- ]*){26}$", min_length=26, max_length=64, repr=False)
+
+
 class AccountSession(Model):
     account_id: UUID
     token: str = Field(min_length=43)
@@ -799,7 +803,7 @@ HTTP_STATUS: dict[str, int] = {
 
 # Everything that crosses the wire on its own. Order is the order in types.ts.
 WIRE_MODELS: tuple[type[Model], ...] = (
-    DemoSession, AccountSession, Profile, ConsentRequest, CaptureNotification, CaptureManual,
+    DemoSession, AccountSession, RecoveryCode, Profile, ConsentRequest, CaptureNotification, CaptureManual,
     CaptureVoiceMeta, CaptureImageMeta, CaptureResult, CaptureStatus,
     TransactionDetail, TransactionList, DraftList, DraftConfirm, SafeToSpend,
     AffordabilityRequest, AffordabilityResponse, SpeechRequest, SpeechResponse,

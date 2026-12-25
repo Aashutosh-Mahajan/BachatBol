@@ -22,7 +22,9 @@ python -m pytest contracts
 
 | Endpoint | Request | Response |
 |---|---|---|
-| POST /account | none | AccountSession (200, account_id UUID for Android ownerId only, token shown once, valid until deletion, cannot be recovered) |
+| POST /account | none | AccountSession (200, account_id UUID for Android ownerId only, token shown once, valid until recovery or deletion) |
+| POST /account/recovery-code | private bearer, no body | RecoveryCode (200, shown once, replaces any previous code, 26 Crockford Base32 characters, ignores spaces, hyphens and case) |
+| POST /account/recover | RecoveryCode as JSON, no bearer required | AccountSession (200, consumes the code and ends all previous sessions). Request a fresh code after recovery. |
 | DELETE /account | bearer token only | 204, subsequent use returns 401 |
 | POST /demo/session | none | DemoSession |
 | GET, PUT /profile | Profile | Profile |
@@ -58,7 +60,7 @@ Any error is an ErrorResponse; `HTTP_STATUS` in `models.py` maps codes to status
 ## Rules
 
 - Send the session as `Authorization: Bearer <token>`.
-- Every POST except `/demo/session` and `/account` carries an `Idempotency-Key` UUID. Same key and body: the saved result. Same key, other body: 409.
+- Every POST except `/demo/session`, `/account`, `/account/recovery-code`, `/account/recover` and `/forecast` carries an `Idempotency-Key` UUID. Same key and body: the saved result. Same key, other body: 409.
 - Undo, split, confirm and reject send `If-Match: <version>`. An old version gets 409.
 - PUT and DELETE on bills and goals, and POST /bills/{id}/paid, also send `If-Match: <version>`. PUT and DELETE need no `Idempotency-Key`.
 - POST /forecast only reads, so it needs no `Idempotency-Key`. The purchase is in the body because addresses end up in server logs.

@@ -46,7 +46,8 @@ def client(monkeypatch):
 
     monkeypatch.setattr(Store, "call", call)
     with TestClient(
-        create_app(Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100000))
+        create_app(Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100000)),
+        client=(uuid4().hex, 1),
     ) as c:
         yield c
 
@@ -208,7 +209,7 @@ def test_stalled_speech_does_not_block_other_requests(monkeypatch):
         return None, "SARVAM_UNAVAILABLE"
 
     monkeypatch.setattr(speech.SarvamClient, "synthesize_speech_safe", stalled)
-    with TestClient(create_app(settings), raise_server_exceptions=False) as c:
+    with TestClient(create_app(settings), client=(uuid4().hex, 1), raise_server_exceptions=False) as c:
         headers = login(c)
 
         def post(path, data):
@@ -317,7 +318,8 @@ def test_long_hindi_caution(monkeypatch):
     monkeypatch.setattr(speech.SarvamClient, "synthesize_speech_safe", synth)
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "1000")
     with TestClient(
-        create_app(Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100000))
+        create_app(Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100000)),
+        client=(uuid4().hex, 1),
     ) as c:
         h = login(c)
         body = {

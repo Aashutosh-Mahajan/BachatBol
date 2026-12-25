@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -22,7 +23,13 @@ class Tenant:
 
 
 def issue_session(
-    db, client_ip: str, limit: int, now: datetime | None = None, *, demo: bool
+    db,
+    client_ip: str,
+    limit: int,
+    now: datetime | None = None,
+    *,
+    demo: bool,
+    daily_limit: int = 1000,
 ):
     now = now or datetime.now(UTC)
     bucket = now.replace(minute=0, second=0, microsecond=0)
@@ -41,6 +48,28 @@ def issue_session(
                 1, int((bucket + timedelta(hours=1) - now).total_seconds())
             ),
         )
+    if not demo:
+        midnight = now.astimezone(ZoneInfo("Asia/Kolkata")).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        total = db.execute(
+            """INSERT INTO quota VALUES ('accounts:daily',%s,1)
+            ON CONFLICT(scope,bucket) DO UPDATE SET used=quota.used+1 RETURNING used""",
+            (midnight,),
+        ).fetchone()[0]
+        if total in {(daily_limit * 4 + 4) // 5, daily_limit}:
+            logging.getLogger("uvicorn.error").warning(
+                "daily account quota used=%d limit=%d", total, daily_limit
+            )
+        if total > daily_limit:
+            raise ApiError(
+                429,
+                "RATE_LIMITED",
+                "Too many accounts",
+                retry_after=max(
+                    1, int((midnight + timedelta(days=1) - now).total_seconds())
+                ),
+            )
     owner, token = uuid4(), token_urlsafe(32)
     expires = now + timedelta(hours=24) if demo else None
     today = now.astimezone(ZoneInfo("Asia/Kolkata")).date()
@@ -69,11 +98,7 @@ def issue_session(
             today + timedelta(days=10),
             # Two months of invented payments, all before today, so today's numbers stay the same.
             Jsonb(
-                {
-                    "transactions": [
-                        t.model_dump(mode="json") for t in demo_history(now)
-                    ]
-                }
+                {"transactions": [t.model_dump(mode="json") for t in demo_history(now)]}
             ),
         ),
     )
@@ -118,6 +143,13 @@ def current_tenant(request: Request):
             "SELECT 1 FROM users WHERE id=%s AND (expires_at IS NULL OR expires_at > now())"
             + lock,
             row,
+        ).fetchone():
+            raise unauthorized
+        # Recovery may have revoked this session while we waited for the user.
+        if not db.execute(
+            """SELECT 1 FROM sessions WHERE user_id=%s AND token_hash=%s
+            AND revoked_at IS NULL AND expires_at > clock_timestamp()""",
+            (row[0], digest),
         ).fetchone():
             raise unauthorized
         yield Tenant(db, row[0])

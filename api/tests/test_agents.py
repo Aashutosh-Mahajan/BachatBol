@@ -88,7 +88,7 @@ def settings(**kw):
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(create_app(settings())) as c:
+    with TestClient(create_app(settings()), client=(uuid4().hex, 1)) as c:
         yield c
 
 

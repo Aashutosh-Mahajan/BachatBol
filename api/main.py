@@ -1,15 +1,20 @@
+import os
 from contextlib import asynccontextmanager
+from time import monotonic
 
-from fastapi import FastAPI
+from fastapi import BackgroundTasks, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .agent_routes import router as agent_router
+from .boundary import RequestBoundary
+from .cleanup import best_effort_cleanup
 from .db import Settings, migrate
 from .errors import register_errors
 from .hosting import origins
 from .insight_routes import router as insight_router
 from .planned_routes import router as planned_router
+from .recovery import router as recovery_router
 from .routes import router
 
 
@@ -21,7 +26,22 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
         migrate(settings)
         yield
 
-    app = FastAPI(title="BachatBol", lifespan=lifespan)
+    production = bool(os.getenv("K_SERVICE")) or os.getenv("APP_ENV") == "production"
+    next_cleanup = 0.0
+
+    async def schedule(tasks: BackgroundTasks):
+        nonlocal next_cleanup
+        if production and monotonic() >= next_cleanup:
+            next_cleanup = monotonic() + 60
+            tasks.add_task(best_effort_cleanup, settings)
+
+    app = FastAPI(
+        title="BachatBol",
+        lifespan=lifespan,
+        dependencies=[Depends(schedule)],
+        openapi_url=None if production else "/openapi.json",
+    )
+    app.add_middleware(RequestBoundary, error=register_errors(app))
     allowed = origins()
     if allowed:
         app.add_middleware(
@@ -36,9 +56,10 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
                 "Language",
             ],
             allow_credentials=False,
+            expose_headers=["X-Request-ID", "Retry-After"],
         )
     app.state.settings = settings
-    register_errors(app)
+    app.include_router(recovery_router)
 
     @app.get("/health")
     def health():

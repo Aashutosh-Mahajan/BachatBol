@@ -11,7 +11,7 @@ from api.main import create_app
 
 
 def test_accounts():
-    settings = Settings(os.environ["TEST_DATABASE_URL"])
+    settings = Settings(os.environ["TEST_DATABASE_URL"], account_limit=5)
     with TestClient(create_app(settings), client=(str(uuid4()), 54321)) as c:
         ids = []
 
@@ -29,6 +29,7 @@ def test_accounts():
 
         a, b = create(), create()
         assert a != b
+        assert c.post("/account/recovery-code", headers=a).status_code == 200
 
         def post(url, body):
             return c.post(
