@@ -2,18 +2,6 @@
 
 Turns a Saaras transcript (English, Hindi script, or Hinglish/code-mixed) into
 zero or more `ParsedSpend` records using integer paise only.
-
-Edge cases handled (E3):
-- Silence, empty text, or utterances with no amount -> []
-- Hypothetical / planning / question utterances ("if I buy...", "can I buy...",
-  "agar main...", "अगर मैं...") -> []
-- Self-corrections ("no, 300 not 200", "nahi 300", "नहीं 300") -> keeps 300
-- Compound Hindi/Hinglish numbers ("dhai sau", "dedh sau", "saadhe teen sau",
-  "sawa do sau", "paune do sau", "ढाई सौ", "डेढ़ सौ", "दो सौ पचास", "तीन हज़ार")
-- Suffix multipliers ("1.5k", "2k", "1.25 lakh"), lakh commas ("1,25,000"),
-  currency markers (Rs, INR, ₹, रुपये), and Indic digits across all 9 scripts
-- Multiple expenses in one sentence ("chai 30 and auto 90", "चाय 20 और ऑटो 80")
-- Unsure/missing merchant -> merchant=None and lower confidence (never guesses)
 """
 from __future__ import annotations
 
@@ -24,6 +12,8 @@ from typing import Optional
 import unicodedata
 
 MAX_PAISE = 2**53 - 1
+HUGE_AMOUNT_PAISE = 10_000_000  # Rs 1,00,000 -> cap confidence for Review
+
 
 @dataclass(frozen=True)
 class ParsedSpend:
@@ -34,104 +24,85 @@ class ParsedSpend:
     raw_segment: str
 
 
-# ---------- Hypothetical / non-spend guard ----------
+# ---------- Non-spend guards (hypothetical, future, negated, received) ----------
 
-_HYPOTHETICAL_RE = re.compile(
+_NON_SPEND_RE = re.compile(
     r"\b("
-    r"if\s+i|what\s+if|can\s+i\s+(?:buy|afford|spend)|should\s+i\s+(?:buy|spend)|"
-    r"could\s+i\s+(?:buy|afford)|thinking\s+(?:of|about)\s+buying|suppose\s+i|"
-    r"planning\s+to\s+buy|want\s+to\s+buy|maybe\s+buy|agar\s+main|kya\s+main|"
-    r"maan\s+lo|soch\s+raha"
+    r"if\s+i|what\s+if|can\s+(?:i|we)\s+(?:buy|afford|spend)|"
+    r"should\s+(?:i|we)\s+(?:buy|spend)|could\s+(?:i|we)\s+(?:buy|afford)|"
+    r"thinking\s+(?:of|about)\s+buying|suppose\s+i|planning\s+to\s+buy|"
+    r"want\s+(?:a|an|the|to\s+buy)|wanna\s+buy|will\s+buy|going\s+to\s+buy|"
+    r"won't\s+buy|didn't\s+buy|did\s+not\s+buy|haven't\s+bought|not\s+bought|"
+    r"maybe\s+buy|agar\s+main|kya\s+(?:main|mujhe)|maan\s+lo|soch\s+raha|"
+    r"lena\s+chahiye|khareedna\s+chahiye|kharidna\s+chahiye|nahi\s+kharida|"
+    r"received|credited|deposited|returned|refunded|cashback|salary|"
+    r"papa\s+ne.*diye|mummy\s+ne.*diye|bhai\s+ne.*diye|friend\s+returned|"
+    r"paise\s+aaye|salary.*aayi|aaye\s+hain|mila\s+hai|mile\s+hain"
     r")\b",
     re.IGNORECASE,
 )
 
-_HYPOTHETICAL_HI_TERMS = (
-    "अगर मैं",
-    "अगर मैंने",
-    "क्या मैं",
-    "मान लो",
-    "सोच रहा",
-    "सोच रही",
-    "ले सकता",
-    "ले सकती",
-    "खरीद सकता",
-    "खरीद सकती",
+_NON_SPEND_HI_TERMS = (
+    "अगर मैं", "अगर मैंने", "क्या मैं", "क्या मुझे", "मान लो",
+    "सोच रहा", "सोच रही", "ले सकता", "ले सकती", "खरीद सकता", "खरीद सकती",
+    "लेना चाहिए", "खरीदना चाहिए", "खरीदूंगा", "खरीदूँगा", "खरीदूंगी", "खरीदूँगी",
+    "नहीं खरीदा", "सैलरी आई", "पैसे आए", "मिले", "मिला", "वापस किए", "वापस किया",
+    "भेजे", "क्रेडिट",
 )
 
-# ---------- Category keyword mapping ----------
-
-_CATEGORY_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
-    ("food", (
-        "chai", "tea", "coffee", "breakfast", "lunch", "dinner", "snack", "snacks",
-        "swiggy", "zomato", "restaurant", "cafe", "pizza", "burger", "biryani", "dosa",
-        "samosa", "food", "meal", "canteen", "maggi", "juice",
-        "चाय", "कॉफी", "नाश्ता", "खाना", "लंच", "डिनर", "समोसा", "रेस्टोरेंट", "कैंटीन", "जूस",
-    )),
-    ("groceries", (
-        "milk", "bread", "eggs", "vegetables", "veggies", "fruits", "grocery", "groceries",
-        "sabzi", "sabji", "kirana", "blinkit", "zepto", "instamart", "dmart", "bigbasket",
-        "paneer", "rice", "atta", "dal", "oil", "sugar", "doodh", "dudh",
-        "दूध", "ब्रेड", "सब्जी", "सब्ज़ी", "फल", "किराना", "राशन", "आटा", "दाल", "चावल", "पनीर",
-    )),
-    ("travel", (
-        "auto", "rickshaw", "cab", "taxi", "uber", "ola", "rapido", "metro", "bus",
-        "train", "flight", "ticket", "petrol", "diesel", "fuel", "toll", "parking",
-        "ऑटो", "रिक्शा", "कैब", "टैक्सी", "मेट्रो", "बस", "ट्रेन", "टिकट", "पेट्रोल", "डीज़ल", "पार्किंग",
-    )),
-    ("bills", (
-        "electricity", "electric", "power", "water", "gas", "cylinder", "wifi", "broadband",
-        "internet", "recharge", "mobile", "phone bill", "bill", "bijli",
-        "बिजली", "पानी", "गैस", "सिलेंडर", "रिचार्ज", "बिल", "इंटरनेट", "वाईफाई",
-    )),
-    ("rent", (
-        "rent", "kiraya", "landlord", "किराया", "रूम रेंट",
-    )),
-    ("health", (
-        "medicine", "medicines", "pharmacy", "doctor", "hospital", "clinic", "chemist",
-        "tablet", "dawai", "dawa", "apollo",
-        "दवाई", "दवा", "डॉक्टर", "अस्पताल", "मेडिकल", "फार्मेसी",
-    )),
-    ("education", (
-        "book", "books", "course", "fees", "fee", "tuition", "class", "college", "school",
-        "stationery", "pen", "notebook",
-        "किताब", "फीस", "ट्यूशन", "कोर्स", "कॉलेज", "स्कूल", "पेन",
-    )),
-    ("entertainment", (
-        "movie", "cinema", "pvr", "inox", "concert", "game", "netflix", "spotify",
-        "hotstar", "prime", "subscription",
-        "मूवी", "सिनेमा", "फिल्म", "फ़िल्म", "टिकट", "सब्सक्रिप्शन",
-    )),
-    ("shopping", (
-        "shirt", "shoes", "clothes", "jeans", "bag", "headphones", "earphones", "phone",
-        "amazon", "flipkart", "myntra", "shopping", "watch", "gift",
-        "जूते", "कपड़े", "शर्ट", "बैग", "हेडफोन", "फोन", "फ़ोन", "गिफ्ट", "शॉपिंग",
-    )),
-    ("transfer", (
-        "transfer", "sent to", "upi to", "paid to", "transferred",
-    )),
-]
-
-# ---------- Number word dictionaries (EN + Hinglish + HI) ----------
+# ---------- Complete 1-99 Hindi Devanagari & Hinglish number words ----------
 
 _UNIT_WORDS: dict[str, int] = {
+    # English
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
     "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
     "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
     "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
     "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
     "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
-    # Hinglish
+    # Hinglish 1-99
     "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5,
     "chhe": 6, "che": 6, "saat": 7, "aath": 8, "ath": 8, "nau": 9, "das": 10,
     "gyarah": 11, "barah": 12, "terah": 13, "chaudah": 14, "pandrah": 15,
-    "solah": 16, "satrah": 17, "atharah": 18, "unnees": 19,
-    "bees": 20, "pachchees": 25, "pachis": 25, "tees": 30, "chalees": 40, "chalis": 40,
-    "pachaas": 50, "pachas": 50, "saath": 60, "sattar": 70, "assi": 80, "nabbe": 90,
-    # Hindi Devanagari (NFC normalized)
-    "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "पांच": 5, "छह": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10,
-    "ग्यारह": 11, "बारह": 12, "तेरह": 13, "चौदह": 14, "पंद्रह": 15, "सोलह": 16, "सत्रह": 17, "अठारह": 18, "उन्नीस": 19,
-    "बीस": 20, "पच्चीस": 25, "तीस": 30, "चालीस": 40, "पचास": 50, "साठ": 60, "सत्तर": 70, "अस्सी": 80, "नब्बे": 90,
+    "solah": 16, "satrah": 17, "atharah": 18, "unnees": 19, "unnis": 19,
+    "bees": 20, "ikkis": 21, "ikkees": 21, "bais": 22, "baees": 22, "teis": 23, "teyis": 23,
+    "chaubis": 24, "chaubees": 24, "pachis": 25, "pachchees": 25, "chhabbis": 26, "chhabees": 26,
+    "sattais": 27, "sattaees": 27, "atthais": 28, "atthaees": 28, "untis": 29, "untees": 29,
+    "tees": 30, "ikatis": 31, "iktees": 31, "battis": 32, "battees": 32, "taintis": 33, "taintees": 33,
+    "chauntis": 34, "chauntees": 34, "paintis": 35, "paintees": 35, "chhattis": 36, "chhattees": 36,
+    "saintis": 37, "saintees": 37, "adtis": 38, "adtees": 38, "untalis": 39, "untalees": 39,
+    "chalis": 40, "chalees": 40, "iktalis": 41, "iktalees": 41, "bayalis": 42, "bayalees": 42,
+    "taintalis": 43, "taintalees": 43, "chauwalis": 44, "chawalis": 44, "paintalis": 45, "paintalees": 45,
+    "chhiyalis": 46, "chhiyalees": 46, "saintalis": 47, "saintalees": 47, "adtalis": 48, "adtalees": 48,
+    "unchas": 49, "unchaas": 49, "pachas": 50, "pachaas": 50, "ikyavan": 51, "ikavan": 51,
+    "bavan": 52, "baavan": 52, "tirpan": 53, "trepan": 53, "chauvan": 54, "chawan": 54,
+    "pachpan": 55, "chhappan": 56, "sattavan": 57, "atthavan": 58, "unsath": 59,
+    "saath": 60, "sath": 60, "iksath": 61, "basath": 62, "baasath": 62, "tirsath": 63,
+    "chausath": 64, "painsath": 65, "chhiyasath": 66, "sadsath": 67, "adsath": 68, "unhattar": 69,
+    "sattar": 70, "ikhattar": 71, "bahattar": 72, "tihattar": 73, "chauhattar": 74,
+    "pachhattar": 75, "chhihattar": 76, "sathattar": 77, "athattar": 78, "unasi": 79,
+    "assi": 80, "assee": 80, "ikyasi": 81, "bayasi": 82, "tirasi": 83, "chaurasi": 84,
+    "pachasi": 85, "chhiyasi": 86, "satasi": 87, "athasi": 88, "navasi": 89,
+    "nabbe": 90, "ikyanve": 91, "banve": 92, "tiranve": 93, "chauranve": 94,
+    "panchanve": 95, "chhiyanve": 96, "sattanve": 97, "atthanve": 98, "ninyanve": 99,
+    # Hindi Devanagari 1-99 (NFC normalized)
+    "शून्य": 0, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "पांच": 5, "छह": 6, "छः": 6,
+    "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "ग्यारह": 11, "बारह": 12, "तेरह": 13, "चौदह": 14,
+    "पंद्रह": 15, "सोलह": 16, "सत्रह": 17, "अठारह": 18, "उन्नीस": 19, "बीस": 20,
+    "इक्कीस": 21, "बाईस": 22, "तेईस": 23, "चौबीस": 24, "पच्चीस": 25, "छब्बीस": 26,
+    "सत्ताईस": 27, "अट्ठाईस": 28, "उनतीस": 29, "तीस": 30, "इकतीस": 31, "बत्तीस": 32,
+    "तैंतीस": 33, "चौंतीस": 34, "पैंतीस": 35, "छत्तीस": 36, "सैंतीस": 37, "अड़तीस": 38,
+    "उनतालीस": 39, "चालीस": 40, "इकतालीस": 41, "बयालीस": 42, "तैंतालीस": 43, "चवालीस": 44,
+    "पैंतालीस": 45, "छियालीस": 46, "सैंतालीस": 47, "अड़तालीस": 48, "उनचास": 49, "पचास": 50,
+    "इक्यावन": 51, "बावन": 52, "तिरेपन": 53, "तिरपन": 53, "चौवन": 54, "पचपन": 55,
+    "छप्पन": 56, "सत्तावन": 57, "अट्ठावन": 58, "उनसठ": 59, "साठ": 60, "इकसठ": 61,
+    "बासठ": 62, "तिरसठ": 63, "चौंसठ": 64, "पैंसठ": 65, "छियासठ": 66, "सड़सठ": 67,
+    "अड़सठ": 68, "उनहत्तर": 69, "सत्तर": 70, "इकहत्तर": 71, "बहत्तर": 72, "तिहत्तर": 73,
+    "चौहत्तर": 74, "पचहत्तर": 75, "छिहत्तर": 76, "सतहत्तर": 77, "अठहत्तर": 78, "उनासी": 79,
+    "अस्सी": 80, "इक्यासी": 81, "बयासी": 82, "तिरासी": 83, "चौरासी": 84, "पचासी": 85,
+    "छियासी": 86, "सत्तासी": 87, "अट्ठासी": 88, "नवासी": 89, "नब्बे": 90, "इक्यानवे": 91,
+    "बानवे": 92, "तिरानवे": 93, "चौरानवे": 94, "पचानवे": 95, "छियानवे": 96, "सत्तानवे": 97,
+    "अट्ठानवे": 98, "निन्यानवे": 99,
 }
 
 _MULTIPLIERS: dict[str, int] = {
@@ -152,70 +123,129 @@ _FRACTION_MODIFIERS: dict[str, Decimal] = {
     "paune": Decimal("-0.25"), "पौने": Decimal("-0.25"),
 }
 
-# Known merchants to preserve cleanly when present in text.
+_PAISE_WORDS: frozenset[str] = frozenset({"paise", "paisa", "पैसे", "पैसा"})
+_CURRENCY_WORDS: frozenset[str] = frozenset({"rs", "inr", "rupee", "rupees", "rupaye", "rupaya", "rupye", "रुपये", "रुपया", "रुपए"})
+
+# Whole-word category matching (prevents "cola"->"ola" and "opened"->"pen").
+_CATEGORY_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
+    ("food", (
+        "chai", "tea", "coffee", "coffees", "breakfast", "lunch", "dinner", "snack", "snacks",
+        "swiggy", "zomato", "restaurant", "cafe", "pizza", "burger", "biryani", "dosa",
+        "samosa", "samosas", "food", "meal", "canteen", "maggi", "juice", "cola",
+        "चाय", "कॉफी", "नाश्ता", "खाना", "लंच", "डिनर", "समोसा", "रेस्टोरेंट", "कैंटीन", "जूस",
+    )),
+    ("groceries", (
+        "milk", "bread", "eggs", "vegetables", "veggies", "fruits", "grocery", "groceries",
+        "sabzi", "sabji", "kirana", "blinkit", "zepto", "instamart", "dmart", "bigbasket",
+        "paneer", "rice", "atta", "dal", "oil", "sugar", "doodh", "dudh",
+        "दूध", "ब्रेड", "सब्जी", "सब्ज़ी", "फल", "किराना", "राशन", "आटा", "दाल", "चावल", "पनीर",
+    )),
+    ("travel", (
+        "auto", "rickshaw", "cab", "taxi", "uber", "ola", "rapido", "metro", "bus",
+        "train", "flight", "ticket", "petrol", "diesel", "fuel", "toll", "parking",
+        "ऑटो", "रिक्शा", "कैब", "टैक्सी", "मेट्रो", "बस", "ट्रेन", "टिकट", "पेट्रोल", "डीज़ल", "पार्किंग",
+    )),
+    ("bills", (
+        "electricity", "electric", "power", "water", "gas", "cylinder", "wifi", "broadband",
+        "internet", "recharge", "mobile", "bill", "bijli",
+        "बिजली", "पानी", "गैस", "सिलेंडर", "रिचार्ज", "बिल", "इंटरनेट", "वाईफाई",
+    )),
+    ("rent", ("rent", "kiraya", "landlord", "किराया")),
+    ("health", (
+        "medicine", "medicines", "pharmacy", "doctor", "hospital", "clinic", "chemist",
+        "tablet", "dawai", "dawa", "apollo", "दवाई", "दवा", "डॉक्टर", "अस्पताल", "मेडिकल", "फार्मेसी",
+    )),
+    ("education", (
+        "book", "books", "course", "fees", "fee", "tuition", "class", "college", "school",
+        "stationery", "pen", "notebook", "किताब", "फीस", "ट्यूशन", "कोर्स", "कॉलेज", "स्कूल", "पेन",
+    )),
+    ("entertainment", (
+        "movie", "cinema", "pvr", "inox", "concert", "game", "netflix", "spotify",
+        "hotstar", "prime", "subscription", "मूवी", "सिनेमा", "फिल्म", "फ़िल्म", "सब्सक्रिप्शन",
+    )),
+    ("shopping", (
+        "shirt", "shoes", "clothes", "jeans", "bag", "headphones", "earphones", "phone",
+        "amazon", "flipkart", "myntra", "shopping", "watch", "gift",
+        "जूते", "कपड़े", "शर्ट", "बैग", "हेडफोन", "फोन", "फ़ोन", "गिफ्ट", "शॉपिंग",
+    )),
+    ("transfer", ("transfer", "transferred")),
+]
+
 _KNOWN_MERCHANTS: dict[str, str] = {
     "chai point": "Chai Point",
-    "swiggy": "Swiggy",
-    "zomato": "Zomato",
-    "uber": "Uber",
-    "ola": "Ola",
-    "rapido": "Rapido",
-    "blinkit": "Blinkit",
-    "zepto": "Zepto",
-    "instamart": "Instamart",
-    "dmart": "DMart",
-    "d-mart": "DMart",
-    "bigbasket": "BigBasket",
-    "amazon": "Amazon",
-    "flipkart": "Flipkart",
-    "myntra": "Myntra",
-    "apollo": "Apollo",
-    "pvr": "PVR",
-    "inox": "INOX",
-    "netflix": "Netflix",
-    "spotify": "Spotify",
-    "metro": "Metro",
+    "swiggy": "Swiggy", "zomato": "Zomato", "uber": "Uber", "ola": "Ola",
+    "rapido": "Rapido", "blinkit": "Blinkit", "zepto": "Zepto", "instamart": "Instamart",
+    "dmart": "DMart", "d-mart": "DMart", "bigbasket": "BigBasket",
+    "amazon": "Amazon", "flipkart": "Flipkart", "myntra": "Myntra",
+    "apollo": "Apollo", "pvr": "PVR", "inox": "INOX",
+    "netflix": "Netflix", "spotify": "Spotify", "metro": "Metro",
 }
 
-# Stopwords trimmed when inferring a merchant label.
 _NOISE_WORDS: frozenset[str] = frozenset({
     "rs", "inr", "rupee", "rupees", "paise", "paisa", "for", "on", "at", "to",
     "spent", "spend", "paid", "pay", "bought", "buy", "got", "gave", "give",
-    "cost", "total", "today", "yesterday", "morning", "evening", "night",
-    "i", "me", "my", "a", "an", "the", "of", "in", "by", "from", "with",
-    "no", "not", "sorry", "actually", "wait", "make", "it", "that", "was",
+    "cost", "total", "today", "yesterday", "tomorrow", "morning", "evening", "night",
+    "i", "me", "my", "we", "a", "an", "the", "of", "in", "by", "from", "with", "add",
+    "no", "not", "sorry", "actually", "wait", "make", "it", "that", "was", "will",
+    "didn't", "did", "order", "ride", "room", "opened", "account",
     "ka", "ke", "ki", "ko", "se", "me", "mein", "par", "pe", "ne", "diye",
     "diya", "kharch", "kharcha", "kiye", "kiya", "liya", "liye", "nahi", "nahin",
-    "rupaye", "rupaya", "rupye",
+    "rupaye", "rupaya", "rupye", "baje",
     "का", "के", "की", "को", "से", "में", "पर", "ने", "दिए", "दिया", "खर्च", "किए", "किया",
-    "लिया", "लिए", "नहीं", "रुपये", "रुपया", "रुपए", "पैसे", "पैसा", "आज", "कल",
+    "लिया", "लिए", "नहीं", "रुपये", "रुपया", "रुपए", "पैसे", "पैसा", "आज", "कल", "बजे",
 })
 
-# Numeric token regex (supports lakh commas and k/lakh/crore/sau/hazaar suffixes)
-_NUMERIC_TOKEN_RE = re.compile(
-    r"(?:₹|\brs\.?\s*|\binr\s*)?"
-    r"(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
-    r"\s*(k|thousand|hazaar|hazar|lakh|lakhs|crore|crores|hundred|sau|सौ|हज़ार|हजार|लाख|करोड़|करोड)?\b",
+_NON_MONEY_AFTER_RE = re.compile(
+    r"^\s*(?:am|pm|a\.m\.|p\.m\.|baje|बजे|kg|kgs|g|gm|gms|gram|grams|ml|l|litre|litres|liter|liters|"
+    r"km|m|cm|hr|hrs|hour|hours|min|mins|minute|minutes|sec|secs|day|days|week|weeks|month|months|"
+    r"jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|"
+    r"sep|sept|september|oct|october|nov|november|dec|december|"
+    r"जनवरी|फ़रवरी|फरवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर)\b",
+    re.IGNORECASE,
+)
+_NON_MONEY_BEFORE_RE = re.compile(
+    r"(?:\b(?:bus|room|train|flight|platform|sector|flat|house|gate|lane|plot|pin|otp|ref)\s*(?:number|no\.?|num|#)?\s*|"
+    r"\b(?:order|ticket)\s*(?:number|no\.?|num|#)\s*|"
+    r"#\s*)$",
     re.IGNORECASE,
 )
 
-# Segment splitter: splits on conjunctions and punctuation, NOT commas inside numbers (e.g. 1,25,000).
+# Normalize "a hundred" / "hundred and fifty" BEFORE segment splitting.
+_A_MULT_RE = re.compile(r"\ba\s+(hundred|thousand|lakh|crore)\b", re.IGNORECASE)
+_AND_INSIDE_NUM_RE = re.compile(
+    r"\b(hundred|thousand|lakh|crore)\s+and\s+"
+    r"(?=(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
+    r"fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|"
+    r"sixty|seventy|eighty|ninety|\d+)\b)",
+    re.IGNORECASE,
+)
+
+_NUMERIC_TOKEN_RE = re.compile(
+    r"(₹|\brs\.?\s*|\binr\s*)?"
+    r"(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
+    r"\s*(k|thousand|hazaar|hazar|lakh|lakhs|crore|crores|hundred|sau|सौ|हज़ार|हजार|लाख|करोड़|करोड|paise|paisa|पैसे|पैसा|rupees?|rupaye|rupaya|रुपये|रुपया|रुपए)?\b",
+    re.IGNORECASE,
+)
+
 _SEGMENT_SPLIT_RE = re.compile(
     r"(?:,(?!\d)|;|\||।|\band\b|\bthen\b|\balso\b|\baur\b|\bphir\b|\bऔर\b|\bफिर\b|&)",
     re.IGNORECASE,
 )
 
-# Correction markers ("no, 300 not 200", "actually 300", "sorry 150", "नहीं 300")
 _NEGATED_TRAILING_RE = re.compile(r"(?:\bnot\b|\binstead\s+of\b)", re.IGNORECASE)
+_TRAILING_CORRECTION_RE = re.compile(r"(?:\bnahi\b|\bnahin\b|नहीं|नही)\s*$", re.IGNORECASE)
 _CORRECTION_AGAIN_RE = re.compile(r"(?:\bnahi\b|\bnahin\b|नहीं|नही)", re.IGNORECASE)
 _CORRECTION_LEAD_RE = re.compile(
     r"^\s*(?:no|nope|sorry|actually|oops|nahi|nahin|नहीं|नही|माफ)(?:[,.\s]+|$)",
     re.IGNORECASE,
 )
+_FILLER_ONLY_RE = re.compile(
+    r"^\s*(?:no|nope|sorry|actually|oops|nahi|nahin|नहीं|नही|माफ)\s*$",
+    re.IGNORECASE,
+)
 
 
-def _normalize_digits(text: str) -> str:
-    """Convert any Indic-script digit to ASCII 0-9 and NFC-normalize."""
+def _normalize_text(text: str) -> str:
     nfc = unicodedata.normalize("NFC", text)
     out: list[str] = []
     for ch in nfc:
@@ -226,13 +256,20 @@ def _normalize_digits(text: str) -> str:
                 out.append(str(unicodedata.digit(ch)))
             except ValueError:
                 out.append(ch)
-    return "".join(out)
+    cleaned = "".join(out)
+    cleaned = _A_MULT_RE.sub(r"one \1", cleaned)
+    cleaned = _AND_INSIDE_NUM_RE.sub(r"\1 ", cleaned)
+    return cleaned
 
 
-def _is_hypothetical(text: str) -> bool:
-    if _HYPOTHETICAL_RE.search(text):
+def _tokenize_words(text: str) -> list[str]:
+    return [t.lower().strip(".,!?;:\"'()") for t in re.split(r"[\s,.;:!?()\[\]{}\"']+", text) if t.strip()]
+
+
+def _is_non_spend(text: str) -> bool:
+    if _NON_SPEND_RE.search(text):
         return True
-    return any(term in text for term in _HYPOTHETICAL_HI_TERMS)
+    return any(term in text for term in _NON_SPEND_HI_TERMS)
 
 
 def _rupees_to_paise(rupees: Decimal) -> Optional[int]:
@@ -244,37 +281,45 @@ def _rupees_to_paise(rupees: Decimal) -> Optional[int]:
     return paise
 
 
-def _extract_word_amounts(segment: str) -> list[tuple[int, float]]:
-    """Extract spoken word-based amounts (Hindi/Hinglish/English) from a segment."""
-    tokens = [t.lower().strip(".,!?;:\"'()") for t in re.split(r"\s+", segment) if t.strip()]
-    results: list[tuple[int, float]] = []
+def _extract_word_amounts(segment: str) -> list[tuple[int, float, bool]]:
+    """Return list of `(amount_paise, confidence, has_currency)`."""
+    tokens = _tokenize_words(segment)
+    results: list[tuple[int, float, bool]] = []
     i = 0
     n = len(tokens)
 
     while i < n:
         tok = tokens[i]
 
-        # dedh / dhai + optional multiplier (sau/hazaar/lakh)
+        # dedh / dhai + multiplier (sau/hazaar/lakh)
         if tok in _HALF_WORDS:
             base = _HALF_WORDS[tok]
-            mult = 1
             if i + 1 < n and tokens[i + 1] in _MULTIPLIERS:
                 mult = _MULTIPLIERS[tokens[i + 1]]
-                i += 1
-            elif tok in ("dedh", "dhai", "डेढ़", "डेढ", "ढाई"):
-                # Bare "dedh" / "dhai" without unit is ambiguous -> low confidence skip
-                i += 1
+                paise = _rupees_to_paise(base * mult)
+                if paise:
+                    has_curr = (i + 2 < n and tokens[i + 2] in _CURRENCY_WORDS)
+                    results.append((paise, 0.88, has_curr))
+                i += 2
                 continue
-            paise = _rupees_to_paise(base * mult)
-            if paise:
-                results.append((paise, 0.88))
             i += 1
             continue
 
-        # saadhe / sawa / paune + number + optional multiplier
+        # saadhe / sawa / paune + (optional number) + multiplier
         if tok in _FRACTION_MODIFIERS and i + 1 < n:
             frac = _FRACTION_MODIFIERS[tok]
             nxt = tokens[i + 1]
+            # Bare "sawa sau" (125), "sawa lakh" (1,25,000), "paune sau" (75)
+            if nxt in _MULTIPLIERS and tok in ("sawa", "सवा", "paune", "पौने"):
+                mult = _MULTIPLIERS[nxt]
+                base = Decimal(1) + frac
+                paise = _rupees_to_paise(base * mult)
+                if paise:
+                    has_curr = (i + 2 < n and tokens[i + 2] in _CURRENCY_WORDS)
+                    results.append((paise, 0.88, has_curr))
+                i += 2
+                continue
+
             num_val: Optional[Decimal] = None
             if nxt in _UNIT_WORDS:
                 num_val = Decimal(_UNIT_WORDS[nxt])
@@ -284,20 +329,17 @@ def _extract_word_amounts(segment: str) -> list[tuple[int, float]]:
                 except InvalidOperation:
                     num_val = None
             if num_val is not None:
-                base = num_val + frac
                 j = i + 2
-                mult = 1
                 if j < n and tokens[j] in _MULTIPLIERS:
                     mult = _MULTIPLIERS[tokens[j]]
-                    j += 1
-                if mult > 1:
-                    paise = _rupees_to_paise(base * mult)
+                    paise = _rupees_to_paise((num_val + frac) * mult)
                     if paise:
-                        results.append((paise, 0.85))
-                    i = j
+                        has_curr = (j + 1 < n and tokens[j + 1] in _CURRENCY_WORDS)
+                        results.append((paise, 0.86, has_curr))
+                    i = j + 1
                     continue
 
-        # Standard unit / compound words: e.g. "do sau pachaas", "three hundred fifty"
+        # Standard compound word numbers
         if tok in _UNIT_WORDS or tok in _MULTIPLIERS:
             total = 0
             current = 0
@@ -322,22 +364,23 @@ def _extract_word_amounts(segment: str) -> list[tuple[int, float]]:
                     j += 1
                 else:
                     break
+
             val = total + current
-            # Avoid turning bare "one"/"ek" into Rs 1 unless followed by currency
-            if consumed == 1 and tok in ("ek", "one", "एक"):
+            is_paise = (j < n and tokens[j] in _PAISE_WORDS)
+            has_curr = is_paise or (j < n and tokens[j] in _CURRENCY_WORDS) or (i > 0 and tokens[i - 1] in _CURRENCY_WORDS)
+
+            # Skip bare "ek"/"one"/"एक" and English verb "do" unless followed by currency/unit
+            if consumed == 1 and tok in ("ek", "one", "एक") and not has_curr:
                 i = j
                 continue
-            # Avoid bare "do" (English verb!) unless paired with a multiplier/currency
-            if consumed == 1 and tok == "do":
-                has_currency = (j < n and tokens[j] in ("rs", "rupees", "rupaye", "inr"))
-                if not has_currency:
-                    i = j
-                    continue
+            if consumed == 1 and tok == "do" and not has_curr:
+                i = j
+                continue
             if val > 0:
-                paise = _rupees_to_paise(Decimal(val))
+                paise = val if is_paise else _rupees_to_paise(Decimal(val))
                 if paise:
-                    conf = 0.86 if consumed >= 2 else 0.72
-                    results.append((paise, conf))
+                    conf = 0.88 if (consumed >= 2 or has_curr) else 0.72
+                    results.append((paise, conf, has_curr))
             i = j
             continue
 
@@ -345,58 +388,103 @@ def _extract_word_amounts(segment: str) -> list[tuple[int, float]]:
     return results
 
 
-def _extract_numeric_amounts(segment: str) -> list[tuple[int, float]]:
-    """Extract digit-based amounts including lakh commas and k/lakh/sau suffixes."""
-    results: list[tuple[int, float]] = []
+def _extract_numeric_amounts(segment: str) -> list[tuple[int, float, bool]]:
+    """Return list of `(amount_paise, confidence, has_currency)` skipping counts/times/dates/units."""
+    candidates: list[tuple[int, float, bool, bool]] = []  # (paise, conf, has_curr, has_for_ka)
     for match in _NUMERIC_TOKEN_RE.finditer(segment):
-        raw_num = match.group(1).replace(",", "")
-        suffix = (match.group(2) or "").lower()
+        prefix = match.group(1) or ""
+        raw_num = match.group(2).replace(",", "")
+        suffix = (match.group(3) or "").lower()
+        before = segment[: match.start()]
+        after = segment[match.end() :]
+
+        # Skip times, dates, units, and identifiers (bus number 335, 2 pm, 2 kg, 24 december)
+        if not prefix and suffix not in _CURRENCY_WORDS and suffix not in _PAISE_WORDS:
+            if _NON_MONEY_AFTER_RE.match(after):
+                continue
+            if _NON_MONEY_BEFORE_RE.search(before):
+                continue
+
         try:
             value = Decimal(raw_num)
         except InvalidOperation:
             continue
-        mult = 1
-        if suffix == "k":
-            mult = 1000
-        elif suffix in _MULTIPLIERS:
-            mult = _MULTIPLIERS[suffix]
-        paise = _rupees_to_paise(value * mult)
-        if paise:
-            conf = 0.92 if (suffix or "₹" in match.group(0) or "rs" in match.group(0).lower()) else 0.84
-            results.append((paise, conf))
-    return results
+
+        is_paise = suffix in _PAISE_WORDS
+        has_curr = bool(prefix) or suffix in _CURRENCY_WORDS or is_paise or suffix == "k" or suffix in _MULTIPLIERS
+        has_for_ka = bool(re.search(r"(?:\bfor\b|\bka\b|\bke\b|\bki\b|का|के|की)\s*$", before, re.IGNORECASE))
+
+        if is_paise:
+            paise = int(value.quantize(Decimal("1")))
+            if paise <= 0 or paise > MAX_PAISE:
+                continue
+        else:
+            mult = 1000 if suffix == "k" else _MULTIPLIERS.get(suffix, 1)
+            paise_opt = _rupees_to_paise(value * mult)
+            if paise_opt is None:
+                continue
+            paise = paise_opt
+
+        conf = 0.92 if has_curr else 0.84
+        candidates.append((paise, conf, has_curr, has_for_ka))
+
+    # If multiple numbers exist and at least one is explicitly money (currency or for/ka),
+    # drop bare count numbers (e.g. "2 coffees for 300", "3 samosas 45 rupees").
+    if len(candidates) > 1:
+        strong = [c for c in candidates if c[2] or c[3]]
+        if strong:
+            candidates = strong
+
+    return [(p, conf, curr) for p, conf, curr, _ in candidates]
 
 
 def _extract_amounts(segment: str) -> list[tuple[int, float]]:
-    """Extract amounts from a single segment, preferring digit matches when overlapping."""
     nums = _extract_numeric_amounts(segment)
+    words = _extract_word_amounts(segment)
+    if nums and words:
+        # Prefer explicit currency or digit matches; lower confidence if conflicting.
+        num_curr = [n for n in nums if n[2]]
+        if num_curr:
+            return [(p, c) for p, c, _ in num_curr]
+        return [(p, min(c, 0.7)) for p, c, _ in nums]
     if nums:
-        return nums
-    return _extract_word_amounts(segment)
+        return [(p, c) for p, c, _ in nums]
+    return [(p, c) for p, c, _ in words]
 
 
 def _infer_category(segment: str) -> str:
-    lower = segment.lower()
+    tokens = set(_tokenize_words(segment))
     for category, keywords in _CATEGORY_KEYWORDS:
         for kw in keywords:
-            if kw in lower:
+            if kw in tokens:
                 return category
     return "other"
 
 
 def _infer_merchant(segment: str) -> Optional[str]:
     lower = segment.lower()
+    tokens = set(_tokenize_words(segment))
     for key, label in _KNOWN_MERCHANTS.items():
-        if key in lower:
+        if " " in key:
+            if key in lower:
+                return label
+        elif key in tokens:
             return label
 
-    # Strip numbers, currency markers, and common stopwords; keep only clean short merchant hints.
     cleaned = _NUMERIC_TOKEN_RE.sub(" ", segment)
     cleaned = re.sub(r"[₹,.;:!?()\[\]{}\"']", " ", cleaned)
     words: list[str] = []
     for w in cleaned.split():
         wl = w.lower()
-        if wl in _NOISE_WORDS or wl in _UNIT_WORDS or wl in _MULTIPLIERS or wl in _HALF_WORDS or wl in _FRACTION_MODIFIERS:
+        if (
+            wl in _NOISE_WORDS
+            or wl in _UNIT_WORDS
+            or wl in _MULTIPLIERS
+            or wl in _HALF_WORDS
+            or wl in _FRACTION_MODIFIERS
+            or wl in _PAISE_WORDS
+            or wl in _CURRENCY_WORDS
+        ):
             continue
         if len(w) <= 1:
             continue
@@ -404,12 +492,10 @@ def _infer_merchant(segment: str) -> Optional[str]:
 
     if not words or len(words) > 3:
         return None
-    candidate = " ".join(words)
-    return candidate[:60]
+    return " ".join(words)[:60]
 
 
 def _resolve_self_correction(text: str) -> tuple[str, bool]:
-    """Handle corrections like 'no, 300 not 200' -> ('300', True) and 'nahi 400 nahi 350' -> ('350', True)."""
     if _NEGATED_TRAILING_RE.search(text):
         kept = _NEGATED_TRAILING_RE.split(text)[0].strip()
         kept = _CORRECTION_LEAD_RE.sub("", kept).strip()
@@ -430,38 +516,53 @@ def parse_spoken_expenses(transcript: str, language: str = "en-IN") -> list[Pars
     if not transcript or not transcript.strip():
         return []
 
-    normalized = _normalize_digits(transcript).strip()
-    if _is_hypothetical(normalized):
+    normalized = _normalize_text(transcript).strip()
+    if _is_non_spend(normalized):
         return []
 
     segments = [seg.strip() for seg in _SEGMENT_SPLIT_RE.split(normalized) if seg.strip()]
     spends: list[ParsedSpend] = []
+    pending_correction = False
 
     for seg in segments:
-        # Handle "200, no 300" where a later segment starts with "no/sorry/nahi/नहीं"
-        if _CORRECTION_LEAD_RE.match(seg) and spends:
+        # Standalone filler correction segment (e.g. "spent 200 on lunch, sorry, 300")
+        if _FILLER_ONLY_RE.match(seg):
+            pending_correction = True
+            continue
+
+        # Trailing correction cancelling the previous segment (e.g. "200 nahi, 300 auto")
+        if _TRAILING_CORRECTION_RE.search(seg):
+            pending_correction = True
+            continue
+
+        # Segment starting with correction word OR following a pending correction marker
+        if pending_correction or (_CORRECTION_LEAD_RE.match(seg) and spends):
+            pending_correction = False
             cleaned_seg = _CORRECTION_LEAD_RE.sub("", seg).strip()
             cleaned_seg, _ = _resolve_self_correction(cleaned_seg)
             corr_amounts = _extract_amounts(cleaned_seg)
             if corr_amounts:
-                prev = spends.pop()
-                new_amt, new_conf = corr_amounts[0]
+                new_amt, new_conf = corr_amounts[-1]
+                prev = spends.pop() if spends else None
+                merchant = (prev.merchant if prev and prev.merchant else None) or _infer_merchant(cleaned_seg)
+                category = (prev.category if prev and prev.category != "other" else _infer_category(cleaned_seg))
+                conf = min(new_conf, 0.85)
+                if new_amt > HUGE_AMOUNT_PAISE:
+                    conf = min(conf, 0.65)
                 spends.append(ParsedSpend(
                     amount_paise=new_amt,
-                    merchant=prev.merchant or _infer_merchant(cleaned_seg),
-                    category=prev.category if prev.category != "other" else _infer_category(cleaned_seg),
-                    confidence=round(min(new_conf, 0.85), 2),
+                    merchant=merchant,
+                    category=category,
+                    confidence=round(conf, 2),
                     raw_segment=seg,
                 ))
                 continue
 
-        # Handle inline "no, 300 not 200" or "300 not 200"
         cleaned_seg, was_corrected = _resolve_self_correction(seg)
         amounts = _extract_amounts(cleaned_seg)
         if not amounts:
             continue
 
-        # Pick the last amount when corrected inline, else emit one spend per amount.
         chosen = [amounts[-1]] if was_corrected else amounts
         category = _infer_category(cleaned_seg)
         merchant = _infer_merchant(cleaned_seg)
@@ -472,6 +573,8 @@ def parse_spoken_expenses(transcript: str, language: str = "en-IN") -> list[Pars
                 conf = min(conf, 0.65)
             if was_corrected:
                 conf = min(conf, 0.82)
+            if amount_paise > HUGE_AMOUNT_PAISE:
+                conf = min(conf, 0.65)
             spends.append(ParsedSpend(
                 amount_paise=amount_paise,
                 merchant=merchant,
