@@ -13,6 +13,9 @@ import { formatPaise, toIstIso } from "@/lib/format";
 import { useSession } from "@/lib/useSession";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
+// Off until the server has POST /captures/voice, so nobody meets a mic that cannot work.
+const VOICE_INPUT = process.env.NEXT_PUBLIC_VOICE_INPUT === "1";
+
 const CATEGORIES = [
   "food",
   "groceries",
@@ -118,7 +121,7 @@ function AddForm() {
   return (
     <div className="page two">
     <div>
-    <VoicePanel lang={lang} />
+    {VOICE_INPUT ? <VoicePanel lang={lang} /> : null}
     {demo ? (
       <section className="tile pale row" aria-live="polite">
         <h2 className="label">{t(lang, "safeToSpendToday")}</h2>

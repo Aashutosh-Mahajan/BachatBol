@@ -144,8 +144,12 @@ function BillForm({
       setError(t(lang, "nameNeeded"));
       return;
     }
-    if (amount_paise == null || amount_paise <= 0 || !due) {
-      setError(t(lang, "tileError"));
+    if (amount_paise == null || amount_paise <= 0) {
+      setError(t(lang, "amountNeeded"));
+      return;
+    }
+    if (!due) {
+      setError(t(lang, "dateNeeded"));
       return;
     }
     const body: BillInput = { name: name.trim(), amount_paise, due_date: due, repeats };

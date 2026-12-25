@@ -102,7 +102,7 @@ async function samples() {
 const list = (value: unknown, key: string) =>
   typeof value === "object" && value !== null && Array.isArray((value as Record<string, unknown>)[key]);
 
-/** Sample numbers only in sample mode, or in a demo when the server has no such route yet. Never for a real account. */
+/** Saved numbers only in sample mode. Their dates are fixed, so a real session never shows them. */
 async function load<T>(
   path: string,
   lang: Lang,
@@ -111,18 +111,10 @@ async function load<T>(
   body?: unknown,
 ): Promise<Insight<T>> {
   if (usingMock()) return { data: await sample(), sample: true };
-  try {
-    const data = await api<T>(path, { lang, method: body ? "POST" : "GET", body });
-    // Another server can answer with a web page. That is an error, not an empty list.
-    if (!valid(data)) throw new ApiError("BAD_REPLY", 0);
-    return { data, sample: false };
-  } catch (err) {
-    // A missing route is 404 on GET and 405 on POST. Demo may use the sample; a private account may not.
-    if (isDemo() && err instanceof ApiError && (err.status === 404 || err.status === 405)) {
-      return { data: await sample(), sample: true };
-    }
-    throw err;
-  }
+  const data = await api<T>(path, { lang, method: body ? "POST" : "GET", body });
+  // Another server can answer with a web page. That is an error, not an empty list.
+  if (!valid(data)) throw new ApiError("BAD_REPLY", 0);
+  return { data, sample: false };
 }
 
 export function loadForecast(lang: Lang, purchase: Purchase | null) {

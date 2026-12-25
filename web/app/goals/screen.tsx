@@ -167,7 +167,7 @@ function GoalForm({
       return;
     }
     if (target_paise == null || target_paise <= 0 || set_aside_per_cycle_paise == null || saved_paise == null) {
-      setError(t(lang, "tileError"));
+      setError(t(lang, "amountsNeeded"));
       return;
     }
     const body: GoalInput = {
