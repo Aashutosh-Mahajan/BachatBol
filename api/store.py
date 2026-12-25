@@ -105,7 +105,7 @@ class Store:
         snapshot.update(profile=self.profile(), is_demo=demo, version=version)
         return snapshot
 
-    def call(self, method, *args, read_only=False, **kwargs):
+    def call(self, method, *args, read_only=False, at=None, **kwargs):
         try:
             import services
         except ModuleNotFoundError as exc:
@@ -116,7 +116,7 @@ class Store:
         ledger = services.Ledger.model_validate(self.load())
         try:
             result = getattr(services, method)(
-                ledger, *args, datetime.now(UTC), **kwargs
+                ledger, *args, at or datetime.now(UTC), **kwargs
             )
         except services.LedgerError as exc:
             raise ApiError(

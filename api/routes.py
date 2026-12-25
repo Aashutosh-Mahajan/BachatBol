@@ -141,9 +141,9 @@ def safe(t: Session, language: m.Language = "en-IN") -> m.SafeToSpend:
 @router.post("/affordability", response_model=m.AffordabilityResponse)
 def affordability(t: Session, key: Key, body: m.AffordabilityRequest):
     def apply():
-        result = m.AffordabilityResponse.model_validate(
-            Store(t).call("affordability", body, read_only=True)
-        )
+        from .speech import render_verdict
+
+        result, spoken = render_verdict(Store(t), body)
         t.db.execute(
             """INSERT INTO verdicts(id,user_id,ledger_version,result)
             VALUES (%s,%s,%s,%s)""",
@@ -153,7 +153,8 @@ def affordability(t: Session, key: Key, body: m.AffordabilityRequest):
                 result.ledger_version,
                 Jsonb(
                     {
-                        "request": body.model_dump(mode="json"),
+                        "language": body.language,
+                        "spoken": spoken,
                         "response": result.model_dump(mode="json"),
                     }
                 ),
@@ -162,3 +163,10 @@ def affordability(t: Session, key: Key, body: m.AffordabilityRequest):
         return result
 
     return once(t, key, "affordability", body, apply)
+
+
+@router.post("/speech", response_model=m.SpeechResponse)
+def speech(request: Request, t: Session, key: Key, body: m.SpeechRequest):
+    from .speech import speak
+
+    return once(t, key, "speech", body, lambda: speak(request, t, body))

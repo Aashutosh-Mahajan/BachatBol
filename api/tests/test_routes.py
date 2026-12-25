@@ -144,3 +144,48 @@ def test_profile_and_money_routes(client):
     assert (
         client.post("/affordability", headers=b, json=request).json() == response.json()
     )
+
+
+def test_speech_privacy(client, monkeypatch):
+    from types import SimpleNamespace
+
+    from api import speech
+    from api.spend_cap import PostgresSpendCapStore
+
+    headers = login(client)
+
+    def post(path, body):
+        return client.post(
+            path, json=body, headers={**headers, "Idempotency-Key": str(uuid4())}
+        )
+
+    def fake(self, method, body, **kwargs):
+        result = example("AffordabilityResponse.buy_spare_money")
+        result.update(verdict_id=str(uuid4()), reply_text="Buy " + body.item)
+        return m.AffordabilityResponse.model_validate(result)
+
+    monkeypatch.setattr(Store, "call", fake)
+    sent = []
+
+    def synth(self, text, language):
+        assert isinstance(self.spend_cap, PostgresSpendCapStore)
+        sent.append(text)
+        return SimpleNamespace(audio_bytes=b"RIFF", audio_base64="UklGRg=="), None
+
+    monkeypatch.setattr(speech.SarvamClient, "synthesize_speech_safe", synth)
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "100")
+    body = example("AffordabilityRequest.headphones")
+    body.update(item="zebra lamp", language="en-IN")
+    result = post("/affordability", body).json()
+    assert "zebra lamp" in result["reply_text"]
+    req = {"verdict_id": result["verdict_id"], "language": "en-IN"}
+    assert post("/speech", req).json()["audio_url"].startswith("data:audio/")
+    assert sent == ["Buy This item"]
+    digest = sha256(headers["Authorization"].split()[1].encode()).hexdigest()
+    with client.app.state.settings.connect() as db:
+        db.execute("SELECT set_config('app.token_hash',%s,true)", (digest,))
+        owner = db.execute("SELECT user_id FROM sessions").fetchone()[0]
+        set_owner(db, owner)
+        db.execute("UPDATE users SET is_demo=false")
+    assert post("/speech", req).json()["audio_error"] == "CONSENT_REQUIRED"
+    assert len(sent) == 1

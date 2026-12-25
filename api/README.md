@@ -45,3 +45,14 @@ The database, auth, static pages and request replay tests run independently. Rou
 ## Sarvam budget
 
 With agents/sarvam available, inject api.spend_cap.PostgresSpendCapStore(settings, daily_cap_paise=0) into the client. Keep the same approved integer cap across workers. Zero disables reservations. Reserve the maximum charge before dispatch. Settle once on success, release only on confirmed non-billable failure and retain the reservation on ambiguous timeouts. The database charges the original IST day across restarts.
+
+## Integrated demo
+
+Use a clean checkout including services/ and web/. Set the two database passwords as above. From the repository root run
+
+```sh
+docker compose -f docker-compose.yml -f api/integration.yml up --build -d --wait
+python evals/e2e/run_e2e.py --base-url http://127.0.0.1:8000
+```
+
+The integrated image builds the same-origin static site and keeps provider spending disabled. For a reverse proxy set FORWARDED_ALLOW_IPS to the trusted proxy addresses only. The proxy must sanitize forwarded headers. Never trust arbitrary forwarded IPs. The speech endpoint returns owner-scoped template text when audio is unavailable.
