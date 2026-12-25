@@ -115,7 +115,8 @@ _CHANGE_LABEL_RE = re.compile(r"\b(?:change(?:\s+due|\s+returned)?)\b", re.IGNOR
 _AMOUNT_PAID_LABEL_RE = re.compile(r"\b(?:amount\s+paid|cash\s+paid|paid\s+amount)\b", re.IGNORECASE)
 _NON_COMPLETED_WORDS_RE = re.compile(
     r"\b(?:unpaid|not\s+successful|not\s+paid|failed|declined|reversed|unsuccessful|"
-    r"cancelled|canceled|pending|scheduled|autopay\s+set\s+up|request(?:ed|ing)?|"
+    r"cancelled|canceled|pending|processing|could\s+not\s+be\s+completed|could\s+not\s+credit|"
+    r"outstanding|credit\s+note|cash\s+on\s+delivery|scheduled|autopay\s+set\s+up|request(?:ed|ing)?|"
     r"returned|quotation|quote|estimate|proforma|amount\s+due|minimum\s+amount\s+due|"
     r"balance\s+due|part\s+paid|partial|advance\s+paid|loan|offer(?:s)?|claim|congratulations)\b|"
     r"(?:अवैतनिक|बाकी|बकाया|असफल|अनुरोध|वापस|लोन|कर्ज़|कर्ज|ऑफ़र|ऑफर|क्लेम|कोटेशन|लंबित)",
@@ -133,7 +134,8 @@ _TAX_LABEL_RE = re.compile(r"\b(?:cgst|sgst|igst|gst|vat|tax)\b", re.IGNORECASE)
 
 # Screenshot labels
 _SCREENSHOT_COMPLETED_RE = re.compile(
-    r"\b(?:paid\s+to|sent\s+to|received\s+from|payment\s+successful|upi\s+payment|debited|credited|completed)\b",
+    r"\b(?:paid\s+to|sent\s+to|received\s+from|payment\s+successful|upi\s+payment|debited|credited|completed)\b|"
+    r"(?:भुगतान\s+सफल|सफलतापूर्वक|भेजे\s+गए|प्राप्त\s+हुए)",
     re.IGNORECASE,
 )
 _SCREENSHOT_REQUEST_RE = re.compile(
@@ -667,13 +669,13 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
             confidence = 0.0
 
             # Proof 1: Explicit Debit/Credit/Balance or Withdrawal/Deposit/Balance 3-column table
-            # Must ALSO reconcile with prev_bal when prev_bal is known.
-            if has_dcb_columns and len(toks) >= 3:
+            # ALWAYS require prev_bal proof (first row without opening balance stays review/empty).
+            if has_dcb_columns and prev_bal is not None and len(toks) >= 3:
                 c1, c2, bal_amt = toks[-3][0], toks[-2][0], toks[-1][0]
                 dr_amt, cr_amt = (c2, c1) if credit_first_cols else (c1, c2)
-                if dr_amt > 0 and cr_amt == 0 and (prev_bal is None or prev_bal - dr_amt == bal_amt):
+                if dr_amt > 0 and cr_amt == 0 and prev_bal - dr_amt == bal_amt:
                     amount_paise, direction, new_balance, confidence = dr_amt, "debit", bal_amt, 0.94
-                elif cr_amt > 0 and dr_amt == 0 and (prev_bal is None or prev_bal + cr_amt == bal_amt):
+                elif cr_amt > 0 and dr_amt == 0 and prev_bal + cr_amt == bal_amt:
                     amount_paise, direction, new_balance, confidence = cr_amt, "credit", bal_amt, 0.94
             # Proof 2: Running-balance arithmetic proof (prev_bal -/+ amt == bal)
             elif prev_bal is not None and len(toks) >= 2:

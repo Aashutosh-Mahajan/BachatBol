@@ -258,3 +258,35 @@ def test_360_generated_documents_zero_unproven_ok_and_zero_wrong() -> None:
     print(f"GENERATED 360: wrong={wrong}, unproven_ok={unproven_ok}, empty={empty}")
     assert wrong == 0
     assert unproven_ok == 0
+
+
+def test_lead_final_checks_first_dcb_row_non_completed_and_hindi_shot() -> None:
+    # 1) First row of Debit/Credit/Balance table with NO opening balance -> review, empty
+    first_dcb = (
+        "Date Description Debit Credit Balance\n"
+        "01/12/2026 7 Eleven 663.39 0.00 52,028.01"
+    )
+    r_dcb = parse_statement_text(first_dcb)
+    assert r_dcb.status == "review"
+    assert r_dcb.drafts == []
+
+    # 2) Additional non-completed phrases leave amount empty
+    for phrase in (
+        "Payment is processing ₹500",
+        "Payment could not be completed ₹500",
+        "Bank could not credit ₹500",
+        "Total Outstanding ₹500",
+        "Credit Note Total ₹500",
+        "Order Cash on delivery Total ₹500",
+    ):
+        rr = parse_receipt_text(phrase)
+        rs = parse_screenshot_text(phrase)
+        assert rr.status != "ok" and rr.drafts == [], phrase
+        assert rs.status != "ok" and rs.drafts == [], phrase
+
+    # 3) Normal Hindi paid screenshot suggests Rs 80 in review
+    hi_shot = "भुगतान सफल\n₹80\nचाय वाला"
+    r_hi = parse_screenshot_text(hi_shot)
+    assert r_hi.status == "review"
+    assert len(r_hi.drafts) == 1
+    assert r_hi.drafts[0].amount_paise == 8_000
