@@ -94,8 +94,12 @@ def current_tenant(request: Request):
         if not row:
             raise unauthorized
         set_owner(db, row[0])
+        # Lock the parent before account rows or replay keys. Ordinary requests
+        # can coexist, but must recheck existence after a concurrent deletion.
+        lock = " FOR UPDATE" if request.method == "DELETE" else " FOR KEY SHARE"
         if not db.execute(
-            "SELECT 1 FROM users WHERE id=%s AND (expires_at IS NULL OR expires_at > now())",
+            "SELECT 1 FROM users WHERE id=%s AND (expires_at IS NULL OR expires_at > now())"
+            + lock,
             row,
         ).fetchone():
             raise unauthorized

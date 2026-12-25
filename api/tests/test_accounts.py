@@ -156,3 +156,67 @@ def test_accounts():
         assert c.delete("/account", headers=auth).status_code == 204
         assert c.get("/profile", headers=auth).status_code == 401
         assert c.get("/profile", headers=b).status_code == 200
+
+
+def test_delete_blocks_late_write(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from time import monotonic, sleep
+
+    import psycopg
+
+    settings = Settings(os.environ["TEST_DATABASE_URL"])
+    deleted, release = Event(), Event()
+    execute = psycopg.Connection.execute
+    deleting = []
+
+    def hold_delete(db, query, *args, **kwargs):
+        result = execute(db, query, *args, **kwargs)
+        if isinstance(query, str) and query.startswith("DELETE FROM users"):
+            deleting.append((db.info.backend_pid, args[0][0]))
+            deleted.set()
+            assert release.wait(10)
+        return result
+
+    with (
+        TestClient(
+            create_app(settings),
+            client=(str(uuid4()), 54321),
+            raise_server_exceptions=False,
+        ) as c,
+        ThreadPoolExecutor(2) as pool,
+    ):
+        auth = {"Authorization": "Bearer " + c.post("/account").json()["token"]}
+        monkeypatch.setattr(psycopg.Connection, "execute", hold_delete)
+        removal = pool.submit(c.delete, "/account", headers=auth)
+        try:
+            assert deleted.wait(5)
+            pid, owner = deleting[0]
+            write = pool.submit(
+                c.post,
+                "/consents",
+                headers={**auth, "Idempotency-Key": str(uuid4())},
+                json={
+                    "purpose": "notification_capture",
+                    "granted": True,
+                    "policy_version": "1",
+                    "language": "en-IN",
+                },
+            )
+            with settings.connect() as db:
+                db.autocommit = True  # Refresh pg_stat_activity on each poll.
+                deadline = monotonic() + 5
+                while not db.execute(
+                    "SELECT 1 FROM pg_stat_activity WHERE %s = ANY(pg_blocking_pids(pid))",
+                    (pid,),
+                ).fetchone():
+                    assert monotonic() < deadline
+                    sleep(0.02)
+        finally:
+            release.set()
+        assert removal.result().status_code == 204
+        assert write.result().status_code == 401
+        with settings.connect() as db:
+            set_owner(db, owner)
+            assert not db.execute("SELECT 1 FROM requests").fetchone()
+            assert not db.execute("SELECT 1 FROM consents").fetchone()
