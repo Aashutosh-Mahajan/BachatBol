@@ -123,7 +123,7 @@ def _extract_chat_content(response: dict[str, Any]) -> Optional[str]:
 
 
 _BUYING_QUESTION_RE = re.compile(
-    r"\b(?:buy|purchase|afford|worth\s+buying|kharid|khareed|lun|lena)\b|खरीद|लूँ|लूं|लेना|ले\s+सक",
+    r"\b(?:buy|purchase|afford|worth\s+buying|kharid|khareed|lun|lena|le\s+sakt[aei]|le\s+lun?)\b|खरीद|लूँ|लूं|लेना|ले\s+सक",
     re.IGNORECASE,
 )
 _BUYING_WITH_PRICE_RE = re.compile(

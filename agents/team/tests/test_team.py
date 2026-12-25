@@ -767,6 +767,18 @@ def test_task32_hindi_outages_spoken_item_and_get_with_price() -> None:
     assert ans_bal.affordability is None
     assert len(seen) == count_before
 
+    # 5) Hinglish "kya main 2000 ka headphone le sakta hoon?" -> check_affordability
+    ev_hinglish = list(run_agent_team(
+        user_id="u1",
+        question="kya main 2000 ka headphone le sakta hoon?",
+        language="en-IN",
+        backend=backend,
+        sarvam=None,
+        consent_flags={"sarvam_text": False},
+    ))
+    assert _assert_valid_trace(ev_hinglish).affordability is not None
+    assert seen[-1] == (render_sentence("spoken_item", "en-IN"), 200_000)
+
 
 def test_task32_sentences_from_contract() -> None:
     from agents.graph.templates import render_sentence
