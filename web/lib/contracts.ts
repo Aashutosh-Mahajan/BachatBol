@@ -486,6 +486,7 @@ export interface ErrorBody {
     | "RATE_LIMITED"
     | "SPEND_CAP_REACHED"
     | "SARVAM_UNAVAILABLE"
+    | "DATABASE_UNAVAILABLE"
     | "INTERNAL";
   message: string;
   retryable: boolean;

@@ -72,7 +72,7 @@ Any error is an ErrorResponse; `HTTP_STATUS` in `models.py` maps codes to status
 
 - A monthly bill keeps its original day: 31 January, 28 February, 31 March. Paying it adds the next month's bill once.
 - A linked payment (`transaction_id`) is counted once, not as a bill and again as a spend. `paid: false` takes "paid" back.
-- `set_aside_per_cycle_paise` lowers safe-to-spend. `saved_paise` is outside the balance and never changes it.
+- `set_aside_per_cycle_paise` lowers safe-to-spend until the goal is `done`. `saved_paise` is outside the balance and never changes it.
 
 ## Forecast, leaks and spending
 

@@ -75,22 +75,6 @@ function GoalCard({
     }
   }
 
-  async function zeroAside() {
-    setError(null);
-    try {
-      await saveGoal(lang, {
-        name: goal.name,
-        target_paise: goal.target_paise,
-        target_date: goal.target_date,
-        set_aside_per_cycle_paise: 0,
-        saved_paise: goal.saved_paise,
-      }, goal);
-      onChange();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "error");
-    }
-  }
-
   if (editing) {
     return (
       <GoalForm
@@ -114,16 +98,6 @@ function GoalCard({
           goal.target_date ? `${dayMonthLong(goal.target_date, lang)} ${goal.target_date.slice(0, 4)}` : "",
         )}
       </p>
-      {goal.status === "done" && goal.set_aside_per_cycle_paise > 0 && !sample ? (
-        <>
-          <p className="muted">{t(lang, "goalDoneAside")}</p>
-          <div className="card-actions">
-            <button className="btn secondary" type="button" onClick={() => void zeroAside()}>
-              {t(lang, "setAsideZero")}
-            </button>
-          </div>
-        </>
-      ) : null}
       {error ? <p className="warn">{error}</p> : null}
       {sample ? null : (
         <div className="card-actions">

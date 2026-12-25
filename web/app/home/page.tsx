@@ -143,6 +143,11 @@ function Dashboard({ lang, demo, version }: { lang: Lang; demo: boolean; version
         </div>
         <Payments lang={lang} version={version} max={2} />
       </section>
+      {demo ? null : (
+        <p className="muted demo-again">
+          <Link href="/settings/">{t(lang, "demoAgain")}</Link>
+        </p>
+      )}
     </div>
   );
 }
@@ -194,7 +199,11 @@ function SafeTile({
           </Link>
         </>
       ) : null}
-      {privateAccount && billsNote ? <p className="note">{t(lang, "billsNotCounted")}</p> : null}
+      {privateAccount && billsNote ? (
+        <p className="note">
+          {t(lang, "billsNotCounted")} <Link href="/bills/">{t(lang, "bills")}</Link>
+        </p>
+      ) : null}
       {safe.is_stale && !unknown ? (
         <p className="note">
           {t(lang, "staleWarn")} {formatAge(safe.balance_age_minutes, lang)}

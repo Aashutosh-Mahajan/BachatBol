@@ -9,7 +9,8 @@ const en: Dict = {
   useOwnNumbers: "Use my own numbers",
   openAccount: "Open my account",
   backToAccount: "Back to my account",
-  billsNotCounted: "Bills are not counted yet. Take them off your balance.",
+  billsNotCounted: "No bills added yet. Add them, and they will be counted for you.",
+  demoAgain: "To try the demo again, open Settings and tap Try demo.",
   setupTitle: "Your numbers",
   accountLocal: "Your numbers are stored on our server. Only the access key stays on this device. If that key is lost, the account cannot be recovered.",
   setupBalance: "Bank balance (₹)",
@@ -253,8 +254,6 @@ const en: Dict = {
   amountsNeeded: "Enter a target above zero, and fill in the other amounts. They can be 0.",
   dateNeeded: "Choose a date.",
   paidCheckBalance: "Marked paid. Check your balance, because this was not matched to a payment.",
-  goalDoneAside: "This goal is done, but it still holds money back each month.",
-  setAsideZero: "Set monthly amount to 0",
 };
 
 const hi: Dict = {
@@ -264,7 +263,8 @@ const hi: Dict = {
   useOwnNumbers: "मेरे अपने आँकड़े इस्तेमाल करें",
   openAccount: "मेरा खाता खोलें",
   backToAccount: "मेरे खाते पर वापस जाएँ",
-  billsNotCounted: "बिल अभी गिने नहीं जाते। उन्हें अपने बैलेंस से घटा दें।",
+  billsNotCounted: "अभी कोई बिल नहीं जोड़ा है। बिल जोड़ें, हम उन्हें गिन लेंगे।",
+  demoAgain: "डेमो फिर आज़माने के लिए सेटिंग खोलें और डेमो आज़माएँ दबाएँ।",
   setupTitle: "आपके आँकड़े",
   accountLocal: "आपके आँकड़े हमारे सर्वर पर रहते हैं। पहुँच कुंजी सिर्फ़ इसी डिवाइस पर रहती है। कुंजी खो गई तो खाता वापस नहीं मिलता।",
   setupBalance: "बैंक बैलेंस (₹)",
@@ -508,8 +508,6 @@ const hi: Dict = {
   amountsNeeded: "लक्ष्य की रकम शून्य से ज़्यादा लिखें और बाकी रकमें भी भरें। वे 0 हो सकती हैं।",
   dateNeeded: "तारीख चुनें।",
   paidCheckBalance: "चुका हुआ लिखा गया। अपना बैलेंस जाँचें, क्योंकि यह किसी भुगतान से नहीं जुड़ा।",
-  goalDoneAside: "यह लक्ष्य पूरा है, पर हर महीने की रकम अभी भी पैसे रोकती है।",
-  setAsideZero: "हर महीने की रकम 0 करें",
 };
 
 export function t(lang: Lang, key: string): string {

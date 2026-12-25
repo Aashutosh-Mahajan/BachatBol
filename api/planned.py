@@ -61,7 +61,9 @@ def for_ledger(db, snapshot, now):
         ],
         "goal_paise": int(
             db.execute(
-                "SELECT coalesce(sum(allocation_per_cycle_paise),0) FROM goals"
+                # A goal that is saved in full needs no more money. Old goals have no target.
+                """SELECT coalesce(sum(allocation_per_cycle_paise),0) FROM goals
+                WHERE target_paise IS NULL OR saved_paise < target_paise"""
             ).fetchone()[0]
         ),
     }
