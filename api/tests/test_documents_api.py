@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import os
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -11,8 +12,9 @@ from fastapi.testclient import TestClient
 import pytest
 
 from agents.documents import MAX_DOCUMENT_BYTES
+from agents.sarvam.spend_cap import InMemorySpendCapStore
 from api.documents import documents_router
-from api.errors import register_errors
+from api.errors import ApiError, register_errors
 from api.session import Tenant, current_tenant
 
 _FAKE_PNG = b"\x89PNG\r\n\x1a\n" + b"fake-png-content"
@@ -40,12 +42,21 @@ class _FakeDocDB:
         self.txns: list[tuple[str, int, str, str | None, datetime]] = []
         self.quotas: dict[str, int] = {}
         self.committed = 0
+        self.owner_resets = 0
 
     def commit(self) -> None:
         self.committed += 1
 
     def execute(self, sql: str, params=()):
         s = " ".join(sql.split())
+        if "set_config('app.user_id'" in s:
+            self.owner_resets += 1
+            return _FakeResult((params[0],))
+        if "FROM users WHERE id=" in s:
+            return _FakeResult((str(params[0]),))
+        if s.startswith("DELETE FROM requests"):
+            self.requests.pop((str(params[0]), str(params[1])), None)
+            return _FakeResult()
         if "FROM accounts" in s:
             return _FakeResult((str(params[0]),))
         if s.startswith("SELECT EXISTS( SELECT 1 FROM consents"):
@@ -115,10 +126,11 @@ class _FakeProvider:
         return self.text
 
 
-def _build_client(db: _FakeDocDB, active: dict[str, str], provider=None) -> TestClient:
+def _build_client(db: _FakeDocDB, active: dict[str, str], provider=None, cap_store=None) -> TestClient:
     app = FastAPI()
     register_errors(app)
     app.state.settings = SimpleNamespace(connect=lambda: db)
+    app.state.document_spend_cap = cap_store or InMemorySpendCapStore(daily_cap_paise=500)
     if provider is not None:
         app.state.document_provider = provider
     app.include_router(documents_router)
@@ -227,3 +239,85 @@ def test_docs_same_file_twice_overlap_and_cross_user_404(monkeypatch: pytest.Mon
     assert client.get(f"/captures/{cid}").status_code == 200
     active["id"] = user_b
     assert client.get(f"/captures/{cid}").status_code == 404
+    assert db.owner_resets >= 2  # Restored after commit()
+
+
+def test_docs_spend_reservation_and_failed_read_can_be_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    db = _FakeDocDB()
+    uid = str(uuid4())
+    db.consents[(uid, "sarvam_image")] = True
+    cap = InMemorySpendCapStore(daily_cap_paise=500)
+    idem = str(uuid4())
+
+    class _FlakyProvider:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def extract_text(self, file_bytes: bytes, mime_type: str, *, password=None) -> str:
+            self.calls += 1
+            if self.calls == 1:
+                raise ApiError(503, "SARVAM_UNAVAILABLE", "temporary outage")
+            return "Asha Cafe\nGrand Total Rs 250.00\n25/12/2026"
+
+    prov = _FlakyProvider()
+    client = _build_client(db, {"id": uid}, provider=prov, cap_store=cap)
+    r1 = client.post("/captures/image", headers={"Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+    assert r1.status_code == 503
+    assert (uid, idem) not in db.requests  # Cleaned up so retry works!
+
+    r2 = client.post("/captures/image", headers={"Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+    assert r2.status_code == 202
+    assert r2.json()["results"][0]["outcome"] == "review"
+    assert cap.spent_today_paise() == 100  # 50 uncertain retained + 50 settled
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not set")
+def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    from api.db import Settings
+    from api.main import create_app
+
+    settings = Settings.from_env()
+    app = create_app(settings)
+    calls = 0
+
+    class _PgFakeProvider:
+        def extract_text(self, file_bytes: bytes, mime_type: str, *, password=None) -> str:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise ApiError(503, "SARVAM_UNAVAILABLE", "boom")
+            return "Asha Cafe\nGrand Total Rs 250.00\n25/12/2026"
+
+    app.state.document_provider = _PgFakeProvider()
+    with TestClient(app) as client:
+        sess = client.post("/demo/session")
+        assert sess.status_code == 200
+        tok = sess.json()["token"]
+        auth = {"Authorization": f"Bearer {tok}"}
+
+        # Without consent -> 403
+        idem = str(uuid4())
+        r0 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+        assert r0.status_code == 403
+
+        # Grant sarvam_image consent
+        rc = client.post("/consents", headers={**auth, "Idempotency-Key": str(uuid4())}, json={"purpose": "sarvam_image", "granted": True, "policy_version": "1", "language": "en-IN"})
+        assert rc.status_code == 204
+
+        # First upload fails -> 503 and row cleaned up so same key can retry
+        r1 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+        assert r1.status_code == 503
+
+        # Retry with same key succeeds -> Review draft appears
+        r2 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+        assert r2.status_code == 202
+        body = r2.json()
+        assert body["results"][0]["outcome"] == "review"
+
+        # Same key again returns same answer without calling provider again
+        r3 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+        assert r3.status_code == 202
+        assert r3.json() == body
+        assert calls == 2

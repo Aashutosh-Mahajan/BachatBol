@@ -24,6 +24,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from agents.documents import (
     DocumentDraft,
@@ -34,10 +35,12 @@ from agents.documents import (
 )
 from contracts import models as m
 
+from .db import set_owner
 from .errors import ApiError
 from .hosting import visitor
 from .session import Tenant, current_tenant
 from .speech import allow_request
+from .spend_cap import PostgresSpendCapStore
 from .store import Store
 
 documents_router = APIRouter()
@@ -47,6 +50,7 @@ Key = Annotated[UUID, Header(alias="Idempotency-Key")]
 MAX_PDF_PAGES = 50
 DOC_USER_LIMIT_DEFAULT = 10
 DOC_IP_LIMIT_DEFAULT = 60
+DOC_ESTIMATED_COST_PAISE_PER_PAGE = 50
 _PDF_PAGE_RE = re.compile(rb"/Type\s*/Page\b")
 
 _ALLOWED_IMAGE_MIMES: frozenset[str] = frozenset({"image/png", "image/jpeg", "image/jpg", "image/webp"})
@@ -254,6 +258,8 @@ def _process_upload(
     if existing is not None:
         if bytes(existing[0]) != req_hash:
             raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Idempotency-Key reused with different payload")
+        if existing[2] is None:
+            raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Document upload is still processing")
         return existing[2]
 
     # 3. Require explicit consent for everyone, demos included.
@@ -305,31 +311,75 @@ def _process_upload(
         ):
             raise ApiError(429, "RATE_LIMITED", "Document upload rate limit exceeded", retry_after=3600)
 
-    # Reserve idempotency row and release DB lock BEFORE calling external provider I/O.
+    # Reserve idempotency row and spend budget BEFORE releasing DB lock & calling provider.
+    page_count = max(1, len(_PDF_PAGE_RE.findall(file_bytes))) if kind == "statement" else 1
+    est_cost_paise = page_count * DOC_ESTIMATED_COST_PAISE_PER_PAGE
+    budget = getattr(request.app.state, "document_spend_cap", None) or PostgresSpendCapStore(settings, cap_paise)
+    reservation = budget.reserve(est_cost_paise, purpose="document_ai")
+
     t.db.execute("INSERT INTO requests(user_id, key, request_hash) VALUES (%s, %s, %s)", (t.user_id, key, req_hash))
     if hasattr(t.db, "commit"):
         t.db.commit()
 
+    def _restore_owner() -> None:
+        # set_owner() is transaction-local; always restore after commit() and re-verify user exists.
+        set_owner(t.db, t.user_id)
+        still_there = t.db.execute(
+            "SELECT id FROM users WHERE id=%s FOR KEY SHARE",
+            (t.user_id,),
+        ).fetchone()
+        if still_there is None:
+            raise ApiError(401, "UNAUTHENTICATED", "Session is no longer valid")
+
+    def _cleanup_failed_request() -> None:
+        try:
+            set_owner(t.db, t.user_id)
+            t.db.execute("DELETE FROM requests WHERE user_id=%s AND key=%s AND response IS NULL", (t.user_id, key))
+            if hasattr(t.db, "commit"):
+                t.db.commit()
+        except Exception:
+            pass
+
     # 6. Process via agents.documents (never stores/logs file bytes, password, or OCR text).
     provider = getattr(request.app.state, "document_provider", None) or _fail_closed_provider()
-    existing_txns = _load_existing_txns(t)
-    parsed = process_document(
-        file_bytes,
-        base_mime,
-        kind,
-        provider,
-        secret_key=fp_key,
-        password=password,
-        seen_fingerprints=seen_fps,
-        existing_txns=existing_txns,
-    )
+    existing_txns: list[dict[str, Any]] = []
+    try:
+        _restore_owner()
+        existing_txns = _load_existing_txns(t)
+        parsed = process_document(
+            file_bytes,
+            base_mime,
+            kind,
+            provider,
+            secret_key=fp_key,
+            password=password,
+            seen_fingerprints=seen_fps,
+            existing_txns=existing_txns,
+        )
+    except ApiError as exc:
+        if exc.status in (400, 413, 415, 422, 429):
+            budget.release(reservation)
+        _cleanup_failed_request()
+        raise
+    except Exception:
+        _cleanup_failed_request()
+        raise
 
     if parsed.reason == "password_required":
+        budget.release(reservation)
+        _cleanup_failed_request()
         raise ApiError(422, "VALIDATION", "This PDF is password protected. Please enter the password.")
     if parsed.reason == "file_too_large":
+        budget.release(reservation)
+        _cleanup_failed_request()
         raise ApiError(413, "TOO_LARGE", "Document exceeds 10 MB limit")
     if parsed.reason == "unsupported_mime_type":
+        budget.release(reservation)
+        _cleanup_failed_request()
         raise ApiError(415, "VALIDATION", "Unsupported document type")
+
+    budget.settle(reservation, est_cost_paise)
+    _restore_owner()
 
     # 7. Persist capture + Review Drafts only (never auto-save).
     capture_id = uuid4()
@@ -397,7 +447,8 @@ async def capture_image(
     if len(file_bytes) > MAX_DOCUMENT_BYTES:
         raise ApiError(413, "TOO_LARGE", "Document exceeds 10 MB limit")
 
-    return _process_upload(
+    return await run_in_threadpool(
+        _process_upload,
         request=request,
         t=t,
         key=key,
@@ -423,7 +474,8 @@ async def capture_statement(
     if len(file_bytes) > MAX_DOCUMENT_BYTES:
         raise ApiError(413, "TOO_LARGE", "Document exceeds 10 MB limit")
 
-    return _process_upload(
+    return await run_in_threadpool(
+        _process_upload,
         request=request,
         t=t,
         key=key,
