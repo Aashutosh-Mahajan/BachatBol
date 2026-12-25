@@ -11,6 +11,7 @@ import type { AffordabilityRequest, AffordabilityResponse, SpeechResponse } from
 import { parseRupeesToPaise } from "@/lib/amount";
 import { formatPaise } from "@/lib/format";
 import { rememberGrant } from "@/lib/consentGrants";
+import { isDemo } from "@/lib/session";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const SAMPLES = [
@@ -45,11 +46,19 @@ function Buy() {
   const verdictRef = useRef<HTMLElement | null>(null);
   const lastAsk = useRef<AffordabilityRequest | null>(null);
   const askSeq = useRef(0);
+  const [demo, setDemo] = useState(false);
 
   useEffect(() => {
     if (!result) return;
     verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [result]);
+
+  useEffect(() => {
+    const sync = () => setDemo(isDemo());
+    sync();
+    window.addEventListener("bachatbol:session", sync);
+    return () => window.removeEventListener("bachatbol:session", sync);
+  }, []);
 
   function cancelAsk() {
     askSeq.current += 1;
@@ -203,25 +212,29 @@ function Buy() {
           />
           {t(lang, "essential")}
         </label>
-        <p className="muted">{t(lang, "sampleHint")}</p>
-        <div className="samples">
-          {SAMPLES.map((sample) => (
-            <button
-              key={sample.item + sample.rupees}
-              type="button"
-              onClick={() => {
-                finishWrite("affordability");
-                lastAsk.current = null;
-                cancelAsk();
-                setItem(sample.item);
-                setPrice(sample.rupees);
-                setEssential(sample.essential);
-              }}
-            >
-              {sample.item} ₹{sample.rupees}
-            </button>
-          ))}
-        </div>
+        {demo ? (
+          <>
+            <p className="muted">{t(lang, "sampleHint")}</p>
+            <div className="samples">
+              {SAMPLES.map((sample) => (
+                <button
+                  key={sample.item + sample.rupees}
+                  type="button"
+                  onClick={() => {
+                    finishWrite("affordability");
+                    lastAsk.current = null;
+                    cancelAsk();
+                    setItem(sample.item);
+                    setPrice(sample.rupees);
+                    setEssential(sample.essential);
+                  }}
+                >
+                  {sample.item} ₹{sample.rupees}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
         <div style={{ marginTop: 16 }}>
           <button className="btn" type="submit" disabled={busy}>
             {busy ? t(lang, "checking") : t(lang, "askBuy")}

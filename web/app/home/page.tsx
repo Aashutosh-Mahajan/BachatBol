@@ -10,7 +10,8 @@ import { missingLabel, t } from "@/lib/copy";
 import type { SafeToSpend, Transaction, TransactionList } from "@/lib/contracts";
 import { formatAge, formatPaise, formatWhen } from "@/lib/format";
 import { setHomeCase, type HomeCase } from "@/lib/mock";
-import { isDemo } from "@/lib/session";
+import { getToken, isDemo } from "@/lib/session";
+import { homeShouldReload } from "@/lib/sessionReload";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 export default function HomePage() {
@@ -51,6 +52,7 @@ function Home() {
 
   useEffect(() => {
     const sync = () => {
+      if (!homeShouldReload(getToken())) return;
       setPrivateAccount(!isDemo());
       void load();
     };

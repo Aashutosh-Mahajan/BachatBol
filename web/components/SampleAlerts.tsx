@@ -6,6 +6,7 @@ import type { CaptureNotification, CaptureResult } from "@/lib/contracts";
 import type { Lang } from "@/lib/copy";
 import { toIstIso, uuid } from "@/lib/format";
 import { needs, resultKey, sampleCopy, toNotification, type Outcome, type Sample } from "@/lib/sampleAlerts";
+import { samplesAllowed } from "@/lib/sampleGuard";
 import { getToken, isDemo } from "@/lib/session";
 import data from "@/mocks/SampleAlerts.json";
 
@@ -26,7 +27,7 @@ type Progress = {
 /** Null outside a demo session. Home remounts this card when it reloads, so progress lives in sessionStorage. */
 function readProgress(): Progress | null {
   const token = getToken();
-  if (!token || !isDemo() || usingMock()) return null;
+  if (!token || !samplesAllowed({ demo: isDemo(), token, mock: usingMock() })) return null;
   const session = token.slice(-8);
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORE) ?? "null") as Progress | null;
@@ -52,7 +53,11 @@ export function SampleAlerts({ lang, onDone }: { lang: Lang; onDone: () => void 
     sync();
     // Fires when another tab signs in, signs out or starts a new demo.
     window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    window.addEventListener("bachatbol:session", sync);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("bachatbol:session", sync);
+    };
   }, []);
 
   if (!progress) return null;
@@ -83,7 +88,9 @@ export function SampleAlerts({ lang, onDone }: { lang: Lang; onDone: () => void 
       const outcomes: Outcome[] = [];
       for (const { key, body } of requests) {
         // Samples must never reach another account, so check right before every upload.
-        if (!current()) return setProgress(readProgress());
+        if (!current() || !samplesAllowed({ demo: isDemo(), token: getToken(), mock: usingMock() })) {
+          return setProgress(readProgress());
+        }
         const result = await api<CaptureResult>("/captures/notification", {
           method: "POST",
           body,

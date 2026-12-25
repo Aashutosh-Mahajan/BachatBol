@@ -5,9 +5,11 @@ import { nativeLogout } from "./native";
 import { clearSession, getToken } from "./session";
 
 const EXPIRED_KEY = "bachatbol.sessionExpired";
+let expiring = false;
 
 function expireSession() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || expiring) return;
+  expiring = true;
   nativeLogout();
   clearSession();
   sessionStorage.setItem(EXPIRED_KEY, "1");

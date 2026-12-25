@@ -21,8 +21,10 @@ import {
   showAndroidAlerts,
   type NativeStatus,
 } from "@/lib/native";
+import { captureOffConfirmed, clearPendingOff, disableAllApps, pendingOff, rememberPendingOff } from "@/lib/captureOff";
 import { clearGrants, forgetGrant, grantedOnThisDevice, rememberGrant } from "@/lib/consentGrants";
-import { clearPrivateAccount, isDemo, setDemoSession } from "@/lib/session";
+import { clearPrivateAccount, getToken, isDemo, setDemoSession } from "@/lib/session";
+import { homeShouldReload } from "@/lib/sessionReload";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const PURPOSES: ConsentRequest["purpose"][] = [
@@ -53,24 +55,57 @@ function Settings() {
   const [demo, setDemo] = useState(false);
   const [android, setAndroid] = useState(false);
   const [status, setStatus] = useState<NativeStatus | null>(null);
+  const [retryOff, setRetryOff] = useState(false);
 
   useEffect(() => {
-    setDemo(isDemo());
-    setGranted(grantedOnThisDevice());
-    const bridge = getNativeBridge();
-    const show = showAndroidAlerts(isDemo(), bridge);
-    setAndroid(show);
-    void api<Profile>("/profile", { lang })
-      .then(setProfile)
-      .catch((err) => setError(err instanceof Error ? err.message : "error"));
-    if (show && bridge) {
-      void nativeGetStatus(bridge)
-        .then(setStatus)
-        .catch(() => setStatus(null));
-    }
+    const sync = () => {
+      if (!homeShouldReload(getToken())) return;
+      setDemo(isDemo());
+      setGranted(grantedOnThisDevice());
+      const bridge = getNativeBridge();
+      const show = showAndroidAlerts(isDemo(), bridge);
+      setAndroid(show);
+      void api<Profile>("/profile", { lang })
+        .then(setProfile)
+        .catch((err) => setError(err instanceof Error ? err.message : "error"));
+      if (show && bridge) {
+        void nativeGetStatus(bridge)
+          .then(setStatus)
+          .catch(() => setStatus(null));
+      } else {
+        setStatus(null);
+      }
+    };
+    sync();
+    window.addEventListener("bachatbol:session", sync);
+    return () => window.removeEventListener("bachatbol:session", sync);
   }, [lang]);
 
-  async function turnOff(purpose: ConsentRequest["purpose"]) {
+  useEffect(() => {
+    if (!pendingOff().includes("notification_capture") && !pendingOff().includes("sarvam_text")) return;
+    void retryPendingServerOff();
+    // Retry a consent turn-off that failed while the phone was already switched off.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
+  async function confirmCaptureOff(): Promise<boolean> {
+    disableAllApps(
+      PAYMENT_APPS.map((app) => app.packageName),
+      (packageName, enabled) => nativeSetAppEnabled(packageName, enabled),
+    );
+    const bridge = getNativeBridge();
+    if (!bridge) return true;
+    try {
+      const next = await nativeGetStatus(bridge);
+      setStatus(next);
+      return captureOffConfirmed(next);
+    } catch {
+      setStatus(null);
+      return false;
+    }
+  }
+
+  async function postConsentOff(purpose: ConsentRequest["purpose"]) {
     const body: ConsentRequest = {
       purpose,
       granted: false,
@@ -78,31 +113,53 @@ function Settings() {
       language: lang,
     };
     const key = beginWrite(`consents:${purpose}`, body);
+    await api("/consents", {
+      method: "POST",
+      body,
+      lang,
+      idempotent: true,
+      idempotencyKey: key,
+    });
+    finishWrite(`consents:${purpose}`);
+    clearPendingOff(purpose);
+  }
+
+  async function retryPendingServerOff() {
+    for (const purpose of pendingOff()) {
+      try {
+        await postConsentOff(purpose as ConsentRequest["purpose"]);
+        forgetGrant(purpose as ConsentRequest["purpose"]);
+      } catch {
+        return;
+      }
+    }
+    setGranted(grantedOnThisDevice());
+  }
+
+  async function turnOff(purpose: ConsentRequest["purpose"]) {
+    setError(null);
+    setRetryOff(false);
+    if (purpose === "notification_capture") {
+      const confirmed = await confirmCaptureOff();
+      if (!confirmed) {
+        setConsentNote(null);
+        setError(t(lang, "consentOffUnconfirmed"));
+        setRetryOff(true);
+        return;
+      }
+    }
     try {
-      await api("/consents", {
-        method: "POST",
-        body,
-        lang,
-        idempotent: true,
-        idempotencyKey: key,
-      });
-      finishWrite(`consents:${purpose}`);
+      await postConsentOff(purpose);
       forgetGrant(purpose);
       setGranted(grantedOnThisDevice());
-      if (purpose === "notification_capture") {
-        for (const app of PAYMENT_APPS) nativeSetAppEnabled(app.packageName, false);
-        const bridge = getNativeBridge();
-        if (bridge) {
-          try {
-            setStatus(await nativeGetStatus(bridge));
-          } catch {
-            setStatus((prev) => (prev ? { ...prev, enabledApps: [] } : prev));
-          }
-        }
-      }
       setConsentNote(t(lang, "consentOffDone"));
     } catch (err) {
+      rememberPendingOff(purpose);
+      if (purpose === "notification_capture") {
+        setConsentNote(t(lang, "consentOffPending"));
+      }
       setError(err instanceof Error ? err.message : "error");
+      setRetryOff(true);
     }
   }
 
@@ -210,6 +267,11 @@ function Settings() {
           </button>
         ))}
         {consentNote ? <p>{consentNote}</p> : null}
+        {retryOff ? (
+          <button className="btn secondary" type="button" style={{ width: "100%", marginTop: 8 }} onClick={() => void turnOff("notification_capture")}>
+            {t(lang, "consentOffRetry")}
+          </button>
+        ) : null}
       </div>
 
       {android ? (

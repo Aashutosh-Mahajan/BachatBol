@@ -7,6 +7,8 @@ import { t } from "@/lib/copy";
 import type { CaptureManual, Draft, DraftConfirm, DraftList } from "@/lib/contracts";
 import { parseRupeesToPaise } from "@/lib/amount";
 import { formatPaise, toIstIso } from "@/lib/format";
+import { getToken } from "@/lib/session";
+import { homeShouldReload } from "@/lib/sessionReload";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 export default function ReviewPage() {
@@ -39,6 +41,12 @@ function Review() {
 
   useEffect(() => {
     void load();
+    const sync = () => {
+      if (!homeShouldReload(getToken())) return;
+      void load();
+    };
+    window.addEventListener("bachatbol:session", sync);
+    return () => window.removeEventListener("bachatbol:session", sync);
   }, [load]);
 
   function needsSameOrNew(draft: Draft) {

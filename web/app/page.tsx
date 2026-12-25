@@ -10,6 +10,7 @@ import type { AccountSession } from "@/lib/account";
 import type { DemoSession } from "@/lib/contracts";
 import { nativeSetSession } from "@/lib/native";
 import {
+  clearPrivateAccount,
   getPrivateAccountId,
   getPrivateToken,
   hasPrivateAccount,
@@ -33,6 +34,7 @@ function Landing() {
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [replaceAsk, setReplaceAsk] = useState(false);
 
   useEffect(() => {
     const ended = sessionStorage.getItem("bachatbol.sessionExpired") === "1";
@@ -72,20 +74,27 @@ function Landing() {
   }
 
   async function useOwnNumbers() {
-    if (hasPrivateAccount()) {
+    if (hasPrivateAccount() && !expired) {
       openSaved();
+      return;
+    }
+    if (hasPrivateAccount() && expired && !replaceAsk) {
+      setReplaceAsk(true);
       return;
     }
     setBusy(true);
     setError(null);
     setExpired(false);
     try {
+      if (hasPrivateAccount()) clearPrivateAccount();
       const session = await api<AccountSession>("/account", {
         method: "POST",
         lang,
       });
       setSession(session.token, false, session.account_id);
       nativeSetSession(session.token, false, session.account_id);
+      setSaved(false);
+      setReplaceAsk(false);
       router.push("/setup/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
@@ -127,7 +136,13 @@ function Landing() {
                 {t(lang, "useOwnNumbers")}
               </button>
             )}
-            {expired ? <p className="warn">{t(lang, "sessionExpired")}</p> : null}
+            {saved && expired ? (
+              <button className="btn secondary" type="button" onClick={() => void useOwnNumbers()} disabled={busy}>
+                {replaceAsk ? t(lang, "replaceAccountConfirm") : t(lang, "useOwnNumbers")}
+              </button>
+            ) : null}
+            {replaceAsk ? <p className="warn">{t(lang, "replaceAccount")}</p> : null}
+            {expired ? <p className="warn">{t(lang, saved ? "sessionExpiredSaved" : "sessionExpired")}</p> : null}
             {error ? <p className="warn">{error}</p> : null}
           </div>
         </div>
