@@ -279,7 +279,8 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
         return;
       }
       if (outcome === "silence") {
-        setError(t(lang, "voiceSilence"));
+        // The clip was read, but no spend with an amount was found in it.
+        setError(t(lang, "voiceNoAmount"));
         setPhase("idle");
         return;
       }

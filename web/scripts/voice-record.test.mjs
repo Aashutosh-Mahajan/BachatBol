@@ -26,6 +26,12 @@ assert.equal(voiceErrorKey({ name: "NotAllowedError" }), "voiceBlocked");
 assert.equal(voiceErrorKey({ name: "NotFoundError" }), "voiceNoMic");
 assert.equal(voiceErrorKey({ status: 403, code: "CONSENT_REQUIRED" }), "voiceNeedConsent");
 assert.equal(voiceErrorKey({ status: 429 }), "voiceTooMany");
+assert.equal(voiceErrorKey({ status: 429, code: "RATE_LIMITED" }), "voiceTooMany");
+assert.equal(voiceErrorKey({ status: 429, code: "SPEND_CAP_REACHED" }), "voiceDayLimit");
+for (const key of ["voiceNoAmount", "voiceDayLimit"]) {
+  assert.equal(read("../lib/copy.ts").match(new RegExp(`  ${key}: "`, "g"))?.length, 2, `${key} needs English and Hindi`);
+}
+assert.match(panel, /outcome === "silence"[\s\S]{0,140}voiceNoAmount/);
 assert.equal(voiceErrorKey({ status: 503 }), "voiceUnavailable");
 assert.equal(voiceErrorKey({ offline: true }), "voiceOffline");
 assert.equal(voiceErrorKey({ silence: true }), "voiceSilence");

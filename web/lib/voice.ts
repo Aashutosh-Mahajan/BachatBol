@@ -24,6 +24,7 @@ export function voiceErrorKey(err: {
   if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") return "voiceBlocked";
   if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") return "voiceNoMic";
   if (err.status === 403 || err.code === "CONSENT_REQUIRED") return "voiceNeedConsent";
+  if (err.code === "SPEND_CAP_REACHED") return "voiceDayLimit";
   if (err.status === 429) return "voiceTooMany";
   if (err.status === 503 || err.status === 404) return "voiceUnavailable";
   return "voiceUnavailable";
