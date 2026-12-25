@@ -67,7 +67,8 @@ python3 -m venv .venv
 ```
 
 This runs the main flow through the public API with made-up data: 61 checks on totals, verdicts,
-retries, privacy and reply formats. Each run uses two of the 20 demo sessions allowed per hour.
+retries, privacy and reply formats. Each run uses two of the 100 demo sessions one network can start per hour.
+`DEMO_SESSIONS_PER_HOUR` changes that limit.
 
 ## Folders
 
