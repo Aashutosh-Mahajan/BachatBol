@@ -49,7 +49,7 @@ def _review(ledger, cid, alert, reason, candidate, now):
         missing.append("amount")
     if not alert.merchant_raw:
         missing.append("merchant")
-    if candidate:
+    if candidate or reason == "possible_duplicate":
         missing.append("same_or_new")
     proposal = DraftProposal(
         txn_type=alert.txn_type,
@@ -81,16 +81,18 @@ def _match(ledger, a):
     """Return candidate and, if an automatic match is unsafe, the review reason."""
     exact, nearby = [], []
     for t in ledger.transactions:
-        if t.deleted_at or t.direction != a.direction:
+        if t.direction != a.direction:
             continue
         if t.account_last4 and a.account_last4 and t.account_last4 != a.account_last4:
             continue
         if t.ref_id and a.ref_id:
             if t.ref_id == a.ref_id:
                 exact.append(t)
-        elif t.amount_paise == a.amount_paise and abs(
-            t.event_time - a.event_time
-        ) <= timedelta(minutes=2):
+        elif (
+            not t.deleted_at
+            and t.amount_paise == a.amount_paise
+            and abs(t.event_time - a.event_time) <= timedelta(minutes=2)
+        ):
             nearby.append(t)
 
     candidates = exact or nearby
@@ -101,10 +103,10 @@ def _match(ledger, a):
         return t, "possible_duplicate"
     if t.amount_paise != a.amount_paise or t.txn_type != a.txn_type:
         return t, "conflict"
-    if not a.account_last4 or not t.account_last4:
-        return t, "possible_duplicate"
     if exact:
         return t, None
+    if not a.account_last4 or not t.account_last4:
+        return t, "possible_duplicate"
     if (
         t.merchant
         and a.merchant_raw
@@ -151,6 +153,7 @@ def _record(ledger, cid, fields, now, target=None, alert=None):
         outcome, reason = "created", "high_confidence" if alert else "user_entered"
         ledger.transactions.append(txn)
     else:
+        target.account_last4 = target.account_last4 or txn.account_last4
         txn = target
         outcome = "merged"
         reason = "matched_ref" if ref and txn.ref_id == ref else "matched_without_ref"
@@ -186,15 +189,42 @@ def capture(
     *,
     trusted_balance=False,
 ) -> CaptureResult:
-    if now.utcoffset() is None or payload.event_time > now:
+    if now.utcoffset() is None or (
+        isinstance(payload, CaptureManual) and payload.event_time > now
+    ):
         raise LedgerError()
     if isinstance(payload, CaptureManual):
         ledger.version += 1
         return _record(ledger, capture_id, payload.model_dump(), now)
+    # Compare original phone times, even if we clamp the posting time below.
+    repeated = False
+    for old in ledger.alerts.values():
+        if old.fingerprint != payload.fingerprint:
+            continue
+        if (
+            old.account_last4
+            and payload.account_last4
+            and old.account_last4 != payload.account_last4
+        ):
+            continue
+        if old.ref_id and payload.ref_id and old.ref_id != payload.ref_id:
+            continue
+        if old.event_time == payload.event_time or (
+            old.ref_id and old.ref_id == payload.ref_id
+        ):
+            return _result(capture_id, "ignored", "repost", now)
+        repeated = True
+
     a = payload
-    if any(old.fingerprint == a.fingerprint for old in ledger.alerts.values()):
-        return _result(capture_id, "ignored", "repost", now)
+    if now < a.event_time <= now + timedelta(minutes=5):
+        a = a.model_copy(update={"event_time": now})
     target, reason = _match(ledger, a)
+    if target and target.deleted_at and not reason:
+        return _result(capture_id, "ignored", "repost", now)
+    if repeated:
+        reason = "possible_duplicate"
+    if a.event_time > now:
+        reason = "conflict"
     if a.status in ("failed", "reversed") and not target:
         return _result(capture_id, "ignored", "not_a_payment", now)
     if a.amount_paise is None:
@@ -203,7 +233,7 @@ def capture(
         reason = "low_confidence"
     elif target and target.status == "success" and a.status == "failed":
         reason = "conflict"
-    ledger.alerts[capture_id] = a
+    ledger.alerts[capture_id] = payload
     ledger.version += 1
     if reason:
         return _review(ledger, capture_id, a, reason, target, now)

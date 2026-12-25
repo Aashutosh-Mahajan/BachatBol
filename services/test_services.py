@@ -341,3 +341,59 @@ def test_trusted_bank():
     assert safe(ledger, NOW).pool_paise == 10000
     add(ledger, ref_id="Z", balance_paise=90, balance_as_of=NOW)
     assert safe(ledger, NOW).pool_paise == 10000
+
+
+@pytest.mark.parametrize("seconds", [5, 300, 301])
+def test_phone_time(seconds):
+    ledger = book()
+    a = alert(event_time=NOW + timedelta(seconds=seconds), ref_id=None)
+    r = capture(ledger, a, uuid4(), NOW)
+    if seconds <= 300:
+        assert r.transaction.event_time == NOW
+        assert safe(ledger, NOW).spent_today_paise == 900
+    else:
+        assert r.outcome == "review"
+        assert not ledger.transactions
+    assert capture(ledger, a, uuid4(), NOW).outcome == "ignored"
+
+
+def test_same_text_new_time():
+    ledger = book()
+    add(ledger, ref_id=None, fingerprint="same", event_time=NOW - timedelta(minutes=8))
+    r = add(ledger, ref_id=None, fingerprint="same")
+    assert r.outcome == "review" and r.draft.reason == "possible_duplicate"
+    assert "same_or_new" in r.draft.missing
+    assert add(ledger, ref_id=None, fingerprint="same").outcome == "ignored"
+
+
+def test_bank_copy_after_undo():
+    ledger = book()
+    txn = add(ledger).transaction
+    undo(ledger, txn.id, txn.version, NOW)
+    assert add(ledger, source_app="bank").outcome == "ignored"
+    assert safe(ledger, NOW).spent_today_paise == 0
+
+
+def test_pending_linked_bill():
+    ledger = book()
+    txn = add(ledger, amount_paise=800000, status="pending").transaction
+    ledger.bills = [
+        Bill(amount_paise=800000, due_date=NOW.date(), transaction_id=txn.id)
+    ]
+    assert safe(ledger, NOW).pool_paise == 2200000
+    add(ledger, amount_paise=800000, status="failed")
+    assert safe(ledger, NOW).pool_paise == 2200000
+
+
+@pytest.mark.parametrize("first,second", [(None, "1234"), ("1234", None)])
+def test_exact_reference_with_missing_account(first, second):
+    ledger = book()
+    add(ledger, account_last4=first)
+    assert add(ledger, source_app="bank", account_last4=second).outcome == "merged"
+    assert ledger.transactions[0].account_last4 == "1234"
+    assert add(ledger, source_app="bank", account_last4="5678").outcome == "created"
+
+
+def test_indian_grouping():
+    assert "₹1,20,000" in ask(book(), 12000000).reply_text
+    assert "₹12,34,567.89" in ask(book(), 123456789).reply_text

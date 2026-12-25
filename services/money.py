@@ -29,8 +29,15 @@ def _say(key, language, **values):
 
 def _money(n):
     whole, fraction = divmod(abs(n), 100)
+    digits = str(whole)
+    groups = [digits[-3:]]
+    prefix = digits[:-3]
+    while prefix:
+        groups.append(prefix[-2:])
+        prefix = prefix[:-2]
+    grouped = ",".join(reversed(groups))
     return (
-        ("-" if n < 0 else "") + f"₹{whole:,}" + (f".{fraction:02}" if fraction else "")
+        ("-" if n < 0 else "") + f"₹{grouped}" + (f".{fraction:02}" if fraction else "")
     )
 
 
@@ -45,7 +52,7 @@ def _totals(ledger, now):
     balance, pending = p.balance_paise, 0
     spent, essential = 0, 0
     refunds = {}
-    settled = set()
+    covered = {}
     active = [
         t
         for t in ledger.transactions
@@ -55,9 +62,9 @@ def _totals(ledger, now):
     ]
     for t in active:
         debit = t.direction == "debit"
+        if debit:
+            covered[t.id] = t.amount_paise
         if t.status == "success":
-            if debit:
-                settled.add(t.id)
             if t.event_time > p.balance_as_of:
                 balance += -t.amount_paise if debit else t.amount_paise
             if not debit and t.txn_type == "refund" and t.id in ledger.refund_links:
@@ -68,11 +75,9 @@ def _totals(ledger, now):
 
     reserved = {b.transaction_id for b in ledger.bills if b.transaction_id}
     bills = sum(
-        b.amount_paise
+        max(0, b.amount_paise - covered.get(b.transaction_id, 0))
         for b in ledger.bills
-        if not b.paid
-        and b.transaction_id not in settled
-        and b.due_date < p.next_income_date
+        if not b.paid and b.due_date < p.next_income_date
     )
     for t in active:
         if (
