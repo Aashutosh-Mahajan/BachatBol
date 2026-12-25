@@ -8,8 +8,15 @@ import { formatLongDate, formatWeekday } from "@/lib/calendar";
 import { t } from "@/lib/copy";
 import type { AccountSession } from "@/lib/account";
 import type { DemoSession } from "@/lib/contracts";
-import { nativeLogout, nativeSetSession } from "@/lib/native";
-import { setSession } from "@/lib/session";
+import { nativeSetSession } from "@/lib/native";
+import {
+  getPrivateAccountId,
+  getPrivateToken,
+  hasPrivateAccount,
+  restorePrivateSession,
+  setDemoSession,
+  setSession,
+} from "@/lib/session";
 
 export default function LandingPage() {
   return (
@@ -25,22 +32,30 @@ function Landing() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    if (sessionStorage.getItem("bachatbol.sessionExpired") === "1") {
+    const ended = sessionStorage.getItem("bachatbol.sessionExpired") === "1";
+    if (ended) {
       sessionStorage.removeItem("bachatbol.sessionExpired");
       setExpired(true);
     }
-  }, []);
+    const hasSaved = hasPrivateAccount();
+    setSaved(hasSaved);
+    if (hasSaved && !ended) {
+      restorePrivateSession();
+      nativeSetSession(getPrivateToken(), false, getPrivateAccountId());
+      router.replace("/home/");
+    }
+  }, [router]);
 
   async function tryDemo() {
     setBusy(true);
     setError(null);
     setExpired(false);
     try {
-      nativeLogout();
       const session = await api<DemoSession>("/demo/session", { method: "POST", lang });
-      setSession(session.token, session.is_demo);
+      setDemoSession(session.token);
       nativeSetSession(session.token, true, null);
       router.push("/home/");
     } catch (err) {
@@ -50,7 +65,17 @@ function Landing() {
     }
   }
 
+  function openSaved() {
+    if (!restorePrivateSession()) return;
+    nativeSetSession(getPrivateToken(), false, getPrivateAccountId());
+    router.push("/home/");
+  }
+
   async function useOwnNumbers() {
+    if (hasPrivateAccount()) {
+      openSaved();
+      return;
+    }
     setBusy(true);
     setError(null);
     setExpired(false);
@@ -69,6 +94,10 @@ function Landing() {
     }
   }
 
+  if (saved && !expired) {
+    return <p className="muted">{t(lang, "loading")}</p>;
+  }
+
   return (
     <>
       <div className="cal">
@@ -80,12 +109,24 @@ function Landing() {
           </div>
           <div className="today">
             <p className="tagline">{t(lang, "tagline")}</p>
-            <button className="btn" type="button" onClick={tryDemo} disabled={busy}>
-              {busy ? t(lang, "loading") : t(lang, "tryDemo")}
-            </button>
-            <button className="btn secondary" type="button" onClick={useOwnNumbers} disabled={busy}>
-              {t(lang, "useOwnNumbers")}
-            </button>
+            {saved ? (
+              <button className="btn" type="button" onClick={openSaved} disabled={busy}>
+                {t(lang, "openAccount")}
+              </button>
+            ) : (
+              <button className="btn" type="button" onClick={tryDemo} disabled={busy}>
+                {busy ? t(lang, "loading") : t(lang, "tryDemo")}
+              </button>
+            )}
+            {saved ? (
+              <button className="btn secondary" type="button" onClick={tryDemo} disabled={busy}>
+                {t(lang, "tryDemo")}
+              </button>
+            ) : (
+              <button className="btn secondary" type="button" onClick={useOwnNumbers} disabled={busy}>
+                {t(lang, "useOwnNumbers")}
+              </button>
+            )}
             {expired ? <p className="warn">{t(lang, "sessionExpired")}</p> : null}
             {error ? <p className="warn">{error}</p> : null}
           </div>

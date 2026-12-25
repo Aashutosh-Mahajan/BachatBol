@@ -10,6 +10,7 @@ import { missingLabel, t } from "@/lib/copy";
 import type { AffordabilityRequest, AffordabilityResponse, SpeechResponse } from "@/lib/contracts";
 import { parseRupeesToPaise } from "@/lib/amount";
 import { formatPaise } from "@/lib/format";
+import { rememberGrant } from "@/lib/consentGrants";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const SAMPLES = [
@@ -158,6 +159,7 @@ function Buy() {
       idempotencyKey: beginWrite("consents", consentBody),
     });
     finishWrite("consents");
+    rememberGrant("sarvam_text");
     setNeedConsent(false);
     await speak();
   }

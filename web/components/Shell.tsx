@@ -4,7 +4,17 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { t, type Lang } from "@/lib/copy";
-import { getLang, getToken, isDemo, setLang } from "@/lib/session";
+import {
+  getLang,
+  getPrivateAccountId,
+  getPrivateToken,
+  getToken,
+  hasPrivateAccount,
+  isDemo,
+  restorePrivateSession,
+  setLang,
+} from "@/lib/session";
+import { nativeSetSession } from "@/lib/native";
 import { usingMock } from "@/lib/api";
 
 function Icon({ d }: { d: string }) {
@@ -21,10 +31,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>("en-IN");
   const [offline, setOffline] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [canReturn, setCanReturn] = useState(false);
 
   useEffect(() => {
     setLangState(getLang());
-    setDemo(isDemo());
+    const syncSession = () => {
+      setDemo(isDemo());
+      setCanReturn(isDemo() && hasPrivateAccount());
+    };
+    syncSession();
+    window.addEventListener("bachatbol:session", syncSession);
     const sync = () => setOffline(!navigator.onLine);
     sync();
     window.addEventListener("online", sync);
@@ -33,6 +49,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener("online", sync);
       window.removeEventListener("offline", sync);
+      window.removeEventListener("bachatbol:session", syncSession);
     };
   }, [pathname, router]);
 
@@ -74,6 +91,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
         ) : null}
       </div>
       {demo ? <div className="banner">{t(lang, "demoBanner")}</div> : null}
+      {canReturn ? (
+        <button
+          className="btn secondary"
+          type="button"
+          onClick={() => {
+            if (!restorePrivateSession()) return;
+            nativeSetSession(getPrivateToken(), false, getPrivateAccountId());
+            setDemo(false);
+            setCanReturn(false);
+            router.push("/home/");
+          }}
+        >
+          {t(lang, "backToAccount")}
+        </button>
+      ) : null}
       {offline ? (
         <div className="sheet offline">
           <p>{t(lang, "offline")}</p>

@@ -7,7 +7,7 @@ import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { PAYMENT_APPS, appLabel } from "@/lib/apps";
 import { t } from "@/lib/copy";
-import type { ConsentRequest, Profile } from "@/lib/contracts";
+import type { ConsentRequest, DemoSession, Profile } from "@/lib/contracts";
 import {
   getNativeBridge,
   nativeFlushQueue,
@@ -17,10 +17,12 @@ import {
   nativeOpenNotificationAccess,
   nativeRequestConsent,
   nativeSetAppEnabled,
+  nativeSetSession,
   showAndroidAlerts,
   type NativeStatus,
 } from "@/lib/native";
-import { clearSession, isDemo } from "@/lib/session";
+import { clearGrants, forgetGrant, grantedOnThisDevice, rememberGrant } from "@/lib/consentGrants";
+import { clearPrivateAccount, isDemo, setDemoSession } from "@/lib/session";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const PURPOSES: ConsentRequest["purpose"][] = [
@@ -46,6 +48,7 @@ function Settings() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [consentNote, setConsentNote] = useState<string | null>(null);
+  const [granted, setGranted] = useState<ConsentRequest["purpose"][]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [demo, setDemo] = useState(false);
   const [android, setAndroid] = useState(false);
@@ -53,6 +56,7 @@ function Settings() {
 
   useEffect(() => {
     setDemo(isDemo());
+    setGranted(grantedOnThisDevice());
     const bridge = getNativeBridge();
     const show = showAndroidAlerts(isDemo(), bridge);
     setAndroid(show);
@@ -83,6 +87,19 @@ function Settings() {
         idempotencyKey: key,
       });
       finishWrite(`consents:${purpose}`);
+      forgetGrant(purpose);
+      setGranted(grantedOnThisDevice());
+      if (purpose === "notification_capture") {
+        for (const app of PAYMENT_APPS) nativeSetAppEnabled(app.packageName, false);
+        const bridge = getNativeBridge();
+        if (bridge) {
+          try {
+            setStatus(await nativeGetStatus(bridge));
+          } catch {
+            setStatus((prev) => (prev ? { ...prev, enabledApps: [] } : prev));
+          }
+        }
+      }
       setConsentNote(t(lang, "consentOffDone"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
@@ -96,7 +113,8 @@ function Settings() {
         lang,
       });
       nativeLogout();
-      clearSession();
+      clearPrivateAccount();
+      clearGrants();
       router.replace("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
@@ -105,6 +123,10 @@ function Settings() {
 
   async function toggleApp(packageName: string, enabled: boolean) {
     nativeSetAppEnabled(packageName, enabled);
+    if (enabled) {
+      rememberGrant("notification_capture");
+      setGranted(grantedOnThisDevice());
+    }
     const bridge = getNativeBridge();
     if (!bridge) return;
     try {
@@ -138,6 +160,24 @@ function Settings() {
     <>
       <h2 className="q">{t(lang, "settings")}</h2>
       {error ? <p className="warn">{error}</p> : null}
+      {!demo ? (
+        <button
+          className="btn secondary"
+          type="button"
+          style={{ width: "100%", marginBottom: 12 }}
+          onClick={() => {
+            void api<DemoSession>("/demo/session", { method: "POST", lang })
+              .then((session) => {
+                setDemoSession(session.token);
+                nativeSetSession(session.token, true, null);
+                router.push("/home/");
+              })
+              .catch((err) => setError(err instanceof Error ? err.message : "error"));
+          }}
+        >
+          {t(lang, "tryDemo")}
+        </button>
+      ) : null}
       {profile ? (
         <ProfileForm
           lang={lang}
@@ -157,7 +197,8 @@ function Settings() {
       <div className="sheet">
         <strong>{t(lang, "consentsTitle")}</strong>
         <p>{t(lang, "consentsHint")}</p>
-        {PURPOSES.map((purpose) => (
+        {granted.length === 0 ? <p>{t(lang, "consentsNone")}</p> : null}
+        {PURPOSES.filter((purpose) => granted.includes(purpose)).map((purpose) => (
           <button
             key={purpose}
             className="btn secondary"
@@ -195,7 +236,11 @@ function Settings() {
             className="btn secondary"
             type="button"
             style={{ width: "100%", marginTop: 8 }}
-            onClick={() => nativeRequestConsent()}
+            onClick={() => {
+              nativeRequestConsent();
+              rememberGrant("notification_capture");
+              setGranted(grantedOnThisDevice());
+            }}
           >
             {t(lang, "askNotifyConsent")}
           </button>

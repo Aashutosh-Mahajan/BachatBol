@@ -45,7 +45,7 @@ export function ProfileForm({
       setError(t(lang, "needIncomeDate"));
       return;
     }
-    if (incomeDate < todayIstDate()) {
+    if (incomeDate <= todayIstDate()) {
       setError(t(lang, "pastIncomeDate"));
       return;
     }
@@ -77,6 +77,7 @@ export function ProfileForm({
         buffer_paise: initial.buffer_paise,
         daily_essentials_paise,
       });
+      setConfirmFresh(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
     } finally {

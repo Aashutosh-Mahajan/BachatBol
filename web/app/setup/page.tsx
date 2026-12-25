@@ -6,6 +6,7 @@ import { ProfileForm } from "@/components/ProfileForm";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
+import { isDemo } from "@/lib/session";
 import type { Profile } from "@/lib/contracts";
 
 const EMPTY: Profile = {
@@ -46,6 +47,7 @@ function Setup() {
           {t(lang, "setupTitle")}
         </h2>
         <p>{t(lang, "accountLocal")}</p>
+        {isDemo() ? null : <p>{t(lang, "billsNotCounted")}</p>}
       </div>
       {error ? <p className="warn">{error}</p> : null}
       {profile ? (

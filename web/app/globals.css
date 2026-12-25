@@ -51,9 +51,12 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
   padding: 8px 0;
 }
 .settings-link {
+  min-width: 44px;
   min-height: 44px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   color: #fff;
   font-weight: 700;
   text-decoration: none;
@@ -338,7 +341,7 @@ input:focus, select:focus {
 .check { display: flex; gap: 12px; align-items: center; min-height: 44px; margin-top: 12px; color: #fff; }
 .sheet .check, .leaf .check { color: var(--ink); }
 .steps { margin: 8px 0 12px; padding-left: 20px; color: var(--soft); }
-.app-switch { justify-content: space-between; }
+.app-switch { justify-content: flex-start; }
 .check input {
   width: 24px;
   height: 24px;

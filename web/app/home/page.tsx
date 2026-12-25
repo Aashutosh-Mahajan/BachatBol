@@ -10,6 +10,7 @@ import { missingLabel, t } from "@/lib/copy";
 import type { SafeToSpend, Transaction, TransactionList } from "@/lib/contracts";
 import { formatAge, formatPaise, formatWhen } from "@/lib/format";
 import { setHomeCase, type HomeCase } from "@/lib/mock";
+import { isDemo } from "@/lib/session";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 export default function HomePage() {
@@ -23,6 +24,7 @@ export default function HomePage() {
 function Home() {
   const lang = useLang();
   const [safe, setSafe] = useState<SafeToSpend | null>(null);
+  const [privateAccount, setPrivateAccount] = useState(false);
   const [items, setItems] = useState<Transaction[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,7 +50,13 @@ function Home() {
   }, [lang]);
 
   useEffect(() => {
-    void load();
+    const sync = () => {
+      setPrivateAccount(!isDemo());
+      void load();
+    };
+    sync();
+    window.addEventListener("bachatbol:session", sync);
+    return () => window.removeEventListener("bachatbol:session", sync);
   }, [load]);
 
   const shownAmount =
@@ -149,6 +157,11 @@ function Home() {
           {safe && missingNumber ? (
             <p className="say" style={{ padding: "0 18px 16px" }}>
               {t(lang, "needInfo")} {safe.missing.map((key) => missingLabel(lang, key)).join(", ")}
+            </p>
+          ) : null}
+          {privateAccount ? (
+            <p className="say" style={{ padding: "0 18px 16px" }}>
+              {t(lang, "billsNotCounted")}
             </p>
           ) : null}
           {safe?.is_stale && safe.status === "ok" ? (

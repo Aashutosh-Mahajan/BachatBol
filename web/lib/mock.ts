@@ -267,7 +267,15 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
   const state = loadState();
 
   if (path === "/demo/session" && method === "POST") {
+    const keepOpen = state.accountOpen;
+    const keepProfile = state.profile;
     resetMock("normal");
+    if (keepOpen) {
+      const next = loadState();
+      next.accountOpen = true;
+      next.profile = keepProfile;
+      saveState(next);
+    }
     return clone(demoSession) as DemoSession;
   }
 
