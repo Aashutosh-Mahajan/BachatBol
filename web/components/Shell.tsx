@@ -64,9 +64,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   const nav = [
-    ["/home/", "home", "M4 11 12 4l8 7v9h-5v-6H9v6H4z"],
-    ["/add/", "add", "M12 5v14M5 12h14"],
-    ["/review/", "review", "M4 4h11v13H4zM18.5 8v10a2 2 0 0 1-2 2H9"],
+    ["/home/", "overview", "M4 11 12 4l8 7v9h-5v-6H9v6H4z"],
+    ["/spending/", "spending", "M4 19V5m6 14V9m6 10V7"],
+    ["/leaks/", "leaks", "M12 3v18M5 8h14"],
+    ["/goals/", "goals", "M5 12h14M12 5v14"],
   ] as const;
 
   return (
@@ -85,9 +86,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
         {pathname !== "/" ? (
-          <Link href="/settings/" className="settings-link">
-            {t(lang, "settings")}
-          </Link>
+          <div className="brand-links">
+            <Link href="/add/" className="settings-link">
+              {t(lang, "add")}
+            </Link>
+            <Link href="/review/" className="settings-link">
+              {t(lang, "review")}
+            </Link>
+            <Link href="/buy/" className="settings-link">
+              {t(lang, "buy")}
+            </Link>
+            <Link href="/settings/" className="settings-link">
+              {t(lang, "settings")}
+            </Link>
+          </div>
         ) : null}
       </div>
       {demo ? <div className="banner">{t(lang, "demoBanner")}</div> : null}
@@ -120,10 +132,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
               {t(lang, key)}
             </Link>
           ))}
-          <Link href="/buy/" className={`main${pathname === "/buy/" ? " active" : ""}`}>
-            <Icon d="M3 12.5V4.5A1.5 1.5 0 0 1 4.5 3h8L21 11.5 12.5 21z" />
-            {t(lang, "buy")}
-          </Link>
         </nav>
       ) : null}
     </div>

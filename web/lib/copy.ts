@@ -170,6 +170,17 @@ const en: Dict = {
   mergedNote: "Two alerts became one payment. Undo if that is wrong.",
   liveApi: "Live API",
   mockApi: "Sample data",
+  overview: "Overview",
+  spending: "Spending",
+  leaks: "Leaks",
+  goals: "Goals",
+  sampleInsight: "Sample, from the contract examples. The live routes are not on this server yet.",
+  safeToSpendToday: "Safe to spend today",
+  askOrBuy: "What do you want to buy?",
+  leftAfterBuying: "Left after buying",
+  usedByPurchase: "Used by the purchase",
+  moneyShort: "Short",
+  howAnswerMade: "How this answer was made",
 };
 
 const hi: Dict = {
@@ -340,6 +351,17 @@ const hi: Dict = {
   mergedNote: "दो अलर्ट एक भुगतान बन गए। गलत हो तो पूर्ववत करें।",
   liveApi: "लाइव API",
   mockApi: "नमूना डेटा",
+  overview: "सारांश",
+  spending: "खर्च",
+  leaks: "रिसाव",
+  goals: "लक्ष्य",
+  sampleInsight: "नमूना, अनुबंध उदाहरणों से। ये लाइव रास्ते अभी इस सर्वर पर नहीं हैं।",
+  safeToSpendToday: "आज इतना खर्च कर सकते हैं",
+  askOrBuy: "क्या खरीदना है?",
+  leftAfterBuying: "खरीदने के बाद",
+  usedByPurchase: "खरीद में गए",
+  moneyShort: "कम पड़े",
+  howAnswerMade: "यह जवाब कैसे बना",
 };
 
 export function t(lang: Lang, key: string): string {

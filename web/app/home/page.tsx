@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { FitText } from "@/components/FitText";
+import { ForecastChart } from "@/components/ForecastChart";
 import { SampleAlerts } from "@/components/SampleAlerts";
 import { VoicePanel } from "@/components/VoicePanel";
 import { Shell, useLang } from "@/components/Shell";
 import { api, usingMock } from "@/lib/api";
-import { dayStrip, formatDayMonth, formatLongDate, formatWaitDate, formatWeekday } from "@/lib/calendar";
 import { missingLabel, t } from "@/lib/copy";
 import type { SafeToSpend, Transaction, TransactionList } from "@/lib/contracts";
 import { formatAge, formatPaise, formatWhen } from "@/lib/format";
+import { loadAgentAnswer, loadForecast, loadGoals, loadLeaks, loadSpending, type AgentAnswer, type Forecast, type GoalList, type Insight, type LeakList, type Spending } from "@/lib/insights";
 import { setHomeCase, type HomeCase } from "@/lib/mock";
 import { getToken, isDemo } from "@/lib/session";
 import { homeShouldReload } from "@/lib/sessionReload";
@@ -30,20 +32,32 @@ function Home() {
   const [items, setItems] = useState<Transaction[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tearFrom, setTearFrom] = useState<string | null>(null);
-  const lastPaise = useRef<number | null | undefined>(undefined);
-  const lastShown = useRef<string>("");
+  const [forecast, setForecast] = useState<Insight<Forecast> | null>(null);
+  const [spending, setSpending] = useState<Insight<Spending> | null>(null);
+  const [leaks, setLeaks] = useState<Insight<LeakList> | null>(null);
+  const [goals, setGoals] = useState<Insight<GoalList> | null>(null);
+  const [answer, setAnswer] = useState<Insight<AgentAnswer> | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [home, list] = await Promise.all([
+      const [home, list, nextForecast, nextSpending, nextLeaks, nextGoals, nextAnswer] = await Promise.all([
         api<SafeToSpend>(`/safe-to-spend?language=${lang}`, { lang }),
         api<TransactionList>("/transactions", { lang }),
+        loadForecast(lang),
+        loadSpending(lang),
+        loadLeaks(lang),
+        loadGoals(lang),
+        loadAgentAnswer(lang),
       ]);
       setSafe(home);
       setItems(list.items);
+      setForecast(nextForecast);
+      setSpending(nextSpending);
+      setLeaks(nextLeaks);
+      setGoals(nextGoals);
+      setAnswer(nextAnswer);
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
     } finally {
@@ -66,16 +80,6 @@ function Home() {
     safe && safe.status !== "need_info" && safe.safe_today_paise != null
       ? formatPaise(safe.safe_today_paise, lang)
       : "—";
-
-  useEffect(() => {
-    if (!safe) return;
-    const next = safe.safe_today_paise;
-    if (lastPaise.current !== undefined && lastPaise.current !== next && lastShown.current) {
-      setTearFrom(lastShown.current);
-    }
-    lastPaise.current = next;
-    lastShown.current = shownAmount;
-  }, [safe, shownAmount]);
 
   async function undo(tx: Transaction) {
     const scope = `undo:${tx.id}:${tx.version}`;
@@ -130,104 +134,58 @@ function Home() {
     );
   }
 
-  const strip = safe ? dayStrip(safe.days_left, safe.next_income_date) : null;
   const missingNumber = !safe || safe.status === "need_info" || safe.safe_today_paise == null;
+  const purchasePaise = forecast?.data.purchase?.price_paise ?? 0;
+  const chartDays = forecast?.data.with_purchase?.days ?? forecast?.data.base.days ?? [];
+  const sampleBits = [forecast, spending, leaks, goals, answer].some((item) => item?.sample);
 
   return (
-    <>
-      <div className="cal">
-        <div className="under" />
-        <div className="leaf">
-          <div className="day">
-            <span>{formatWeekday(lang)}</span>
-            <span>{formatLongDate(lang)}</span>
-          </div>
-          <div className="today">
-            <b>{t(lang, "homeSafe")}</b>
+    <div className="dash">
+      {sampleBits ? <p className="sample-note">{t(lang, "sampleInsight")}</p> : null}
+      <div className="dash-top">
+        <div className="dash-side">
+          <section className="tile pale">
+            <div>{t(lang, "safeToSpendToday")}</div>
             {loading && !safe ? (
               <p className="say">{t(lang, "loading")}</p>
+            ) : missingNumber ? (
+              <span className="big dash">—</span>
             ) : (
-              <>
-                {missingNumber ? (
-                  <span className="big dash">—</span>
-                ) : (
-                  <FitText className="big" text={shownAmount} max={150} />
-                )}
-                {safe ? <p className="say">{safe.message_text}</p> : <p className="say">{t(lang, "loading")}</p>}
-              </>
+              <FitText className="big" text={shownAmount} max={150} />
             )}
-          </div>
-          {safe && missingNumber ? (
-            <p className="say" style={{ padding: "0 18px 16px" }}>
-              {t(lang, "needInfo")} {safe.missing.map((key) => missingLabel(lang, key)).join(", ")}
-            </p>
-          ) : null}
-          {privateAccount ? (
-            <p className="say" style={{ padding: "0 18px 16px" }}>
-              {t(lang, "billsNotCounted")}
-            </p>
-          ) : null}
-          {safe?.is_stale && safe.status === "ok" ? (
-            <p className="stale">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 7v6l4 2" />
+            {safe ? <p className="say">{safe.message_text}</p> : <p className="say">{t(lang, "loading")}</p>}
+            {safe && missingNumber ? (
+              <p className="say">
+                {t(lang, "needInfo")} {safe.missing.map((key) => missingLabel(lang, key)).join(", ")}
+              </p>
+            ) : null}
+            {privateAccount ? <p className="say">{t(lang, "billsNotCounted")}</p> : null}
+            {safe?.is_stale && safe.status === "ok" ? <p className="stale">{t(lang, "staleWarn")}</p> : null}
+            {safe?.missing.includes("fresh_balance") ? <p className="stale">{t(lang, "tooOld")}</p> : null}
+            {safe ? (
+              <p className="muted">
+                {t(lang, "balanceAge")}: {formatAge(safe.balance_age_minutes, lang)}
+              </p>
+            ) : null}
+          </section>
+          <Link href="/buy/" className="tile coral ask-tile">
+            <span className="mic" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <rect x="8.5" y="2" width="7" height="12" rx="3.5" />
+                <path d="M4.5 11a7.5 7.5 0 0 0 15 0M12 18.5V22" />
               </svg>
-              {t(lang, "staleWarn")}
-            </p>
-          ) : null}
-          {safe?.missing.includes("fresh_balance") ? (
-            <p className="stale">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 7v6l4 2" />
-              </svg>
-              {t(lang, "tooOld")}
-            </p>
-          ) : null}
-          {safe ? (
-            <p className="muted" style={{ padding: "0 18px 12px" }}>
-              {t(lang, "balanceAge")}: {formatAge(safe.balance_age_minutes, lang)}
-            </p>
-          ) : null}
-          {strip && !missingNumber ? (
-            <ol className="run" aria-label={safe?.next_income_date ? formatWaitDate(safe.next_income_date, lang) : ""}>
-              {strip.map((item, index) => (
-                <li
-                  key={`${item.gap ? "gap" : item.day}-${index}`}
-                  className={item.income ? "income" : item.gap ? "gap" : undefined}
-                >
-                  {item.income ? (
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M12 4v13m-5-5 5 5 5-5M5 21h14" />
-                    </svg>
-                  ) : null}
-                  {item.gap
-                    ? "…"
-                    : item.income && (safe?.days_left ?? 0) > 12 && safe?.next_income_date
-                      ? formatDayMonth(safe.next_income_date, lang)
-                      : item.day}
-                </li>
-              ))}
-            </ol>
-          ) : null}
+            </span>
+            <strong>{t(lang, "askOrBuy")}</strong>
+          </Link>
         </div>
-        {tearFrom ? (
-          <div
-            className="leaf tear"
-            aria-hidden="true"
-            onAnimationEnd={() => setTearFrom(null)}
-          >
-            <div className="day">
-              <span>{formatWeekday(lang)}</span>
-              <span>{formatLongDate(lang)}</span>
-            </div>
-            <div className="today">
-              <b>{t(lang, "homeSafe")}</b>
-              <FitText className="big" text={tearFrom} max={150} />
-            </div>
-          </div>
-        ) : null}
+        <section className="tile">
+          <h2>{forecast?.data.message_text ?? t(lang, "loading")}</h2>
+          {answer ? <p className="muted">{answer.data.reply_text}</p> : null}
+          {chartDays.length > 0 ? <ForecastChart days={chartDays} purchasePaise={purchasePaise} lang={lang} /> : null}
+          <p className="muted">
+            {t(lang, "leftAfterBuying")} · {t(lang, "usedByPurchase")} · {t(lang, "moneyShort")}
+          </p>
+        </section>
       </div>
 
       {usingMock() ? (
@@ -243,11 +201,53 @@ function Home() {
       ) : null}
 
       <VoicePanel lang={lang} onSaved={() => void load()} />
-
       <SampleAlerts lang={lang} onDone={() => void load()} />
 
+      <div className="dash-bottom">
+        <section className="tile pale">
+          <h2>{leaks ? formatPaise(leaks.data.total_yearly_paise, lang) : "—"}</h2>
+          <p className="muted">{t(lang, "leaks")}</p>
+          {leaks?.data.items.map((item) => (
+            <div className="leak-row" key={item.id}>
+              <span>{item.finding_text}</span>
+              <b>{formatPaise(item.yearly_paise, lang)}</b>
+            </div>
+          ))}
+        </section>
+        <section className="tile">
+          <h2>{spending?.data.finding_text ?? t(lang, "spending")}</h2>
+          {spending?.data.items.map((item) => (
+            <div className="spend-row" key={item.category}>
+              <span>{t(lang, item.category)}</span>
+              <b>{formatPaise(item.this_month_paise, lang)}</b>
+            </div>
+          ))}
+        </section>
+        <section className="tile pale">
+          {goals?.data.items.map((goal) => (
+            <div key={goal.id}>
+              <div className="row">
+                <h2>{goal.name}</h2>
+                <span className="muted">
+                  {formatPaise(goal.saved_paise, lang)} / {formatPaise(goal.target_paise, lang)}
+                </span>
+              </div>
+              <div className="goal-seg">
+                <i className="saved" style={{ flex: Math.max(goal.saved_paise, 1) }} />
+                <i className="rest" style={{ flex: Math.max(goal.target_paise - goal.saved_paise, 1) }} />
+              </div>
+            </div>
+          ))}
+          {answer ? (
+            <p className="muted" style={{ marginTop: 12 }}>
+              {t(lang, "howAnswerMade")}: {answer.data.coach_text}
+            </p>
+          ) : null}
+        </section>
+      </div>
+
       {safe && safe.lines.length > 0 ? (
-        <section className="card">
+        <section className="tile">
           <details className="fold">
             <summary>{t(lang, "lines")}</summary>
             <ul className="lines">
@@ -262,7 +262,7 @@ function Home() {
         </section>
       ) : null}
 
-      <section className="card">
+      <section className="tile">
         <strong>{t(lang, "recent")}</strong>
         {items && items.length === 0 ? <p className="muted">{t(lang, "emptyRecent")}</p> : null}
         {items?.map((tx) => (
@@ -291,6 +291,6 @@ function Home() {
         ))}
       </section>
       {error && safe ? <p className="warn">{error}</p> : null}
-    </>
+    </div>
   );
 }
