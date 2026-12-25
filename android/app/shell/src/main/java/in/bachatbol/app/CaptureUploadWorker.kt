@@ -36,8 +36,12 @@ class CaptureUploadWorker(
     }
 
     override fun doWork(): Result {
-        val token = EncryptedCaptureQueue.getAuthToken(applicationContext) ?: return Result.retry()
+        val consentGranted = EncryptedCaptureQueue.isConsentGranted(applicationContext)
         val baseUrl = EncryptedCaptureQueue.getApiBaseUrl(applicationContext)
+        if (!UploadGate.canUploadCapture(consentGranted, BuildConfig.ALLOW_REMOTE_CAPTURE_UPLOADS, baseUrl)) {
+            return Result.success()
+        }
+        val token = EncryptedCaptureQueue.getAuthToken(applicationContext) ?: return Result.retry()
         val pending = EncryptedCaptureQueue.listPending(applicationContext)
         if (pending.isEmpty()) return Result.success()
 

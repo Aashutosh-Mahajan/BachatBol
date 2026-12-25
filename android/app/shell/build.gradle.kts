@@ -13,6 +13,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("boolean", "ALLOW_REMOTE_CAPTURE_UPLOADS", "false")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
