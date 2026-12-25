@@ -33,7 +33,13 @@ class Settings:
         )
 
     def connect(self):
-        return psycopg.connect(self.database_url, connect_timeout=5)
+        # Bound connection setup and SQL (including waits for row locks).
+        options = psycopg.conninfo.conninfo_to_dict(self.database_url).get("options", "")
+        return psycopg.connect(
+            self.database_url,
+            connect_timeout=3,
+            options=f"{options} -c statement_timeout=5000".strip(),
+        )
 
 
 def migrate(settings: Settings):
