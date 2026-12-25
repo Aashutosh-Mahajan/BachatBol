@@ -1,3 +1,5 @@
+import logging
+from traceback import walk_tb
 from uuid import uuid4
 
 import psycopg
@@ -21,9 +23,11 @@ class ApiError(Exception):
 def register_errors(app: FastAPI):
     @app.exception_handler(ApiError)
     async def error(request: Request, exc: ApiError):
-        language = request.query_params.get("language") or request.headers.get("Language")
+        language = request.query_params.get("language") or request.headers.get(
+            "Language"
+        )
         message = str(exc)
-        if language:
+        if language and language != "en-IN":
             message = label("error_" + exc.code.lower(), language, message)
         headers = {}
         if exc.status == 401:
@@ -48,11 +52,31 @@ def register_errors(app: FastAPI):
     # A specific handler runs inside CORS, unlike the catch-all 500 handler.
     @app.exception_handler(psycopg.OperationalError)
     async def database_unavailable(request: Request, exc: psycopg.OperationalError):
+        # Never log raw URLs, parameters, credentials or driver messages.
+        route = getattr(request.scope.get("route"), "path", "unknown")
+        phase = (
+            "connect"
+            if any(
+                frame.f_code.co_name == "connect"
+                for frame, _ in walk_tb(exc.__traceback__)
+            )
+            else "operation"
+        )
+        logging.getLogger("uvicorn.error").warning(
+            "database unavailable method=%s route=%s pool=none phase=%s error=%s sqlstate=%s",
+            request.method,
+            route,
+            phase,
+            type(exc).__name__,
+            exc.sqlstate or "none",
+        )
         return await error(
             request,
             ApiError(
-                503, "DATABASE_UNAVAILABLE",
-                "We could not reach your data. Please try again.", retry_after=5,
+                503,
+                "DATABASE_UNAVAILABLE",
+                "We could not reach your data. Please try again.",
+                retry_after=5,
             ),
         )
 

@@ -14,7 +14,7 @@ from .store import required
 # Bulbul v4 Flash personas. Odia uses od-IN on REST but _or_ in the voice ID.
 # https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices
 VOICES = {
-    "en-IN": "simran_en_customer", "hi-IN": "ritu_hi_banking",
+    # Preserve the deployed client default for English and Hindi.
     "bn-IN": "arnab_bn_conversation", "ta-IN": "gokul_ta_narration",
     "te-IN": "kavitha_te_conversation", "kn-IN": "sahana_kn_customer",
     "ml-IN": "sreejith_ml_customer", "mr-IN": "neha_mr_narration",
