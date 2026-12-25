@@ -1,0 +1,179 @@
+import type { Lang } from "./copy";
+
+/** Empty until the team gives an address. The build check in scripts/legal.test.mjs says so. */
+export const SUPPORT_EMAIL = "";
+
+type Section = { title: string; body: string[] };
+type Doc = { title: string; intro: string; sections: Section[] };
+type Pair = { en: Doc; hi: Doc };
+
+export const UPDATED = { en: "Last updated: 26 December 2026", hi: "आखिरी बदलाव: 26 दिसंबर 2026" };
+
+export const PRIVACY: Pair = {
+  en: {
+    title: "Privacy policy",
+    intro: "BachatBol is made by Developer’s Coffee. This page says what the app and website keep, where it goes and how to delete it.",
+    sections: [
+      {
+        title: "What we keep",
+        body: [
+          "The numbers you enter: your balance, next income date and amount, daily needs, payments, bills and goals, and the names you give them.",
+          "The answers we work out for you, a history of changes to your payments, the permissions you gave, and your language.",
+          "We do not ask for your name, phone number, email address, bank password or card number. The app does not connect to your bank and never moves money.",
+        ],
+      },
+      {
+        title: "Your account key",
+        body: [
+          "A private account has no login. A secret key is saved on your phone or in your browser. Our server keeps only a one-way code made from it, so we cannot read the key or send it to you again.",
+        ],
+      },
+      {
+        title: "Your network address",
+        body: [
+          "To stop misuse, we count requests from each network by the hour. We store a one-way code made from your network address with that count, not the address itself. This count is not linked to your account and is not removed when you delete it.",
+          "The companies that host BachatBol may keep their own technical logs, which can include your network address.",
+        ],
+      },
+      {
+        title: "Spoken answers and Sarvam",
+        body: [
+          "If you ask to hear an answer, its text goes to Sarvam AI, an Indian company, which turns it into speech. The text contains amounts and dates. If you typed your own item name, we send “This item” instead of the name.",
+          "In a private account this happens only after you allow it. You can turn it off in Settings. The demo uses sample data and does not ask first.",
+          "The spoken reply is saved with your account, so that a repeated request does not have to be made again.",
+        ],
+      },
+      {
+        title: "Where your data is",
+        body: [
+          "Our database (Neon) and our server (Google Cloud) are in Singapore. The website is delivered by Vercel. We use these companies only to run BachatBol. Data travels over an encrypted connection.",
+          "We do not sell your data. BachatBol has no ads and no advertising trackers.",
+        ],
+      },
+      {
+        title: "How long we keep it",
+        body: [
+          "We keep a private account until you delete it. A deleted account can stay in our database’s recovery history for a few hours before it is gone from there too.",
+          "A demo closes after 24 hours. Its sample data may stay in our database after that.",
+        ],
+      },
+      {
+        title: "What stays on your device",
+        body: ["Your account key, your language and your choices are saved on your device so that the app can open your account. We do not use them to follow you on other websites."],
+      },
+    ],
+  },
+  hi: {
+    title: "निजता नीति",
+    intro: "BachatBol को Developer’s Coffee ने बनाया है। यहाँ लिखा है कि ऐप और वेबसाइट क्या सहेजते हैं, वह कहाँ जाता है और उसे कैसे हटाएँ।",
+    sections: [
+      {
+        title: "हम क्या सहेजते हैं",
+        body: [
+          "आपकी लिखी जानकारी: बैलेंस, अगली आमदनी की तारीख और रकम, रोज़ की ज़रूरतें, भुगतान, बिल, लक्ष्य और उनके नाम।",
+          "आपके लिए निकाले गए जवाब, भुगतानों में हुए बदलाव, आपकी दी हुई अनुमतियाँ और आपकी भाषा।",
+          "हम आपका नाम, फ़ोन नंबर, ईमेल, बैंक का पासवर्ड या कार्ड नंबर नहीं माँगते। ऐप आपके बैंक से नहीं जुड़ता और कभी पैसे नहीं भेजता।",
+        ],
+      },
+      {
+        title: "आपके खाते की कुंजी",
+        body: ["निजी खाते में लॉगिन नहीं होता। एक गुप्त कुंजी आपके फ़ोन या ब्राउज़र में रहती है। हमारे सर्वर पर उससे बना सिर्फ़ एक कोड रहता है, जिससे कुंजी वापस नहीं निकल सकती। इसलिए हम कुंजी न पढ़ सकते हैं, न दोबारा भेज सकते हैं।"],
+      },
+      {
+        title: "आपका नेटवर्क पता",
+        body: [
+          "गलत इस्तेमाल रोकने के लिए हम हर नेटवर्क से आए अनुरोध घंटे के हिसाब से गिनते हैं। गिनती के साथ पता नहीं, उससे बना एक कोड रखते हैं। यह गिनती आपके खाते से नहीं जुड़ी है और खाता हटाने पर नहीं हटती।",
+          "जिन कंपनियों के सर्वर पर BachatBol चलता है, वे अपने तकनीकी रिकॉर्ड रख सकती हैं, जिनमें आपका नेटवर्क पता हो सकता है।",
+        ],
+      },
+      {
+        title: "बोले गए जवाब और Sarvam",
+        body: [
+          "जब आप जवाब सुनना चाहते हैं, तो उसका टेक्स्ट भारतीय कंपनी Sarvam AI को जाता है, जो उसे आवाज़ में बदलती है। उसमें रकम और तारीखें होती हैं। चीज़ का नाम आपने खुद लिखा हो, तो नाम की जगह “इस चीज़” भेजा जाता है।",
+          "निजी खाते में यह आपकी अनुमति के बाद ही होता है। इसे सेटिंग में बंद कर सकते हैं। डेमो में नमूना डेटा है, इसलिए वहाँ पहले नहीं पूछा जाता।",
+          "बोला गया जवाब आपके खाते के साथ सहेजा जाता है, ताकि वही अनुरोध दोबारा न भेजना पड़े।",
+        ],
+      },
+      {
+        title: "आपका डेटा कहाँ है",
+        body: [
+          "हमारा डेटाबेस (Neon) और सर्वर (Google Cloud) सिंगापुर में हैं। वेबसाइट Vercel से खुलती है। इन कंपनियों का इस्तेमाल सिर्फ़ BachatBol चलाने के लिए होता है। डेटा एन्क्रिप्टेड कनेक्शन से जाता है।",
+          "हम आपका डेटा नहीं बेचते। BachatBol में विज्ञापन या विज्ञापन वाले ट्रैकर नहीं हैं।",
+        ],
+      },
+      {
+        title: "डेटा कब तक रहता है",
+        body: [
+          "निजी खाता तब तक रहता है, जब तक आप उसे न हटाएँ। हटाया गया खाता डेटाबेस के रिकवरी रिकॉर्ड में कुछ घंटे रह सकता है, फिर वहाँ से भी हट जाता है।",
+          "डेमो 24 घंटे बाद बंद हो जाता है। उसका नमूना डेटा उसके बाद भी डेटाबेस में रह सकता है।",
+        ],
+      },
+      {
+        title: "आपके डिवाइस पर क्या रहता है",
+        body: ["खाते की कुंजी, भाषा और आपकी पसंद आपके डिवाइस पर रहती हैं, ताकि ऐप आपका खाता खोल सके। इनसे दूसरी वेबसाइटों पर आपका पीछा नहीं किया जाता।"],
+      },
+    ],
+  },
+};
+
+export const DELETE_ACCOUNT: Pair = {
+  en: {
+    title: "Delete your BachatBol account",
+    intro: "BachatBol is made by Developer’s Coffee. You can delete your account and its data yourself, at any time.",
+    sections: [
+      {
+        title: "How to delete it",
+        body: ["1. Open BachatBol on the phone or browser where you use your account.", "2. Open Settings and find “Delete this account”.", "3. Tick the box, then press “Delete account”."],
+      },
+      {
+        title: "What is deleted",
+        body: ["Your balance, income, payments, bills, goals, answers, saved spoken replies and permissions are deleted at once. This cannot be undone. A copy can stay in our database’s recovery history for a few hours."],
+      },
+      {
+        title: "What is not deleted",
+        body: ["Hourly counts of requests per network stay. They are not linked to your account. If you used spoken answers, Sarvam handles the text it received under its own privacy policy."],
+      },
+      {
+        title: "If you only remove the app",
+        body: ["Removing the app or clearing browser data deletes the key on your device, but not the account on our server. Delete the account in Settings first."],
+      },
+      {
+        title: "If you lost your phone or key",
+        body: ["We do not know your name, phone number or email address, so we cannot tell which account is yours. Without the key, neither you nor we can open or delete that one account."],
+      },
+    ],
+  },
+  hi: {
+    title: "अपना BachatBol खाता हटाएँ",
+    intro: "BachatBol को Developer’s Coffee ने बनाया है। आप अपना खाता और उसका डेटा कभी भी खुद हटा सकते हैं।",
+    sections: [
+      {
+        title: "कैसे हटाएँ",
+        body: ["1. जिस फ़ोन या ब्राउज़र में आपका खाता है, उसमें BachatBol खोलें।", "2. सेटिंग में “यह खाता हटाएँ” पर जाएँ।", "3. बॉक्स पर निशान लगाएँ और “खाता हटाएँ” दबाएँ।"],
+      },
+      {
+        title: "क्या हट जाता है",
+        body: ["बैलेंस, आमदनी, भुगतान, बिल, लक्ष्य, जवाब, सहेजी गई आवाज़ और अनुमतियाँ तुरंत हट जाती हैं। इन्हें वापस नहीं लाया जा सकता। डेटाबेस के रिकवरी रिकॉर्ड में एक कॉपी कुछ घंटे रह सकती है।"],
+      },
+      {
+        title: "क्या नहीं हटता",
+        body: ["हर नेटवर्क से आए अनुरोधों की घंटे वाली गिनती रहती है। वह आपके खाते से नहीं जुड़ी है। अगर आपने जवाब सुने थे, तो Sarvam को मिला टेक्स्ट उसकी अपनी निजता नीति के हिसाब से रहता है।"],
+      },
+      {
+        title: "अगर सिर्फ़ ऐप हटाया",
+        body: ["ऐप हटाने या ब्राउज़र का डेटा मिटाने से आपके डिवाइस की कुंजी हटती है, सर्वर पर रखा खाता नहीं। पहले सेटिंग में खाता हटाएँ।"],
+      },
+      {
+        title: "अगर फ़ोन या कुंजी खो गई",
+        body: ["हमारे पास आपका नाम, फ़ोन नंबर या ईमेल नहीं है, इसलिए हम नहीं पहचान सकते कि कौन सा खाता आपका है। कुंजी के बिना उस खाते को न आप खोल या हटा सकते हैं, न हम।"],
+      },
+    ],
+  },
+};
+
+export const LEGAL_TEXT = {
+  en: { privacy: "Privacy", remove: "Delete account", help: "Help", mail: "Write to us:", noMail: "Our support email will be added here before launch.", sarvam: "Sarvam’s privacy policy", warn: "Never send your account key, bank password or OTP." },
+  hi: { privacy: "निजता", remove: "खाता हटाएँ", help: "मदद", mail: "हमें लिखें:", noMail: "लॉन्च से पहले यहाँ सपोर्ट ईमेल जोड़ा जाएगा।", sarvam: "Sarvam की निजता नीति", warn: "खाते की कुंजी, बैंक का पासवर्ड या OTP कभी न भेजें।" },
+};
+
+export const legalLang = (lang: Lang): "en" | "hi" => (lang === "hi-IN" ? "hi" : "en");

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LegalLinks } from "@/components/Legal";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
@@ -137,6 +138,7 @@ function Landing() {
             {expired ? <p className="warn">{t(lang, saved ? "sessionExpiredSaved" : "sessionExpired")}</p> : null}
             {error ? <p className="warn">{error}</p> : null}
       </section>
+      <LegalLinks lang={lang} />
       <div className="start-bars" aria-hidden="true">
         {[100, 98, 96, 68, 66, 65, 64, 62, 61, 60].map((height, index) => (
           <i key={height} className={index > 2 ? "striped" : ""} style={{ height: `${height}%` }} />
