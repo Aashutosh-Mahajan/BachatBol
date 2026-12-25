@@ -57,16 +57,14 @@ function Landing() {
           </div>
           <div className="today">
             <p className="tagline">{t(lang, "tagline")}</p>
+            <button className="btn" type="button" onClick={tryDemo} disabled={busy}>
+              {busy ? t(lang, "loading") : t(lang, "tryDemo")}
+            </button>
+            {expired ? <p className="warn">{t(lang, "sessionExpired")}</p> : null}
+            {error ? <p className="warn">{error}</p> : null}
           </div>
         </div>
       </div>
-      <section className="hero">
-        <button className="btn" type="button" onClick={tryDemo} disabled={busy}>
-          {busy ? t(lang, "loading") : t(lang, "tryDemo")}
-        </button>
-        {expired ? <p className="warn">{t(lang, "sessionExpired")}</p> : null}
-        {error ? <p className="warn">{error}</p> : null}
-      </section>
     </>
   );
 }

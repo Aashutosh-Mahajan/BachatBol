@@ -70,7 +70,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </div>
       {demo ? <div className="banner">{t(lang, "demoBanner")}</div> : null}
       {offline ? (
-        <div className="sheet">
+        <div className="sheet offline">
           <p>{t(lang, "offline")}</p>
         </div>
       ) : null}

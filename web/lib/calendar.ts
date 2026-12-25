@@ -43,6 +43,17 @@ export function formatWaitDate(isoDate: string, lang: Lang): string {
   }).format(date);
 }
 
+export function formatDayMonth(isoDate: string, lang: Lang): string {
+  const [year, month, day] = isoDate.slice(0, 10).split("-").map(Number);
+  if (!year || !month || !day) return isoDate;
+  const date = new Date(Date.UTC(year, month - 1, day, 12));
+  return new Intl.DateTimeFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(date);
+}
+
 function parseYmd(ymd: string): { y: number; m: number; d: number } | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.slice(0, 10));
   if (!match) return null;
@@ -64,7 +75,7 @@ function dayNumber(ymd: string): number | null {
   return parts ? parts.d : null;
 }
 
-export type StripDay = { day: number; income: boolean };
+export type StripDay = { day: number | null; income: boolean; gap?: boolean };
 
 /**
  * Day strip from the API's days_left and next_income_date.
@@ -88,6 +99,7 @@ export function dayStrip(
       if (day == null) return null;
       days.push({ day, income: false });
     }
+    days.push({ day: null, income: false, gap: true });
   } else {
     for (let i = 0; i < daysLeft; i += 1) {
       const ymd = addDays(today, i);

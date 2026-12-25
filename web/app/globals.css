@@ -147,7 +147,9 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 }
 .run li:first-child { background: var(--red); color: #fff; }
 .run li.income { flex: 0 0 46px; background: var(--green); color: #fff; }
+.run li.gap + li.income { flex-basis: 68px; font-size: 14px; }
 .run li.income svg { width: 18px; height: 18px; display: block; margin: 0 auto -1px; }
+.run li.gap { flex: 0 0 28px; background: transparent; color: var(--soft); }
 .tear {
   position: absolute;
   inset: 0;
@@ -168,13 +170,15 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
   margin-top: 8px;
 }
 .hero p, .sheet p { color: var(--soft); line-height: 1.45; }
-.hero .tagline {
+.tagline {
   margin: 0 0 16px;
   color: var(--ink);
-  font-size: 28px;
+  font-size: 40px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.1;
 }
+.today .btn { margin-bottom: 18px; }
+.sheet.offline { margin-bottom: 22px; }
 
 .btn, .go {
   display: inline-flex;
@@ -272,6 +276,9 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 }
 .review-tx .muted { color: var(--soft); }
 .review-tx .btn { margin-top: 8px; }
+.review-tx .pick { border: 2px solid var(--ink); }
+.review-tx input { border: 1.5px solid var(--soft); }
+.review-tx .quiet { color: var(--ink); }
 .review-tx .amt, .slip strong {
   display: block;
   font-family: "Anek Display", "Anek", sans-serif;
@@ -372,7 +379,8 @@ input, select {
   white-space: nowrap;
   font-size: 72px;
 }
-:lang(hi) .verdict { padding-top: 52px; }
+:lang(hi) .verdict { padding-top: 52px; padding-bottom: 40px; }
+.verdict-page { overflow: visible; }
 .verdict-page.BUY { background: var(--green); color: #fff; }
 .verdict-page.WAIT { background: var(--gold); color: var(--ink); }
 .verdict-page.SKIP { background: var(--red); color: #fff; }

@@ -5,7 +5,7 @@ import { FitText } from "@/components/FitText";
 import { SampleAlerts } from "@/components/SampleAlerts";
 import { Shell, useLang } from "@/components/Shell";
 import { api, usingMock } from "@/lib/api";
-import { dayStrip, formatLongDate, formatWeekday } from "@/lib/calendar";
+import { dayStrip, formatDayMonth, formatLongDate, formatWaitDate, formatWeekday } from "@/lib/calendar";
 import { missingLabel, t } from "@/lib/copy";
 import type { SafeToSpend, Transaction, TransactionList } from "@/lib/contracts";
 import { formatAge, formatPaise, formatWhen } from "@/lib/format";
@@ -175,15 +175,22 @@ function Home() {
             </p>
           ) : null}
           {strip && !missingNumber ? (
-            <ol className="run" aria-label={safe?.next_income_date ?? ""}>
+            <ol className="run" aria-label={safe?.next_income_date ? formatWaitDate(safe.next_income_date, lang) : ""}>
               {strip.map((item, index) => (
-                <li key={`${item.day}-${index}`} className={item.income ? "income" : undefined}>
+                <li
+                  key={`${item.gap ? "gap" : item.day}-${index}`}
+                  className={item.income ? "income" : item.gap ? "gap" : undefined}
+                >
                   {item.income ? (
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M12 4v13m-5-5 5 5 5-5M5 21h14" />
                     </svg>
                   ) : null}
-                  {item.day}
+                  {item.gap
+                    ? "…"
+                    : item.income && (safe?.days_left ?? 0) > 12 && safe?.next_income_date
+                      ? formatDayMonth(safe.next_income_date, lang)
+                      : item.day}
                 </li>
               ))}
             </ol>
@@ -201,7 +208,7 @@ function Home() {
             </div>
             <div className="today">
               <b>{t(lang, "homeSafe")}</b>
-              <span className="big">{tearFrom}</span>
+              <FitText className="big" text={tearFrom} max={150} />
             </div>
           </div>
         ) : null}

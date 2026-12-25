@@ -282,6 +282,9 @@ function Buy() {
                 </ul>
               ) : null}
               <button className="speak" type="button" onClick={() => void speak()}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 10v4h4l5 4V6L8 10zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />
+                </svg>
                 {t(lang, "speak")}
               </button>
               {speechNote ? <p className="muted">{speechNote}</p> : null}
