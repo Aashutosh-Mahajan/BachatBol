@@ -1,0 +1,33 @@
+{
+  "verdict_id": "00000000-0000-4000-8000-000000000023",
+  "verdict": "SKIP",
+  "wait_until": null,
+  "wait_is_estimate": false,
+  "reason_code": "over_essential_limit",
+  "missing": [],
+  "essential": true,
+  "price_paise": 30000,
+  "safe_today_paise": 0,
+  "safe_today_after_paise": null,
+  "essentials_set_aside_paise": 800000,
+  "essential_limit_today_paise": 25000,
+  "left_after_paise": -5000,
+  "lines": [
+    {
+      "key": "essential_limit",
+      "amount_paise": 25000
+    },
+    {
+      "key": "price",
+      "amount_paise": -30000
+    }
+  ],
+  "caution": false,
+  "reply_text": "That is over today's limit for essentials, which is ₹250.",
+  "coach_text": null,
+  "verify_status": "fallback",
+  "as_of": "2026-12-26T09:15:00+05:30",
+  "balance_age_minutes": 0,
+  "is_stale": false,
+  "ledger_version": 12
+}

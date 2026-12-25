@@ -1,0 +1,33 @@
+{
+  "verdict_id": "00000000-0000-4000-8000-000000000024",
+  "verdict": "WAIT",
+  "wait_until": "2027-01-10",
+  "wait_is_estimate": false,
+  "reason_code": "above_safe_today",
+  "missing": [],
+  "essential": false,
+  "price_paise": 200000,
+  "safe_today_paise": 100000,
+  "safe_today_after_paise": null,
+  "essentials_set_aside_paise": null,
+  "essential_limit_today_paise": null,
+  "left_after_paise": -100000,
+  "lines": [
+    {
+      "key": "safe_today",
+      "amount_paise": 100000
+    },
+    {
+      "key": "price",
+      "amount_paise": -200000
+    }
+  ],
+  "caution": false,
+  "reply_text": "10 जनवरी तक रुकिए। हेडफ़ोन की कीमत ₹2,000 है, जो आज के सुरक्षित खर्च से ज़्यादा है। अगर और कोई खर्च न हो, तो तब तक यह आपके बजट में आ जाएगा।",
+  "coach_text": null,
+  "verify_status": "fallback",
+  "as_of": "2026-12-26T09:15:00+05:30",
+  "balance_age_minutes": 0,
+  "is_stale": false,
+  "ledger_version": 12
+}

@@ -1,0 +1,13 @@
+{
+  "final": {
+    "txn_type": "spend",
+    "direction": "debit",
+    "amount_paise": 25000,
+    "merchant": "Chai Point",
+    "category": "food",
+    "essential": false,
+    "account_last4": null,
+    "event_time": "2026-12-26T09:15:00+05:30"
+  },
+  "merge_into": "00000000-0000-4000-8000-000000000002"
+}

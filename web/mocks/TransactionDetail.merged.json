@@ -1,0 +1,43 @@
+{
+  "transaction": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "version": 2,
+    "txn_type": "spend",
+    "direction": "debit",
+    "status": "success",
+    "amount_paise": 25000,
+    "merchant": "Chai Point",
+    "category": "food",
+    "essential": false,
+    "ref_id": "000000000001",
+    "account_last4": "1234",
+    "event_time": "2026-12-26T09:15:00+05:30",
+    "source": "notification",
+    "confidence": 0.97,
+    "evidence_count": 2,
+    "is_demo": true,
+    "deleted_at": null
+  },
+  "evidence": [
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "transaction_id": "00000000-0000-4000-8000-000000000002",
+      "capture_id": "00000000-0000-4000-8000-000000000003",
+      "source": "notification",
+      "source_app": "com.example.bank",
+      "ref_id": null,
+      "event_time": "2026-12-26T09:15:00+05:30",
+      "confidence": 0.9
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "transaction_id": "00000000-0000-4000-8000-000000000002",
+      "capture_id": "00000000-0000-4000-8000-000000000004",
+      "source": "notification",
+      "source_app": "com.example.upi",
+      "ref_id": null,
+      "event_time": "2026-12-26T09:15:00+05:30",
+      "confidence": 0.9
+    }
+  ]
+}

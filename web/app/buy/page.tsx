@@ -1,0 +1,195 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { Shell, useLang } from "@/components/Shell";
+import { api } from "@/lib/api";
+import { missingLabel, t } from "@/lib/copy";
+import type { AffordabilityRequest, AffordabilityResponse, SpeechResponse } from "@/lib/contracts";
+import { formatPaise } from "@/lib/format";
+
+const SAMPLES = [
+  { item: "headphones", rupees: "2000", essential: false },
+  { item: "phone", rupees: "18000", essential: false },
+  { item: "phone", rupees: "25000", essential: false },
+  { item: "laptop", rupees: "20000", essential: false },
+  { item: "scooter", rupees: "90000", essential: false },
+  { item: "groceries", rupees: "250", essential: true },
+  { item: "groceries", rupees: "300", essential: true },
+];
+
+export default function BuyPage() {
+  return (
+    <Shell>
+      <Buy />
+    </Shell>
+  );
+}
+
+function rupeesToPaise(value: string): number | null {
+  const trimmed = value.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
+  const [rupees, frac = ""] = trimmed.split(".");
+  return Number(rupees) * 100 + Number((frac + "00").slice(0, 2));
+}
+
+function Buy() {
+  const lang = useLang();
+  const [item, setItem] = useState("headphones");
+  const [price, setPrice] = useState("2000");
+  const [essential, setEssential] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<AffordabilityResponse | null>(null);
+  const [speechNote, setSpeechNote] = useState<string | null>(null);
+  const [needConsent, setNeedConsent] = useState(false);
+
+  async function ask(event?: FormEvent) {
+    event?.preventDefault();
+    const price_paise = rupeesToPaise(price);
+    if (!item.trim() || price_paise == null) {
+      setError(lang === "hi-IN" ? "चीज़ और कीमत लिखें।" : "Enter the item and price.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    setSpeechNote(null);
+    const body: AffordabilityRequest = {
+      item: item.trim(),
+      price_paise,
+      essential,
+      language: lang,
+    };
+    try {
+      const response = await api<AffordabilityResponse>("/affordability", {
+        method: "POST",
+        body,
+        lang,
+        idempotent: true,
+      });
+      setResult(response);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "error";
+      setError(
+        message === "SAMPLE_PRICE"
+          ? lang === "hi-IN"
+            ? "नमूना डेटा में ये उदाहरण कीमतें हैं: 250, 300, 2000, 18000, 20000, 90000।"
+            : "Sample data answers these example prices: 250, 300, 2000, 18000, 20000, 90000."
+          : message,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function speak() {
+    if (!result) return;
+    const speech = await api<SpeechResponse>("/speech", {
+      method: "POST",
+      body: { verdict_id: result.verdict_id, language: lang },
+      lang,
+      idempotent: true,
+    });
+    if (speech.audio_error === "CONSENT_REQUIRED") {
+      setNeedConsent(true);
+      setSpeechNote(t(lang, "consentSpeech"));
+      return;
+    }
+    setNeedConsent(false);
+    if (speech.audio_error || !speech.audio_url) {
+      setSpeechNote(t(lang, "voiceDown"));
+    } else {
+      const audio = new Audio(speech.audio_url);
+      await audio.play();
+    }
+  }
+
+  async function allowSpeech() {
+    await api("/consents", {
+      method: "POST",
+      body: {
+        purpose: "sarvam_text",
+        granted: true,
+        policy_version: "1",
+        language: lang,
+      },
+      lang,
+      idempotent: true,
+    });
+    setNeedConsent(false);
+    await speak();
+  }
+
+  return (
+    <>
+      <form className="card" onSubmit={(e) => void ask(e)}>
+        <label htmlFor="item">{t(lang, "item")}</label>
+        <input id="item" value={item} onChange={(e) => setItem(e.target.value)} />
+        <label htmlFor="price">{t(lang, "price")}</label>
+        <input id="price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+        <label className="check">
+          <input type="checkbox" checked={essential} onChange={(e) => setEssential(e.target.checked)} />
+          {t(lang, "essential")}
+        </label>
+        <p className="muted">{t(lang, "sampleHint")}</p>
+        <div className="samples">
+          {SAMPLES.map((sample) => (
+            <button
+              key={sample.item + sample.rupees}
+              type="button"
+              onClick={() => {
+                setItem(sample.item);
+                setPrice(sample.rupees);
+                setEssential(sample.essential);
+              }}
+            >
+              {sample.item} ₹{sample.rupees}
+            </button>
+          ))}
+        </div>
+        <div style={{ marginTop: 16 }}>
+          <button className="btn" type="submit" disabled={busy}>
+            {busy ? t(lang, "checking") : t(lang, "askBuy")}
+          </button>
+        </div>
+        {error ? <p className="warn">{error}</p> : null}
+      </form>
+
+      {busy ? <p className="card">{t(lang, "checking")}</p> : null}
+
+      {result ? (
+        <section className="card">
+          <p className={`verdict ${result.verdict}`}>{result.verdict}</p>
+          <p>{result.reply_text}</p>
+          {result.verdict === "ASK" ? (
+            <p className="muted">{result.missing.map((key) => missingLabel(lang, key)).join(", ")}</p>
+          ) : null}
+          {result.safe_today_paise != null && result.safe_today_after_paise != null ? (
+            <p className="muted">
+              {formatPaise(result.safe_today_paise, lang)} → {formatPaise(result.safe_today_after_paise, lang)}
+            </p>
+          ) : null}
+          {result.lines.length > 0 ? (
+            <ul className="lines">
+              {result.lines.map((line) => (
+                <li key={line.key}>
+                  <span>{t(lang, `line_${line.key}`)}</span>
+                  <span>{formatPaise(line.amount_paise, lang)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <button className="btn secondary" type="button" onClick={() => void speak()}>
+            {t(lang, "speak")}
+          </button>
+          {speechNote ? <p className="muted">{speechNote}</p> : null}
+          {needConsent ? (
+            <button className="btn" type="button" onClick={() => void allowSpeech()}>
+              {t(lang, "allowSpeech")}
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+    </>
+  );
+}
