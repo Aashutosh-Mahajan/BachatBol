@@ -22,6 +22,7 @@ from .models import (
     MODELS,
     STT_REST_MAX_BYTES,
     STT_REST_MAX_SECONDS,
+    TRANSLATE_MAX_CHARS,
     TTS_REST_MAX_CHARS,
     ContractAudioError,
     InvalidInputError,
@@ -41,10 +42,25 @@ DEFAULT_TTS_SPEAKER = "shubh_enhi_ads"
 # Sarvam pricing (docs.sarvam.ai/api/getting-started/pricing.md, 25 Dec 2026):
 # Bulbul v4 Flash is Rs 2.00 per 1,000 characters = 200 paise per 1,000 chars.
 DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS = 200
+# Mayura v1 is Rs 2.00 per 1,000 characters = 200 paise per 1,000 chars.
+DEFAULT_TRANSLATE_PRICE_PAISE_PER_1K_CHARS = 200
+# Conservative pre-call reservations for low-cost token/decision endpoints.
+DEFAULT_LLM_ESTIMATED_COST_PAISE = 2
+DEFAULT_PRISM_ESTIMATED_COST_PAISE = 1
 DEFAULT_MAX_RETRY_WAIT_S = 2.0
 
 
 def estimate_tts_cost_paise(char_count: int, price_paise_per_1k_chars: int = DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS) -> int:
+    """Return ceil(char_count * price_paise_per_1k_chars / 1000) in integer paise."""
+    if char_count <= 0:
+        return 0
+    return math.ceil((char_count * price_paise_per_1k_chars) / 1000)
+
+
+def estimate_translate_cost_paise(
+    char_count: int,
+    price_paise_per_1k_chars: int = DEFAULT_TRANSLATE_PRICE_PAISE_PER_1K_CHARS,
+) -> int:
     """Return ceil(char_count * price_paise_per_1k_chars / 1000) in integer paise."""
     if char_count <= 0:
         return 0
@@ -62,6 +78,12 @@ class SarvamConfig:
     tts_model: str = DEFAULT_TTS_MODEL
     tts_speaker: str = DEFAULT_TTS_SPEAKER
     tts_price_paise_per_1k_chars: int = DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS
+    translate_model: str = MODELS["translate"]
+    translate_price_paise_per_1k_chars: int = DEFAULT_TRANSLATE_PRICE_PAISE_PER_1K_CHARS
+    llm_model: str = MODELS["llm"]
+    llm_estimated_cost_paise: int = DEFAULT_LLM_ESTIMATED_COST_PAISE
+    prism_model: str = MODELS["prism"]
+    prism_estimated_cost_paise: int = DEFAULT_PRISM_ESTIMATED_COST_PAISE
 
     @classmethod
     def from_env(cls) -> SarvamConfig:
@@ -355,30 +377,140 @@ class SarvamClient:
         text: str,
         source_language_code: str,
         target_language_code: str,
+        *,
+        mode: str = "modern-colloquial",
+        estimated_cost_paise: Optional[int] = None,
     ) -> str:
-        """Mayura (`mayura:v1`) translation scaffold."""
-        _ = (
-            text,
-            normalize_language_code(source_language_code, service="translate"),
-            normalize_language_code(target_language_code, service="translate"),
+        """Translate text via Mayura (`mayura:v1`, POST /translate, max 1,000 chars)."""
+        cleaned = (text or "").strip()
+        if not cleaned:
+            raise InvalidInputError("Translate text cannot be empty")
+        if len(cleaned) > TRANSLATE_MAX_CHARS:
+            raise InvalidInputError(
+                f"Translate text length {len(cleaned)} exceeds limit of {TRANSLATE_MAX_CHARS} characters"
+            )
+        src = (
+            "auto"
+            if source_language_code == "auto"
+            else normalize_language_code(source_language_code, service="translate")
         )
-        raise NotImplementedError("Mayura translation endpoint will be wired after thin path")
+        tgt = normalize_language_code(target_language_code, service="translate")
+        cost = (
+            estimate_translate_cost_paise(len(cleaned), self.config.translate_price_paise_per_1k_chars)
+            if estimated_cost_paise is None
+            else estimated_cost_paise
+        )
+        data = self._request_json(
+            "POST",
+            "/translate",
+            json_body={
+                "input": cleaned,
+                "source_language_code": src,
+                "target_language_code": tgt,
+                "model": self.config.translate_model,
+                "mode": mode,
+            },
+            purpose="mayura_translate",
+            estimated_cost_paise=cost,
+        )
+        translated = data.get("translated_text")
+        if not isinstance(translated, str):
+            raise SarvamError("Mayura response missing translated_text")
+        return translated
 
     def chat_completion(
         self,
         messages: list[dict[str, Any]],
         *,
         tools: Optional[list[dict[str, Any]]] = None,
-        max_tokens: int = 512,
+        max_tokens: int = 1024,
+        reasoning_effort: str = "low",
+        estimated_cost_paise: Optional[int] = None,
     ) -> dict[str, Any]:
-        """Sarvam 105B (`sarvam-105b`) chat/tool-calling scaffold."""
-        _ = (messages, tools, max_tokens)
-        raise NotImplementedError("Sarvam 105B chat endpoint will be wired with coach task")
+        """Call Sarvam 105B (`sarvam-105b`, POST /v2/chat/completions) with optional tools."""
+        if not messages:
+            raise InvalidInputError("messages cannot be empty")
+        body: dict[str, Any] = {
+            "model": self.config.llm_model,
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "reasoning_effort": reasoning_effort,
+        }
+        if tools:
+            body["tools"] = tools
+        cost = (
+            self.config.llm_estimated_cost_paise
+            if estimated_cost_paise is None
+            else estimated_cost_paise
+        )
+        return self._request_json(
+            "POST",
+            "/v2/chat/completions",
+            json_body=body,
+            purpose="sarvam_105b",
+            estimated_cost_paise=cost,
+        )
 
-    def decide(self, text: str, options: list[str]) -> dict[str, float]:
-        """Sarvam Prism (`sarvam-prism`) decision model scaffold."""
-        _ = (text, options)
-        raise NotImplementedError("Sarvam Prism endpoint will be wired after thin path")
+    def decide_systemone(
+        self,
+        state: str | dict[str, Any],
+        questions: dict[str, dict[str, Any]],
+        *,
+        estimated_cost_paise: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Call Sarvam Prism (`sarvam-prism`, POST /v2/systemone)."""
+        if not questions:
+            raise InvalidInputError("questions cannot be empty")
+        body: dict[str, Any] = {
+            "model": self.config.prism_model,
+            "state": state,
+            "questions": questions,
+        }
+        cost = (
+            self.config.prism_estimated_cost_paise
+            if estimated_cost_paise is None
+            else estimated_cost_paise
+        )
+        return self._request_json(
+            "POST",
+            "/v2/systemone",
+            json_body=body,
+            purpose="sarvam_prism",
+            estimated_cost_paise=cost,
+        )
+
+    def decide(
+        self,
+        text: str,
+        options: list[str],
+        *,
+        instructions: str = "Choose the best matching intent.",
+    ) -> dict[str, float]:
+        """Convenience wrapper returning calibrated choice probabilities from Prism."""
+        if len(options) < 2:
+            raise InvalidInputError("Prism choice requires at least 2 options")
+        criteria = {opt: opt.replace("_", " ") for opt in options}
+        raw = self.decide_systemone(
+            text,
+            {
+                "intent": {
+                    "type": "choice",
+                    "instructions": instructions,
+                    "criteria": criteria,
+                }
+            },
+        )
+        answers = raw.get("answers") if isinstance(raw.get("answers"), dict) else raw
+        intent_block = answers.get("intent") if isinstance(answers, dict) else None
+        probs = intent_block.get("probabilities") if isinstance(intent_block, dict) else None
+        if not isinstance(probs, dict):
+            return {}
+        out: dict[str, float] = {}
+        for opt in options:
+            val = probs.get(opt)
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                out[opt] = float(val)
+        return out
 
     def parse_document(self, file_bytes: bytes, mime_type: str) -> str:
         """Document AI (`sarvam-vision-v1`) job scaffold."""
