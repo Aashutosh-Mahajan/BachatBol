@@ -423,6 +423,8 @@ def test_verifier_stage2_allows_good_hindi_advice_without_substring_false_positi
         ("Wait until May.", "WAIT"),
         ("Wait until next week.", "WAIT"),
         ("Skip this purchase.", "BUY"),
+        ("Don\u2019t buy this.", "BUY"),
+        ("Set aside one-fifth.", "WAIT"),
         ("Try again on Monday", "WAIT"),
         ("A dozen reasons to wait", "WAIT"),
         ("Save ½ of your budget", "WAIT"),

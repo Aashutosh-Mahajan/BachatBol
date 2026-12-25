@@ -42,6 +42,7 @@ _EN_NUMBER_WORDS: frozenset[str] = frozenset({
     "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
     "eighty", "ninety", "hundred", "thousand", "lakh", "lakhs", "crore", "crores",
     "million", "billion", "half", "quarter", "dozen",
+    "third", "thirds", "fourth", "fourths", "fifth", "fifths", "tenth", "tenths",
     # Hinglish / romanised Hindi number words (ambiguous "do"/"char" omitted)
     "ek", "teen", "chaar", "paanch", "panch", "chhe", "saat", "aath", "nau", "das",
     "sau", "dhai", "dedh", "hazaar", "hazar", "karod", "karor",
@@ -165,14 +166,19 @@ def _check_common_forbidden(text: str, *, include_hindi_lexicon: bool) -> Option
     return None
 
 
+def _normalize_text(text: str) -> str:
+    return unicodedata.normalize("NFC", text).replace("\u2019", "'").replace("\u2018", "'")
+
+
 def verify_coach_note_en(text: str, verdict: Optional[str]) -> VerificationResult:
     """Stage 1 verifier: English coach advice before translation."""
-    reason = _check_common_forbidden(text, include_hindi_lexicon=False)
+    normalized = _normalize_text(text or "")
+    reason = _check_common_forbidden(normalized, include_hindi_lexicon=False)
     if reason is not None:
         return VerificationResult(ok=False, reason=reason)
-    if verdict in ("SKIP", "WAIT", "ASK") and _BUY_PHRASES_EN.search(text):
+    if verdict in ("SKIP", "WAIT", "ASK") and _BUY_PHRASES_EN.search(normalized):
         return VerificationResult(ok=False, reason="contradicts_verdict")
-    if verdict == "BUY" and _SKIP_WAIT_PHRASES_EN.search(text):
+    if verdict == "BUY" and _SKIP_WAIT_PHRASES_EN.search(normalized):
         return VerificationResult(ok=False, reason="contradicts_verdict")
     return VerificationResult(ok=True)
 
@@ -189,7 +195,7 @@ def verify_coach_note_local(
     """
     if lang not in SUPPORTED_ADVICE_LANGUAGES:
         return VerificationResult(ok=False, reason="unsupported_advice_language")
-    normalized = unicodedata.normalize("NFC", text or "")
+    normalized = _normalize_text(text or "")
     reason = _check_common_forbidden(normalized, include_hindi_lexicon=(lang == "hi-IN"))
     if reason is not None:
         return VerificationResult(ok=False, reason=reason)
