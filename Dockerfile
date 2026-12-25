@@ -5,9 +5,7 @@ COPY pyproject.toml ./
 COPY api/ api/
 COPY agents/ agents/
 COPY contracts/*.py contracts/sentences.json contracts/
-# The ledger lives on a separate branch until integration.
-RUN --mount=type=bind,source=.,target=/source,ro \
-    if [ -d /source/services ]; then cp -R /source/services ./services; fi
+COPY services/ services/
 RUN python -m pip install --no-cache-dir . -r agents/sarvam/requirements.txt -r agents/graph/requirements.txt
 USER 10001:10001
 EXPOSE 8000

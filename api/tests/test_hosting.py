@@ -59,6 +59,9 @@ def test_forwarded(monkeypatch):
     assert (
         ip(b"192.0.2.1, 203.0.113.2") == ip(b"192.0.2.3, 203.0.113.2") == "203.0.113.2"
     )
+    assert {ip(f"2001:db8::{i}".encode()) for i in range(1, 11)} == {"2001:db8::/64"}
+    assert ip(b"2001:db8:0:1::1") != ip(b"2001:db8::1")
+    assert ip(b"::ffff:203.0.113.2") == ip(b"203.0.113.2")
     assert ip(b"192.0.2.1, invalid") == "unknown"
 
 

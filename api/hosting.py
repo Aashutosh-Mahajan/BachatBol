@@ -1,5 +1,5 @@
 import os
-from ipaddress import ip_address
+from ipaddress import IPv6Address, ip_address, ip_network
 from urllib.parse import urlsplit
 
 
@@ -21,19 +21,31 @@ def origins():
     return values
 
 
+def quota_address(value):
+    address = ip_address(value.split("%")[0])
+    if isinstance(address, IPv6Address):
+        if address.ipv4_mapped:
+            return str(address.ipv4_mapped)
+        return str(ip_network((address, 64), strict=False))
+    return str(address)
+
+
 def visitor(request):
     if os.getenv("DIRECT_CLOUD_RUN") == "1" and os.getenv("K_SERVICE"):
         # Only direct ingress, never an external load balancer or Vercel rewrite.
         fields = request.headers.getlist("x-forwarded-for")
         if fields:
             try:
-                return str(
-                    ip_address(fields[-1].rsplit(",", 1)[-1].strip().split("%")[0])
-                )
+                return quota_address(fields[-1].rsplit(",", 1)[-1].strip())
             except ValueError:
                 pass
         return "unknown"
-    return request.client.host if request.client else "unknown"
+    if not request.client:
+        return "unknown"
+    try:
+        return quota_address(request.client.host)
+    except ValueError:
+        return request.client.host
 
 
 def port():
