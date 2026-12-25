@@ -317,7 +317,7 @@ def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
     from api.db import Settings
     from api.main import create_app
 
-    settings = Settings.from_env()
+    settings = Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100_000)
     app = create_app(settings)
     calls = 0
 
