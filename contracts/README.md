@@ -48,6 +48,7 @@ python -m pytest contracts
 | POST /forecast | ForecastRequest | Forecast, with and without the purchase |
 | GET /leaks?language= | | LeakList |
 | POST /agents/ask | AgentAskRequest | `text/event-stream`: AgentStep, then one AgentAnswer |
+| POST /agents/answers/{answer_id}/speech | none | SpeechResponse |
 
 Any error is an ErrorResponse; `HTTP_STATUS` in `models.py` maps codes to statuses.
 
@@ -94,6 +95,7 @@ data: {"type":"answer",...}
 - The same `Idempotency-Key` and body gives the saved answer alone, with no steps and no model call.
 - EventSource cannot send a token or a body. Use `fetch` and read the stream.
 - Without `sarvam_text` consent, a private account gets the code answer with `CONSENT_REQUIRED`, and nothing is sent to Sarvam.
+- POST /agents/answers/{answer_id}/speech speaks the stored `reply_text`, in the language of the answer. `coach_text` is added only if it passed the checker and both fit in 600 characters. Consent, limits, the daily cap and the typed item name work as in POST /speech, and both share the same counters. Another account's answer is 404.
 - The agents only read. A request to move money gets `refused`.
 
 ## Languages

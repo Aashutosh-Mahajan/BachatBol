@@ -744,7 +744,7 @@ export interface AgentStep {
 /**
  * SSE event `answer`. Always the last event, exactly one.
  *
- * reply_text comes from code and holds every number. coach_text is model text without numbers.
+ * reply_text comes from code, holds every number and fits SpeechResponse. coach_text is model text without numbers.
  * reduced_reason says why Sarvam's models did not take part; the code answer still stands.
  *
  * This interface was referenced by `Contracts`'s JSON-Schema

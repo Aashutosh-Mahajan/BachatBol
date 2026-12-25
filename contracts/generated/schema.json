@@ -495,7 +495,7 @@
     },
     "AgentAnswer": {
       "additionalProperties": false,
-      "description": "SSE event `answer`. Always the last event, exactly one.\n\nreply_text comes from code and holds every number. coach_text is model text without numbers.\nreduced_reason says why Sarvam's models did not take part; the code answer still stands.",
+      "description": "SSE event `answer`. Always the last event, exactly one.\n\nreply_text comes from code, holds every number and fits SpeechResponse. coach_text is model text without numbers.\nreduced_reason says why Sarvam's models did not take part; the code answer still stands.",
       "else": {
         "properties": {}
       },
@@ -547,7 +547,7 @@
           "type": "string"
         },
         "reply_text": {
-          "maxLength": 1200,
+          "maxLength": 600,
           "minLength": 1,
           "title": "Reply Text",
           "type": "string"

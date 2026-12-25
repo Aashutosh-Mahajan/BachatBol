@@ -685,7 +685,7 @@ _ANSWER_DATA = ("safe_to_spend", "affordability", "forecast", "leaks")
 class AgentAnswer(Model):
     """SSE event `answer`. Always the last event, exactly one.
 
-    reply_text comes from code and holds every number. coach_text is model text without numbers.
+    reply_text comes from code, holds every number and fits SpeechResponse. coach_text is model text without numbers.
     reduced_reason says why Sarvam's models did not take part; the code answer still stands.
     """
     model_config = ConfigDict(extra="forbid", json_schema_extra=_when(
@@ -694,7 +694,7 @@ class AgentAnswer(Model):
     answer_id: UUID
     kind: Literal["answer", "clarify", "refused"]
     language: Language
-    reply_text: Annotated[str, Field(min_length=1, max_length=1200)]
+    reply_text: Annotated[str, Field(min_length=1, max_length=600)]
     coach_text: Optional[Annotated[str, Field(min_length=1, max_length=600)]]
     verify_status: VerifyStatus
     reduced_reason: Optional[Literal[
