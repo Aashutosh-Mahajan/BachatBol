@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FitText } from "@/components/FitText";
 import { SampleAlerts } from "@/components/SampleAlerts";
+import { VoicePanel } from "@/components/VoicePanel";
 import { Shell, useLang } from "@/components/Shell";
 import { api, usingMock } from "@/lib/api";
 import { dayStrip, formatDayMonth, formatLongDate, formatWaitDate, formatWeekday } from "@/lib/calendar";
@@ -240,6 +241,8 @@ function Home() {
           )}
         </div>
       ) : null}
+
+      <VoicePanel lang={lang} onSaved={() => void load()} />
 
       <SampleAlerts lang={lang} onDone={() => void load()} />
 

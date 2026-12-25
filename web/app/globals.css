@@ -342,6 +342,34 @@ input:focus, select:focus {
 .sheet .check, .leaf .check { color: var(--ink); }
 .steps { margin: 8px 0 12px; padding-left: 20px; color: var(--soft); }
 .app-switch { justify-content: flex-start; }
+.voice-panel {
+  background: #fff;
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 16px;
+  margin: 12px 0;
+}
+.voice-panel .muted { color: var(--soft); }
+.voice-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+.mic {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mic svg { width: 36px; height: 36px; }
+.mic.on { background: var(--ink); }
+.voice-timer { font-weight: 800; font-size: 22px; }
+.voice-manual { display: inline-flex; width: 100%; margin-top: 4px; }
 .check input {
   width: 24px;
   height: 24px;

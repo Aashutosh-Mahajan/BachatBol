@@ -3,6 +3,7 @@
 import { FormEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shell, useLang } from "@/components/Shell";
+import { VoicePanel } from "@/components/VoicePanel";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { CaptureManual, CaptureResult } from "@/lib/contracts";
@@ -98,6 +99,8 @@ function AddForm() {
   }
 
   return (
+    <>
+    <VoicePanel lang={lang} />
     <form className="card" onSubmit={onSubmit}>
       <label htmlFor="amount">{t(lang, "amount")}</label>
       <input
@@ -154,5 +157,6 @@ function AddForm() {
       {saved ? <p>{t(lang, "saved")}</p> : null}
       {error ? <p className="warn">{error}</p> : null}
     </form>
+    </>
   );
 }

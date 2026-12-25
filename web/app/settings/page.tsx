@@ -64,6 +64,7 @@ function Settings() {
   const [android, setAndroid] = useState(false);
   const [status, setStatus] = useState<NativeStatus | null>(null);
   const [retryOff, setRetryOff] = useState(false);
+  const [retryPurpose, setRetryPurpose] = useState<ConsentRequest["purpose"] | null>(null);
 
   useEffect(() => {
     const sync = () => {
@@ -179,12 +180,14 @@ function Settings() {
     const accountId = getAccountId();
     setError(null);
     setRetryOff(false);
+    setRetryPurpose(null);
     if (purpose === "notification_capture") {
       const confirmed = await confirmCaptureOff();
       if (!confirmed) {
         setConsentNote(null);
         setError(t(lang, "consentOffUnconfirmed"));
         setRetryOff(true);
+        setRetryPurpose(purpose);
         return;
       }
     }
@@ -202,6 +205,7 @@ function Settings() {
         setError(err instanceof Error ? err.message : "error");
       }
       setRetryOff(true);
+      setRetryPurpose(purpose);
     }
   }
 
@@ -293,28 +297,30 @@ function Settings() {
       )}
       {saved ? <p className="muted">{t(lang, "saved")}</p> : null}
 
-      <div className="sheet">
-        <strong>{t(lang, "consentsTitle")}</strong>
-        <p>{t(lang, "consentsHint")}</p>
-        {granted.length === 0 ? <p>{t(lang, "consentsNone")}</p> : null}
-        {PURPOSES.filter((purpose) => granted.includes(purpose)).map((purpose) => (
-          <button
-            key={purpose}
-            className="btn secondary"
-            type="button"
-            style={{ width: "100%", marginTop: 8 }}
-            onClick={() => void turnOff(purpose)}
-          >
-            {t(lang, `consentOff_${purpose}`)}
-          </button>
-        ))}
-        {consentNote ? <p>{consentNote}</p> : null}
-        {retryOff ? (
-          <button className="btn secondary" type="button" style={{ width: "100%", marginTop: 8 }} onClick={() => void turnOff("notification_capture")}>
-            {t(lang, "consentOffRetry")}
-          </button>
-        ) : null}
-      </div>
+      {!demo ? (
+        <div className="sheet">
+          <strong>{t(lang, "consentsTitle")}</strong>
+          <p>{t(lang, "consentsHint")}</p>
+          {granted.length === 0 ? <p>{t(lang, "consentsNone")}</p> : null}
+          {PURPOSES.filter((purpose) => granted.includes(purpose)).map((purpose) => (
+            <button
+              key={purpose}
+              className="btn secondary"
+              type="button"
+              style={{ width: "100%", marginTop: 8 }}
+              onClick={() => void turnOff(purpose)}
+            >
+              {t(lang, `consentOff_${purpose}`)}
+            </button>
+          ))}
+          {consentNote ? <p>{consentNote}</p> : null}
+          {retryOff && retryPurpose ? (
+            <button className="btn secondary" type="button" style={{ width: "100%", marginTop: 8 }} onClick={() => void turnOff(retryPurpose)}>
+              {t(lang, "consentOffRetry")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {android ? (
         <div className="sheet" data-android-alerts="1">

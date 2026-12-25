@@ -12,6 +12,7 @@ import { parseRupeesToPaise } from "@/lib/amount";
 import { formatPaise } from "@/lib/format";
 import { rememberGrant } from "@/lib/consentGrants";
 import { isDemo } from "@/lib/session";
+import { capitalizeSentences } from "@/lib/sentenceCase";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const SAMPLES = [
@@ -270,7 +271,7 @@ function Buy() {
               </div>
             ) : null}
             <div className="why">
-              <p>{result.reply_text}</p>
+              <p>{capitalizeSentences(result.reply_text)}</p>
               {result.verdict === "ASK" ? (
                 <p className="muted">{result.missing.map((key) => missingLabel(lang, key)).join(", ")}</p>
               ) : null}

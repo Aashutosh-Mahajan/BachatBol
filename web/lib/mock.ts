@@ -27,6 +27,7 @@ import type {
   AffordabilityResponse,
   CaptureManual,
   CaptureResult,
+  CaptureStatus,
   DemoSession,
   Profile,
   Draft,
@@ -58,6 +59,7 @@ type MockState = {
   idempotency: Record<string, unknown>;
   profile: Profile;
   accountOpen: boolean;
+  voiceGranted: boolean;
 };
 
 const STATE_KEY = "bachatbol.mock";
@@ -80,6 +82,7 @@ function defaultState(): MockState {
     idempotency: {},
     profile: clone(profileComplete) as Profile,
     accountOpen: false,
+    voiceGranted: false,
   };
 }
 
@@ -95,6 +98,7 @@ function loadState(): MockState {
   if (!state.idempotency) state.idempotency = {};
   if (!state.profile) state.profile = clone(profileComplete) as Profile;
   if (state.accountOpen == null) state.accountOpen = false;
+  if (state.voiceGranted == null) state.voiceGranted = false;
   return state;
 }
 
@@ -479,7 +483,56 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
   }
 
   if (path === "/consents" && method === "POST") {
+    const body = JSON.parse(String(init.body ?? "{}")) as { purpose?: string; granted?: boolean };
+    if (body.purpose === "sarvam_voice") state.voiceGranted = Boolean(body.granted);
+    saveState(state);
     return null;
+  }
+
+  if (path === "/captures/voice" && method === "POST") {
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
+      if (!state.voiceGranted) {
+        throw Object.assign(new Error("CONSENT_REQUIRED"), { status: 403 });
+      }
+      const form = init.body;
+      const file = form instanceof FormData ? form.get("file") : null;
+      const size = file instanceof Blob ? file.size : 0;
+      const captureId = uuid();
+      if (size < 800) {
+        return { capture_id: captureId, state: "done", results: [] } satisfies CaptureStatus;
+      }
+      const draft: Draft = {
+        id: uuid(),
+        version: 1,
+        proposed: {
+          txn_type: "spend",
+          direction: "debit",
+          amount_paise: 18000,
+          original_amount_minor: null,
+          original_currency: null,
+          merchant: "Chai stall",
+          category: "food",
+          essential: false,
+          account_last4: null,
+          event_time: "2026-12-26T09:15:00+05:30",
+        },
+        missing: [],
+        reason: "low_confidence",
+        possible_duplicate_of: null,
+        status: "open",
+      };
+      state.drafts = [draft, ...state.drafts];
+      saveState(state);
+      const result: CaptureResult = {
+        capture_id: captureId,
+        outcome: "review",
+        reason: "needs_review",
+        transaction: null,
+        draft,
+        undo_until: null,
+      };
+      return { capture_id: captureId, state: "done", results: [result] } satisfies CaptureStatus;
+    });
   }
 
   if (path === "/speech" && method === "POST") {

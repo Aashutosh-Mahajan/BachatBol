@@ -88,3 +88,44 @@ export async function api<T>(
   }
   return data as T;
 }
+
+export async function apiForm<T>(
+  path: string,
+  options: {
+    form: FormData;
+    lang: Lang;
+    idempotencyKey: string;
+  },
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  headers["Idempotency-Key"] = options.idempotencyKey;
+
+  if (usingMock()) {
+    try {
+      return (await mockFetch(path, { method: "POST", headers, body: options.form }, options.lang)) as T;
+    } catch (err) {
+      const status = typeof err === "object" && err && "status" in err ? Number(err.status) : 0;
+      if (status === 401 && path !== "/demo/session") expireSession();
+      throw err;
+    }
+  }
+
+  const response = await fetch(joinApiUrl(apiBase() ?? "", path), {
+    method: "POST",
+    headers,
+    body: options.form,
+  });
+
+  if (response.status === 204) return null as T;
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 401 && path !== "/demo/session") expireSession();
+    const message = data?.error?.code ?? data?.error?.message ?? `HTTP ${response.status}`;
+    throw new ApiError(message, response.status);
+  }
+  return data as T;
+}
