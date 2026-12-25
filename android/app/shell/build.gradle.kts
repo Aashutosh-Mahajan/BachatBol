@@ -1,25 +1,33 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+// The Play upload key stays outside the repo. Its details come from a private properties file:
+// storeFile, storePassword, keyAlias, keyPassword. Without the file, release uses the local debug key.
+val uploadKey = Properties().apply {
+    (project.findProperty("bachatbol.uploadKey") as String?)?.let { path -> file(path).inputStream().use(::load) }
+}
+
 android {
     namespace = "in.bachatbol.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "in.bachatbol.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "1.0.0"
         val webOrigin = (project.findProperty("bachatbol.webOrigin") as String?) ?: "https://bachatbol.vercel.app"
         val apiBaseUrl = (project.findProperty("bachatbol.apiBaseUrl") as String?) ?: ""
         // Payment alerts are not live. Off means the listener is not registered with Android at all and the
         // web page gets no bridge, so nobody can switch on something that does nothing.
         val alerts = (project.findProperty("bachatbol.alerts") as String?) == "true"
         buildConfigField("boolean", "ALERTS_ENABLED", "$alerts")
-        manifestPlaceholders["alertsEnabled"] = "$alerts"
+        if (alerts) sourceSets.getByName("main").manifest.srcFile("src/alerts/AndroidManifest.xml")
         buildConfigField("boolean", "ALLOW_REMOTE_CAPTURE_UPLOADS", "false")
         buildConfigField("String", "WEB_ORIGIN", "\"$webOrigin\"")
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
@@ -29,11 +37,21 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        if (uploadKey.isNotEmpty()) {
+            create("upload") {
+                storeFile = file(uploadKey.getProperty("storeFile"))
+                storePassword = uploadKey.getProperty("storePassword")
+                keyAlias = uploadKey.getProperty("keyAlias")
+                keyPassword = uploadKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // For installing by hand. A Play Store release needs its own key.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (uploadKey.isNotEmpty()) "upload" else "debug")
         }
     }
 
