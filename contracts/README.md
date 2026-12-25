@@ -22,6 +22,8 @@ python -m pytest contracts
 
 | Endpoint | Request | Response |
 |---|---|---|
+| POST /account | none | AccountSession (200, token shown once, valid until deletion, cannot be recovered) |
+| DELETE /account | bearer token only | 204, subsequent use returns 401 |
 | POST /demo/session | none | DemoSession |
 | GET, PUT /profile | Profile | Profile |
 | POST /consents | ConsentRequest | 204 |
@@ -45,7 +47,7 @@ Any error is an ErrorResponse; `HTTP_STATUS` in `models.py` maps codes to status
 ## Rules
 
 - Send the session as `Authorization: Bearer <token>`.
-- Every POST except `/demo/session` carries an `Idempotency-Key` UUID. Same key and body: the saved result. Same key, other body: 409.
+- Every POST except `/demo/session` and `/account` carries an `Idempotency-Key` UUID. Same key and body: the saved result. Same key, other body: 409.
 - Undo, split, confirm and reject send `If-Match: <version>`. An old version gets 409.
 - Money is whole paise, times carry an offset, dates are IST. Null means unknown, never zero.
 - A refund raises the balance. It lowers `spent_today_paise` only when linked to a payment made today.
