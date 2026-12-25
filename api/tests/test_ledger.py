@@ -71,9 +71,11 @@ def test_live_ledger():
         )
 
 
-def test_manual_browser_utc_payment_reduces_safe_today():
-    """Match JS Date.toISOString() with millisecond precision and UTC Z."""
-    from datetime import UTC, datetime
+@pytest.mark.parametrize("zone", ["Asia/Kolkata", "UTC"])
+def test_manual_browser_payment_reduces_safe_today(zone):
+    """Match toIstIso() and Date.toISOString() with millisecond precision."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
 
     pytest.importorskip("services", exc_type=ModuleNotFoundError)
     settings = Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100000)
@@ -88,7 +90,9 @@ def test_manual_browser_utc_payment_reduces_safe_today():
         before = budget()
         assert before.safe_today_paise == 190000
         event_time = (
-            datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            datetime.now(ZoneInfo(zone))
+            .isoformat(timespec="milliseconds")
+            .replace("+00:00", "Z")
         )
         response = client.post(
             "/captures/manual",
