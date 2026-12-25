@@ -50,6 +50,8 @@ export async function api<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
+    // The server words its error messages in this language.
+    Language: options.lang,
   };
   const token = options.token === undefined ? getToken() : options.token;
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -101,6 +103,8 @@ export async function apiForm<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
+    // The server words its error messages in this language.
+    Language: options.lang,
   };
   const token = options.token === undefined ? getToken() : options.token;
   if (token) headers.Authorization = `Bearer ${token}`;
