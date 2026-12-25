@@ -40,7 +40,7 @@ from .hosting import visitor
 from .session import Tenant, current_tenant
 from .speech import allow_request
 from .store import Store
-from .voice_provider import sarvam_voice
+from .voice_provider import sarvam_voice, voice_cap_paise
 
 voice_router = APIRouter()
 Session = Annotated[Tenant, Depends(current_tenant, scope="function")]
@@ -310,8 +310,13 @@ def _process_voice_upload(
             "Voice is unavailable right now. Please use manual entry.",
         )
 
-    # 5. Per-user and per-network hourly rate limits (outside provider I/O).
+    # Voice switched off, or no key: say so before anything is counted or reserved.
     settings = request.app.state.settings
+    processor: VoiceProcessor = getattr(request.app.state, "voice_processor", None) or sarvam_voice(settings)
+    if voice_cap_paise() <= 0 or not getattr(processor, "ready", lambda: True)():
+        raise ApiError(503, "SARVAM_UNAVAILABLE", "Voice is unavailable right now. Please use manual entry.")
+
+    # 5. Per-user and per-network hourly rate limits (outside provider I/O).
     user_limit = int(os.getenv("VOICE_PER_USER_PER_HOUR", str(VOICE_USER_LIMIT_DEFAULT)))
     ip_limit = int(os.getenv("VOICE_PER_IP_PER_HOUR", str(VOICE_IP_LIMIT_DEFAULT)))
     ip_hash = sha256(visitor(request).encode()).hexdigest()
@@ -355,8 +360,7 @@ def _process_voice_upload(
         except Exception:
             pass
 
-    # 7. Process audio via injected handler or fail-closed default (never stores/logs audio).
-    processor: VoiceProcessor = getattr(request.app.state, "voice_processor", None) or sarvam_voice(settings)
+    # 7. Process the audio (never stores or logs it).
     try:
         proposals = processor(audio_bytes, base_mime, meta_obj, cap_paise)
     except ApiError:

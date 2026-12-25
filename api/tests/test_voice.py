@@ -34,6 +34,11 @@ _WAV_1S = _make_wav(1.0)
 _WAV_1S_ALT = _make_wav(1.2)
 
 
+@pytest.fixture(autouse=True)
+def _voice_is_on(monkeypatch):
+    monkeypatch.setenv("VOICE_DAILY_CAP_PAISE", "1000000")
+
+
 class _FakeResult:
     def __init__(self, row=None):
         self._row = row

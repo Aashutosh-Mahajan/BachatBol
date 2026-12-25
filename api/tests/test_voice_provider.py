@@ -16,7 +16,8 @@ from api.db import Settings
 from api.main import create_app
 from api.spend_cap import PostgresSpendCapStore
 from api.tests.test_voice import _make_wav
-from api.voice_provider import sarvam_voice
+from agents.sarvam import SpendCapExceededError
+from api.voice_provider import VoiceBudget, sarvam_voice
 
 pytestmark = pytest.mark.skipif(
     not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not set"
@@ -82,6 +83,7 @@ def heard(text, language="hi-IN"):
 def environment(monkeypatch):
     monkeypatch.setenv("SARVAM_API_KEY", "test-only")
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "100000000")
+    monkeypatch.setenv("VOICE_DAILY_CAP_PAISE", "100000000")
     monkeypatch.setenv("VOICE_PER_IP_PER_HOUR", "100000")
 
 
@@ -197,12 +199,116 @@ def test_cap_reached_never_calls_sarvam(monkeypatch):
     assert api.calls == []
 
 
-def test_missing_key_is_a_clear_error(monkeypatch):
-    monkeypatch.delenv("SARVAM_API_KEY")
+def counters(api):
+    with api.settings.connect() as db:
+        return [
+            db.execute(q).fetchone()[0]
+            for q in (
+                "SELECT coalesce(sum(used),0) FROM quota WHERE scope LIKE 'voice:%'",
+                "SELECT coalesce(sum(used_paise),0) FROM spend_days",
+                "SELECT count(*) FROM spend_reservations",
+            )
+        ]
+
+
+@pytest.mark.parametrize(
+    "off, status, code",
+    [
+        ("SARVAM_API_KEY", 503, "SARVAM_UNAVAILABLE"),
+        ("VOICE_DAILY_CAP_PAISE", 503, "SARVAM_UNAVAILABLE"),
+        ("SARVAM_DAILY_CAP_PAISE", 429, "SPEND_CAP_REACHED"),
+    ],
+)
+def test_voice_off_counts_nothing_and_leaves_no_request(monkeypatch, off, status, code):
     api = Api(heard("chai 30"))
+    del api.http.app.state.voice_processor  # the app as it is deployed
+    monkeypatch.delenv(off)
+    before, key = counters(api), str(uuid4())
+    reply = api.say(key)
+    assert (reply.status_code, reply.json()["error"]["code"]) == (status, code)
+    assert counters(api) == before
+    # The key is still free: another clip may use it.
+    monkeypatch.setenv(off, "100000000")
+    api.http.app.state.voice_processor = sarvam_voice(
+        api.settings, transport=httpx.MockTransport(heard("chai 30"))
+    )
+    assert api.say(key, clip=_make_wav(2.0)).status_code == 202
+
+
+def test_voice_stays_off_by_default_even_with_a_key(monkeypatch):
+    monkeypatch.delenv("VOICE_DAILY_CAP_PAISE")
+    api = Api(heard("chai 30"))
+    before = counters(api)
     reply = api.say()
     assert (reply.status_code, reply.json()["error"]["code"]) == (503, "SARVAM_UNAVAILABLE")
     assert api.calls == []
+    assert counters(api) == before
+
+
+def test_deleting_the_account_deletes_its_voice_counter():
+    api = Api(heard("chai 30"))
+
+    def mine():
+        with api.settings.connect() as db:
+            return db.execute("SELECT count(*) FROM quota WHERE scope LIKE 'voice:user:%'").fetchone()[0]
+
+    before = mine()
+    assert api.say().status_code == 202
+    assert mine() == before + 1
+    assert api.http.delete("/account", headers=api.auth).status_code == 204
+    assert mine() == before
+
+
+def voice_spent(api):
+    with api.settings.connect() as db:
+        return db.execute("SELECT coalesce(sum(used),0) FROM quota WHERE scope='voice:paise'").fetchone()[0]
+
+
+def test_voice_has_its_own_smaller_cap(monkeypatch):
+    state = {"answer": heard("chai 30")}
+    api = Api(lambda request: state["answer"](request))
+    spent = voice_spent(api)
+    monkeypatch.setenv("VOICE_DAILY_CAP_PAISE", str(spent + 9))  # room for one 5 paise clip
+    state["answer"] = lambda request: httpx.Response(503)
+    assert api.say().status_code == 503
+    assert voice_spent(api) == spent  # a refused call gives the money back
+    state["answer"] = heard("chai 30")
+    assert api.say().status_code == 202
+    total = api.spent()
+    reply = api.say()
+    assert (reply.status_code, reply.json()["error"]["code"]) == (429, "SPEND_CAP_REACHED")
+    assert (voice_spent(api), api.spent()) == (spent + 5, total)
+    assert len(api.calls) == 2
+
+
+def test_shared_cap_gives_the_voice_money_back(monkeypatch):
+    api = Api(heard("chai 30"))
+    spent = voice_spent(api)
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", str(api.spent() + 4))
+    assert api.say().status_code == 429
+    assert voice_spent(api) == spent
+
+
+def test_parallel_clips_cannot_pass_the_voice_cap(monkeypatch):
+    api = Api(heard("chai 30"))
+    spent = voice_spent(api)
+    monkeypatch.setenv("VOICE_DAILY_CAP_PAISE", str(spent + 12))
+    budget = VoiceBudget(api.settings, 100000000)
+    done = []
+
+    def take():
+        try:
+            done.append(budget.reserve(5, "test"))
+        except SpendCapExceededError:
+            pass
+
+    threads = [threading.Thread(target=take) for _ in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    for reservation in done:
+        budget.release(reservation)
+    assert len(done) == 2
+    assert voice_spent(api) == spent
 
 
 @pytest.mark.parametrize("late_fails", [False, True])

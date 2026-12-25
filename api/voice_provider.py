@@ -6,6 +6,7 @@ stored, returned or put in an error message.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
 import os
 from typing import Any, Optional
 
@@ -13,11 +14,13 @@ import httpx
 
 from agents.sarvam import (
     RateLimitedError,
+    Reservation,
     SarvamClient,
     SarvamConfig,
     SarvamError,
     SarvamTimeoutError,
     SpendCapExceededError,
+    today_ist,
 )
 from agents.voice import parse_spoken_expenses
 from contracts import models as m
@@ -59,6 +62,47 @@ def _api_error(exc: SarvamError) -> ApiError:
     )
 
 
+def voice_cap_paise() -> int:
+    """The part of the daily Sarvam budget that voice may use. 0, the default, keeps voice off."""
+    return int(os.getenv("VOICE_DAILY_CAP_PAISE", "0"))
+
+
+class VoiceBudget(PostgresSpendCapStore):
+    """The shared daily budget plus a smaller one for voice, so voice cannot use up spoken answers."""
+
+    def _voice(self, day_ist: str, change: int, cap: Optional[int] = None) -> bool:
+        with self.settings.connect() as db:
+            row = db.execute(
+                """INSERT INTO quota(scope,bucket,used) VALUES ('voice:paise',%s,greatest(%s,0))
+                ON CONFLICT(scope,bucket) DO UPDATE SET used=greatest(quota.used+%s,0)
+                WHERE %s::int IS NULL OR quota.used+%s <= %s RETURNING used""",
+                (datetime.fromisoformat(f"{day_ist}T00:00:00+05:30"), change, change, cap, change, cap),
+            ).fetchone()
+        return row is not None
+
+    def reserve(self, amount_paise: int, purpose: str) -> Reservation:
+        cap, day = voice_cap_paise(), today_ist(self.clock())
+        if amount_paise > cap or not self._voice(day, amount_paise, cap):
+            raise SpendCapExceededError(
+                "Daily voice cap reached",
+                requested_paise=amount_paise,
+                spent_paise=cap,
+                cap_paise=cap,
+                day_ist=day,
+            )
+        try:
+            reservation = super().reserve(amount_paise, purpose)
+        except BaseException:
+            self._voice(day, -amount_paise)
+            raise
+        return replace(reservation, day_ist=day)
+
+    def settle(self, reservation: Reservation, actual_paise: int) -> None:
+        super().settle(reservation, actual_paise)
+        if actual_paise != reservation.amount_paise:
+            self._voice(reservation.day_ist, actual_paise - reservation.amount_paise)
+
+
 def sarvam_voice(settings: Settings, *, transport: Optional[httpx.BaseTransport] = None):
     """Build the processor used by POST /captures/voice. Tests pass a fake transport."""
 
@@ -71,7 +115,7 @@ def sarvam_voice(settings: Settings, *, transport: Optional[httpx.BaseTransport]
             timeout_s=float(os.getenv("SARVAM_STT_TIMEOUT_S", str(DEFAULT_TIMEOUT_S))),
             max_retries=0,
         )
-        budget = PostgresSpendCapStore(settings, cap_paise)
+        budget = VoiceBudget(settings, cap_paise)
         try:
             with SarvamClient(config, spend_cap=budget, transport=transport) as client:
                 # No language code: the hint is the screen's language, and people often speak
@@ -98,4 +142,5 @@ def sarvam_voice(settings: Settings, *, transport: Optional[httpx.BaseTransport]
             for spend in parse_spoken_expenses(heard.transcript, heard.language_code or "en-IN")
         ]
 
+    process.ready = lambda: bool(os.getenv("SARVAM_API_KEY"))
     return process
