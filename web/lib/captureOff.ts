@@ -22,6 +22,16 @@ export function pendingRetryAllowed(input: {
   return Boolean(!input.demo && input.accountId && input.pendingPurposes.length > 0);
 }
 
+export function consentPostAllowed(input: {
+  demo: boolean;
+  capturedAccountId: string | null;
+  activeAccountId: string | null;
+}): boolean {
+  return Boolean(
+    !input.demo && input.capturedAccountId && input.activeAccountId && input.activeAccountId === input.capturedAccountId,
+  );
+}
+
 const PENDING_KEY = "bachatbol.pendingConsentOff";
 
 type PendingMap = Record<string, string[]>;

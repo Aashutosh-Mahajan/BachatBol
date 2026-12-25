@@ -24,6 +24,7 @@ import {
 import {
   captureOffConfirmed,
   clearPendingOff,
+  consentPostAllowed,
   disableAllApps,
   pendingOff,
   pendingRetryAllowed,
@@ -124,6 +125,15 @@ function Settings() {
   }
 
   async function postConsentOff(purpose: ConsentRequest["purpose"], accountId: string | null) {
+    if (
+      !consentPostAllowed({
+        demo: isDemo(),
+        capturedAccountId: accountId,
+        activeAccountId: getAccountId(),
+      })
+    ) {
+      throw new Error("SESSION_CHANGED");
+    }
     const body: ConsentRequest = {
       purpose,
       granted: false,
@@ -188,7 +198,9 @@ function Settings() {
       if (purpose === "notification_capture") {
         setConsentNote(t(lang, "consentOffPending"));
       }
-      setError(err instanceof Error ? err.message : "error");
+      if (!(err instanceof Error && err.message === "SESSION_CHANGED")) {
+        setError(err instanceof Error ? err.message : "error");
+      }
       setRetryOff(true);
     }
   }

@@ -4,6 +4,7 @@ import {
   captureOffConfirmed,
   clearPendingOff,
   disableAllApps,
+  consentPostAllowed,
   pendingOff,
   pendingRetryAllowed,
   rememberPendingOff,
@@ -61,5 +62,34 @@ assert.deepEqual(pendingOff("acct-B"), ["sarvam_text"]);
 clearPendingOff("sarvam_text", "acct-B");
 assert.deepEqual(pendingOff("acct-A"), ["notification_capture"], "clearing B must leave A's pending retry");
 assert.deepEqual(pendingOff("acct-B"), []);
+
+assert.equal(
+  consentPostAllowed({ demo: false, capturedAccountId: "acct-A", activeAccountId: "acct-A" }),
+  true,
+);
+assert.equal(
+  consentPostAllowed({ demo: true, capturedAccountId: "acct-A", activeAccountId: null }),
+  false,
+  "demo must not POST a private consent turn-off",
+);
+assert.equal(
+  consentPostAllowed({ demo: false, capturedAccountId: "acct-A", activeAccountId: "acct-B" }),
+  false,
+  "another private account must not POST A's consent turn-off",
+);
+
+const capturedAccountId = "acct-A";
+let demo = false;
+let activeAccountId = "acct-A";
+await new Promise((resolve) => setTimeout(resolve, 20));
+demo = true;
+activeAccountId = null;
+assert.equal(
+  consentPostAllowed({ demo, capturedAccountId, activeAccountId }),
+  false,
+  "switching session during the bridge wait must block the POST",
+);
+rememberPendingOff("notification_capture", capturedAccountId);
+assert.deepEqual(pendingOff("acct-A"), ["notification_capture"], "A's pending entry stays after a session switch");
 
 console.log("session-guard test passed");
