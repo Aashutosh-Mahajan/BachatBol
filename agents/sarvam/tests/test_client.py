@@ -441,3 +441,35 @@ def test_validation_and_missing_key_refuse_before_http() -> None:
 
     assert calls == 0
     assert cap.spent_today_paise() == 0
+
+
+def test_retry_after_inf_and_nan_do_not_raise_overflow() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        header = "inf" if calls == 1 else "nan"
+        return httpx.Response(429, headers={"Retry-After": header}, json={"message": "Limited"})
+
+    client, cap, _ = _make_client(handler, daily_cap_paise=50, max_retries=1)
+    with client:
+        res, err = client.synthesize_speech_safe("Hello", "en-IN")
+
+    assert calls == 2
+    assert res is None
+    assert err == "RATE_LIMITED"
+    assert cap.spent_today_paise() == 0
+
+
+def test_success_settles_reservation_so_active_does_not_grow() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"request_id": "ok", "audios": [FAKE_AUDIO_B64]})
+
+    client, cap, _ = _make_client(handler, daily_cap_paise=100)
+    with client:
+        client.synthesize_speech("Hello", "en-IN")
+        client.synthesize_speech("World", "en-IN")
+
+    assert cap.spent_today_paise() == 2
+    assert len(cap._active) == 0

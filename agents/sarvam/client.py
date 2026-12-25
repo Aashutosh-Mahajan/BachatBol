@@ -84,7 +84,7 @@ def _parse_retry_after(header_value: Optional[str]) -> Optional[int]:
         return None
     try:
         seconds = int(float(header_value.strip()))
-    except ValueError:
+    except (ValueError, OverflowError):
         return None
     return max(0, seconds)
 
@@ -208,6 +208,7 @@ class SarvamClient:
                         retryable=False,
                         request_id=req_id,
                     )
+                self.spend_cap.settle(reservation, estimated_cost_paise)
                 return data
 
             # Explicit non-2xx HTTP error: safe to release this attempt's reservation.
