@@ -185,7 +185,26 @@ def forecast(
 
 # ---------- leaks ----------
 
-FEE = re.compile(r"\b(fees?|charges?|penalty|surcharge)\b|शुल्क|जुर्माना", re.IGNORECASE)
+# A shop can be called "Charge Zone", so a fee needs a word that says what it is for.
+FEE = re.compile(
+    r"\b(late|overdue|bounced?|penal|minimum balance|atm|convenience|platform|delivery|annual|card"
+    r"|processing|service|bank|handling|cash withdrawal|sms)\b.*\b(fees?|charges?)\b"
+    r"|\b(penalty|surcharge)\b|शुल्क|जुर्माना",
+    re.IGNORECASE,
+)
+# Loans, savings, insurance, school and milk are never a leak, whatever the category says.
+NEED = re.compile(
+    r"\b(emi|loans?|finance|finserv|mutual fund|sip|insurance|assurance|lic|school|college|tuition"
+    r"|society|maintenance|hostel|milk|dairy|doodh)\b|स्कूल|विद्यालय|दूध|बीमा|किस्त",
+    re.IGNORECASE,
+)
+# Advice to cancel needs a clear subscription: marked entertainment, or one of these names.
+SUBSCRIPTION = re.compile(
+    r"\b(netflix|hotstar|jiohotstar|spotify|prime video|amazon prime|youtube premium|zee5|sonyliv"
+    r"|sony liv|gaana|jiosaavn|audible|apple music|apple tv|icloud|google one|canva|chatgpt)\b",
+    re.IGNORECASE,
+)
+SMALL_KINDS = ("food", "shopping", "entertainment")
 # Needs and money sent to people are never called leaks.
 NEVER_LEAK = ("rent", "bills", "groceries", "health", "education", "transfer")
 SMALL_PAISE = 20000
@@ -205,7 +224,11 @@ def _merchant_leak(rows, today):
     """The leak in one merchant's payments, oldest first: (kind, cost a month, evidence, confidence)."""
     days = [r[1] for r in rows]
     amounts = [r[2] for r in rows]
-    if (today - days[-1]).days <= 35:
+    # Unmarked payments may be a need or a person, so they are never called a leak.
+    clear = all(r[0].category == "entertainment" for r in rows) or SUBSCRIPTION.search(
+        rows[-1][0].merchant
+    )
+    if clear and (today - days[-1]).days <= 35:
         groups = [[rows[0]]]
         for row in rows[1:]:
             near = (row[1] - groups[-1][0][1]).days <= 3
@@ -222,13 +245,12 @@ def _merchant_leak(rows, today):
                 return "repeat_autopay", new, rows, 0.8 if len(rows) > 2 else 0.6
             # One step up, by at most double: two unrelated purchases rarely look like that.
             if old < new <= 2 * old and amounts == sorted(amounts) and len(set(amounts)) == 2:
-                if len(rows) > 2 or rows[0][0].category == "entertainment":
-                    return "price_rise", new - old, rows, 0.8 if len(rows) > 2 else 0.6
+                return "price_rise", new - old, rows, 0.8 if len(rows) > 2 else 0.6
     recent = [r for r in rows if (today - r[1]).days < RECENT_DAYS]
     if (
         len(recent) >= 4
         and max(r[2] for r in recent) <= SMALL_PAISE
-        and recent[0][0].category != "travel"
+        and all(r[0].category in SMALL_KINDS for r in recent)
     ):
         return "small_daily_spends", sum(r[2] for r in recent), recent, 0.7
     return None
@@ -264,6 +286,7 @@ def leaks(ledger: Ledger, now, language=None) -> LeakList:
             or t.category in NEVER_LEAK
             or t.id in known
             or _key(t.merchant) in names
+            or NEED.search(t.merchant or "")
             or day < start
             or amount <= 0
         ):

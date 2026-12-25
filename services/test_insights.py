@@ -284,6 +284,7 @@ def find(*payments, bills=(), links=None, today=TODAY):
 
 
 def monthly(*amounts, merchant="Sample Stream", **kw):
+    kw.setdefault("category", "entertainment")
     days = [date(2026, 12 - k, 10) for k in range(len(amounts))][::-1]
     return [pay(d, a, merchant, **kw) for d, a in zip(days, amounts)]
 
@@ -305,7 +306,7 @@ def test_repeat_and_duplicate_subscriptions():
 
 
 def test_fees_and_small_spends():
-    chai = [pay(TODAY - k * DAY, 60, "Sample Chai") for k in (2, 5, 9, 14, 20)]
+    chai = [pay(TODAY - k * DAY, 60, "Sample Chai", category="food") for k in (2, 5, 9, 14, 20)]
     got = find(*chai, pay(TODAY - 4 * DAY, 118, "Late payment fee"))
     assert got["small_daily_spends"].monthly_paise == 30000
     assert got["fee"].monthly_paise == 11800 and got["fee"].merchant is None
@@ -314,6 +315,38 @@ def test_fees_and_small_spends():
 @pytest.mark.parametrize("category", ["rent", "bills", "health", "transfer"])
 def test_needs_are_never_leaks(category):
     assert not find(*monthly(199, 199, 299, category=category))
+
+
+@pytest.mark.parametrize("category", [None, "other", "entertainment"])
+@pytest.mark.parametrize(
+    "merchant, rupees",
+    [("Bajaj Finance EMI", 2500), ("Groww Mutual Fund", 5000), ("LIC Premium", 900), ("School Van", 1500)],
+)
+def test_loans_savings_and_school_are_never_leaks(merchant, rupees, category):
+    assert not find(*monthly(rupees, rupees, rupees, merchant=merchant, category=category))
+    assert not find(*monthly(rupees, rupees, rupees + 100, merchant=merchant, category=category))
+
+
+@pytest.mark.parametrize("category", [None, "other"])
+def test_unmarked_payments_are_not_called_leaks(category):
+    assert not find(*monthly(2000, 2000, 2000, merchant="Sunita", category=category))
+    assert not find(*monthly(2000, 2000, 2500, merchant="Sunita", category=category))
+    tea = [pay(TODAY - k * DAY, 30, "Raju", category=category) for k in range(1, 21)]
+    assert not find(*tea)
+    # A well-known subscription is clear without a category.
+    assert "repeat_autopay" in find(*monthly(199, 199, 199, merchant="NETFLIX.COM", category=category))
+
+
+@pytest.mark.parametrize("category", [None, "food"])
+def test_daily_milk_is_a_need(category):
+    assert not find(*[pay(TODAY - k * DAY, 30, "Nandini Milk", category=category) for k in range(1, 21)])
+
+
+def test_a_shop_name_is_not_a_fee():
+    assert not find(pay(TODAY - 2 * DAY, 900, "Charge Zone EV"))
+    assert not find(pay(TODAY - 2 * DAY, 9000, "School fees"))
+    for name in ("Late payment fee", "ATM charges", "Bank SMS charge", "Fuel surcharge"):
+        assert list(find(pay(TODAY - 2 * DAY, 50, name))) == ["fee"], name
 
 
 def test_other_payments_are_not_leaks():
@@ -325,7 +358,7 @@ def test_other_payments_are_not_leaks():
     named = Bill(name="sample stream", amount_paise=1, due_date=TODAY)
     assert not find(*monthly(199, 199, 199), bills=[named])
     # Two visits that happen to be a month apart, for different amounts.
-    assert not find(*monthly(450, 700, merchant="Cafe"))
+    assert not find(*monthly(450, 700, merchant="Cafe", category="food"))
     # Stopped two months ago.
     assert not find(pay(date(2026, 9, 30), 199, "Gym"), pay(date(2026, 10, 30), 199, "Gym"))
 
