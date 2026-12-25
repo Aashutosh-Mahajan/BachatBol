@@ -581,6 +581,8 @@ class Forecast(Model):
         _when("status", ["ok"], {"missing": EMPTY, "base": NOT_NULL},
               {"missing": NOT_EMPTY, "base": NULL, "with_purchase": NULL}),
         {"if": {"properties": {"purchase": NULL}}, "then": {"properties": {"with_purchase": NULL}}},
+        {"if": {"properties": {"status": {"const": "ok"}, "purchase": NOT_NULL}},
+         "then": {"properties": {"with_purchase": NOT_NULL}}},
     ]})
     status: Literal["ok", "need_info"]
     missing: list[MissingField]
