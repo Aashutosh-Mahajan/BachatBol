@@ -44,9 +44,19 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 60px;
+  min-height: 60px;
   color: #fff;
-  gap: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+}
+.settings-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
 }
 .brand h1 {
   margin: 0;
@@ -177,7 +187,8 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
   font-weight: 800;
   line-height: 1.1;
 }
-.today .btn { margin-bottom: 18px; }
+.today .btn { margin-bottom: 10px; }
+.today .btn.secondary { width: 100%; margin-bottom: 18px; }
 .sheet.offline { margin-bottom: 22px; }
 
 .btn, .go {
@@ -320,6 +331,9 @@ input, select {
   font-weight: 600;
 }
 .check { display: flex; gap: 12px; align-items: center; min-height: 44px; margin-top: 12px; color: #fff; }
+.sheet .check, .leaf .check { color: var(--ink); }
+.steps { margin: 8px 0 12px; padding-left: 20px; color: var(--soft); }
+.app-switch { justify-content: space-between; }
 .check input { width: 24px; height: 24px; accent-color: var(--gold); margin: 0; }
 
 .nav {

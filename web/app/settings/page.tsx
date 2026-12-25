@@ -1,0 +1,251 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ProfileForm } from "@/components/ProfileForm";
+import { Shell, useLang } from "@/components/Shell";
+import { api } from "@/lib/api";
+import { PAYMENT_APPS, appLabel } from "@/lib/apps";
+import { t } from "@/lib/copy";
+import type { ConsentRequest, Profile } from "@/lib/contracts";
+import {
+  getNativeBridge,
+  nativeFlushQueue,
+  nativeGetStatus,
+  nativeLogout,
+  nativeOpenAppInfo,
+  nativeOpenNotificationAccess,
+  nativeRequestConsent,
+  nativeSetAppEnabled,
+  showAndroidAlerts,
+  type NativeStatus,
+} from "@/lib/native";
+import { clearSession, isDemo } from "@/lib/session";
+import { beginWrite, finishWrite } from "@/lib/writeKey";
+
+const PURPOSES: ConsentRequest["purpose"][] = [
+  "notification_capture",
+  "sarvam_text",
+  "sarvam_voice",
+  "sarvam_image",
+  "sarvam_statement",
+];
+
+export default function SettingsPage() {
+  return (
+    <Shell>
+      <Settings />
+    </Shell>
+  );
+}
+
+function Settings() {
+  const lang = useLang();
+  const router = useRouter();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [consentNote, setConsentNote] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [demo, setDemo] = useState(false);
+  const [android, setAndroid] = useState(false);
+  const [status, setStatus] = useState<NativeStatus | null>(null);
+
+  useEffect(() => {
+    setDemo(isDemo());
+    const bridge = getNativeBridge();
+    const show = showAndroidAlerts(isDemo(), bridge);
+    setAndroid(show);
+    void api<Profile>("/profile", { lang })
+      .then(setProfile)
+      .catch((err) => setError(err instanceof Error ? err.message : "error"));
+    if (show && bridge) {
+      void nativeGetStatus(bridge)
+        .then(setStatus)
+        .catch(() => setStatus(null));
+    }
+  }, [lang]);
+
+  async function turnOff(purpose: ConsentRequest["purpose"]) {
+    const body: ConsentRequest = {
+      purpose,
+      granted: false,
+      policy_version: "1",
+      language: lang,
+    };
+    const key = beginWrite(`consents:${purpose}`, body);
+    try {
+      await api("/consents", {
+        method: "POST",
+        body,
+        lang,
+        idempotent: true,
+        idempotencyKey: key,
+      });
+      finishWrite(`consents:${purpose}`);
+      setConsentNote(t(lang, "consentOffDone"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "error");
+    }
+  }
+
+  async function deleteAccount() {
+    try {
+      await api("/account", {
+        method: "DELETE",
+        lang,
+      });
+      nativeLogout();
+      clearSession();
+      router.replace("/");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "error");
+    }
+  }
+
+  async function toggleApp(packageName: string, enabled: boolean) {
+    nativeSetAppEnabled(packageName, enabled);
+    const bridge = getNativeBridge();
+    if (!bridge) return;
+    try {
+      setStatus(await nativeGetStatus(bridge));
+    } catch {
+      setStatus((prev) =>
+        prev
+          ? {
+              ...prev,
+              enabledApps: enabled
+                ? [...new Set([...prev.enabledApps, packageName])]
+                : prev.enabledApps.filter((item) => item !== packageName),
+            }
+          : prev,
+      );
+    }
+  }
+
+  const lastCapture =
+    status && status.lastCaptureAtMs > 0
+      ? new Intl.DateTimeFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Asia/Kolkata",
+        }).format(new Date(status.lastCaptureAtMs))
+      : t(lang, "noCaptureYet");
+
+  return (
+    <>
+      <h2 className="q">{t(lang, "settings")}</h2>
+      {error ? <p className="warn">{error}</p> : null}
+      {profile ? (
+        <ProfileForm
+          lang={lang}
+          initial={profile}
+          submitLabel={t(lang, "saveSettings")}
+          onSave={async (next) => {
+            const savedProfile = await api<Profile>("/profile", { method: "PUT", body: next, lang });
+            setProfile(savedProfile);
+            setSaved(true);
+          }}
+        />
+      ) : (
+        <p className="muted">{t(lang, "loading")}</p>
+      )}
+      {saved ? <p className="muted">{t(lang, "saved")}</p> : null}
+
+      <div className="sheet">
+        <strong>{t(lang, "consentsTitle")}</strong>
+        <p>{t(lang, "consentsHint")}</p>
+        {PURPOSES.map((purpose) => (
+          <button
+            key={purpose}
+            className="btn secondary"
+            type="button"
+            style={{ width: "100%", marginTop: 8 }}
+            onClick={() => void turnOff(purpose)}
+          >
+            {t(lang, `consentOff_${purpose}`)}
+          </button>
+        ))}
+        {consentNote ? <p>{consentNote}</p> : null}
+      </div>
+
+      {android ? (
+        <div className="sheet" data-android-alerts="1">
+          <strong>{t(lang, "androidTitle")}</strong>
+          <p>{t(lang, "androidHint")}</p>
+          <ol className="steps">
+            <li>{t(lang, "androidStep1")}</li>
+            <li>{t(lang, "androidStep2")}</li>
+            <li>{t(lang, "androidStep3")}</li>
+          </ol>
+          <button className="btn secondary" type="button" style={{ width: "100%" }} onClick={() => nativeOpenAppInfo()}>
+            {t(lang, "openAppInfo")}
+          </button>
+          <button
+            className="btn secondary"
+            type="button"
+            style={{ width: "100%", marginTop: 8 }}
+            onClick={() => nativeOpenNotificationAccess()}
+          >
+            {t(lang, "openNotifyAccess")}
+          </button>
+          <button
+            className="btn secondary"
+            type="button"
+            style={{ width: "100%", marginTop: 8 }}
+            onClick={() => nativeRequestConsent()}
+          >
+            {t(lang, "askNotifyConsent")}
+          </button>
+          <p>
+            {t(lang, "lastCapture")}: {lastCapture}
+          </p>
+          <p>
+            {t(lang, "waitingCount")}: {status?.pendingCount ?? 0}
+          </p>
+          {PAYMENT_APPS.map((app) => {
+            const on = Boolean(status?.enabledApps.includes(app.packageName));
+            return (
+              <label className="check app-switch" key={app.packageName}>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={(e) => void toggleApp(app.packageName, e.target.checked)}
+                />
+                {appLabel(app, lang)}
+              </label>
+            );
+          })}
+          <button className="btn secondary" type="button" style={{ width: "100%", marginTop: 8 }} onClick={() => nativeFlushQueue()}>
+            {t(lang, "flushQueue")}
+          </button>
+        </div>
+      ) : null}
+
+      {!demo ? (
+        <div className="sheet">
+          <strong>{t(lang, "deleteTitle")}</strong>
+          <p>{t(lang, "deleteHint")}</p>
+          <label className="check" style={{ color: "var(--ink)" }}>
+            <input
+              type="checkbox"
+              checked={confirmDelete}
+              onChange={(e) => setConfirmDelete(e.target.checked)}
+            />
+            {t(lang, "deleteConfirm")}
+          </label>
+          <button
+            className="btn danger"
+            type="button"
+            disabled={!confirmDelete}
+            onClick={() => void deleteAccount()}
+          >
+            {t(lang, "deleteAccount")}
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+}

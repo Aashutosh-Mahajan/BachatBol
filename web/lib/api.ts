@@ -1,12 +1,14 @@
 import type { Lang } from "./copy";
 import { joinApiUrl } from "./apiUrl";
 import { mockFetch } from "./mock";
+import { nativeLogout } from "./native";
 import { clearSession, getToken } from "./session";
 
 const EXPIRED_KEY = "bachatbol.sessionExpired";
 
 function expireSession() {
   if (typeof window === "undefined") return;
+  nativeLogout();
   clearSession();
   sessionStorage.setItem(EXPIRED_KEY, "1");
   if (window.location.pathname !== "/") window.location.replace("/");
@@ -55,20 +57,18 @@ export async function api<T>(
   }
   if (options.version != null) headers["If-Match"] = String(options.version);
 
-  if (typeof navigator !== "undefined" && navigator.onLine === false && usingMock()) {
-    return mockFetch(
-      path,
-      { method: options.method, headers, body: options.body ? JSON.stringify(options.body) : undefined },
-      options.lang,
-    ) as Promise<T>;
-  }
-
   if (usingMock()) {
-    return mockFetch(
-      path,
-      { method: options.method, headers, body: options.body ? JSON.stringify(options.body) : undefined },
-      options.lang,
-    ) as Promise<T>;
+    try {
+      return (await mockFetch(
+        path,
+        { method: options.method, headers, body: options.body ? JSON.stringify(options.body) : undefined },
+        options.lang,
+      )) as T;
+    } catch (err) {
+      const status = typeof err === "object" && err && "status" in err ? Number(err.status) : 0;
+      if (status === 401 && path !== "/demo/session") expireSession();
+      throw err;
+    }
   }
 
   const response = await fetch(joinApiUrl(apiBase() ?? "", path), {

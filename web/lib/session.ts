@@ -3,20 +3,29 @@ import type { Lang } from "./copy";
 const TOKEN_KEY = "bachatbol.token";
 const LANG_KEY = "bachatbol.lang";
 const DEMO_KEY = "bachatbol.demo";
+const ACCOUNT_KEY = "bachatbol.account";
 
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(TOKEN_KEY);
 }
 
-export function setSession(token: string, isDemo: boolean) {
+export function setSession(token: string, isDemo: boolean, accountId: string | null = null) {
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(DEMO_KEY, isDemo ? "1" : "0");
+  if (accountId) localStorage.setItem(ACCOUNT_KEY, accountId);
+  else localStorage.removeItem(ACCOUNT_KEY);
+}
+
+export function getAccountId(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(ACCOUNT_KEY);
 }
 
 export function clearSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(DEMO_KEY);
+  localStorage.removeItem(ACCOUNT_KEY);
 }
 
 export function isDemo(): boolean {

@@ -1,4 +1,6 @@
 import demoSession from "@/mocks/DemoSession.basic.json";
+import profileComplete from "@/mocks/Profile.complete.json";
+import profileEmpty from "@/mocks/Profile.nothing_known.json";
 import safeNormal from "@/mocks/SafeToSpend.normal.json";
 import safeNeedIncome from "@/mocks/SafeToSpend.need_income_date.json";
 import safeCovered from "@/mocks/SafeToSpend.essentials_covered.json";
@@ -26,6 +28,7 @@ import type {
   CaptureManual,
   CaptureResult,
   DemoSession,
+  Profile,
   Draft,
   DraftConfirm,
   DraftList,
@@ -53,6 +56,8 @@ type MockState = {
   drafts: Draft[];
   lastVerdict: AffordabilityResponse | null;
   idempotency: Record<string, unknown>;
+  profile: Profile;
+  accountOpen: boolean;
 };
 
 const STATE_KEY = "bachatbol.mock";
@@ -73,6 +78,8 @@ function defaultState(): MockState {
     drafts: clone((draftsOpen as DraftList).items),
     lastVerdict: null,
     idempotency: {},
+    profile: clone(profileComplete) as Profile,
+    accountOpen: false,
   };
 }
 
@@ -86,6 +93,8 @@ function loadState(): MockState {
   }
   const state = JSON.parse(raw) as MockState;
   if (!state.idempotency) state.idempotency = {};
+  if (!state.profile) state.profile = clone(profileComplete) as Profile;
+  if (state.accountOpen == null) state.accountOpen = false;
   return state;
 }
 
@@ -237,6 +246,21 @@ function matchAffordability(req: AffordabilityRequest, homeCase: HomeCase): Affo
   throw Object.assign(new Error("SAMPLE_PRICE"), { status: 400 });
 }
 
+const ACCOUNT_TOKEN = "account-token-not-real";
+
+function bearerToken(init: RequestInit): string | null {
+  const header = headerValue(init, "Authorization");
+  if (!header) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match ? match[1] : null;
+}
+
+function rejectClosedAccount(state: MockState, init: RequestInit) {
+  if (bearerToken(init) === ACCOUNT_TOKEN && !state.accountOpen) {
+    throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
+  }
+}
+
 export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang): Promise<unknown> {
   await new Promise((resolve) => setTimeout(resolve, 180));
   const method = (init.method ?? "GET").toUpperCase();
@@ -245,6 +269,48 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
   if (path === "/demo/session" && method === "POST") {
     resetMock("normal");
     return clone(demoSession) as DemoSession;
+  }
+
+  if (path === "/account" && method === "POST") {
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
+      state.homeCase = "need_income";
+      state.transactions = [];
+      state.drafts = [];
+      state.profile = clone(profileEmpty) as Profile;
+      state.accountOpen = true;
+      saveState(state);
+      return {
+        account_id: "00000000-0000-4000-8000-000000000099",
+        token: "account-token-not-real",
+        is_demo: false,
+        warning: "A lost token cannot be recovered.",
+      };
+    });
+  }
+
+  if (!(path === "/account" && method === "POST")) rejectClosedAccount(state, init);
+
+  if (path === "/account" && method === "DELETE") {
+    if (!state.accountOpen) throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
+    state.accountOpen = false;
+    state.profile = clone(profileEmpty) as Profile;
+    state.transactions = [];
+    saveState(state);
+    return null;
+  }
+
+  if (path === "/profile" && method === "GET") {
+    return clone(state.profile) as Profile;
+  }
+
+  if (path === "/profile" && method === "PUT") {
+    const body = JSON.parse(String(init.body ?? "{}")) as Profile;
+    state.profile = body;
+    if (body.balance_paise != null && body.next_income_date && body.daily_essentials_paise != null) {
+      state.homeCase = "normal";
+    }
+    saveState(state);
+    return clone(state.profile) as Profile;
   }
 
   if (path.startsWith("/safe-to-spend")) {

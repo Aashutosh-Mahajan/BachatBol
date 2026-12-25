@@ -67,6 +67,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
             {t(lang, "hindi")}
           </button>
         </div>
+        {pathname !== "/" ? (
+          <Link href="/settings/" className="settings-link">
+            {t(lang, "settings")}
+          </Link>
+        ) : null}
       </div>
       {demo ? <div className="banner">{t(lang, "demoBanner")}</div> : null}
       {offline ? (
