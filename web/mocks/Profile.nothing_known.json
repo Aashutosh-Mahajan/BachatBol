@@ -1,0 +1,10 @@
+{
+  "language": "en-IN",
+  "balance_paise": null,
+  "balance_as_of": null,
+  "next_income_date": null,
+  "next_income_paise": null,
+  "income_confirmed": false,
+  "buffer_paise": 0,
+  "daily_essentials_paise": null
+}
