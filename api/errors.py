@@ -6,6 +6,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from services.money import label
+
 
 class ApiError(Exception):
     def __init__(self, status, code, message, *, details=None, retry_after=None):
@@ -19,6 +21,10 @@ class ApiError(Exception):
 def register_errors(app: FastAPI):
     @app.exception_handler(ApiError)
     async def error(request: Request, exc: ApiError):
+        language = request.query_params.get("language") or request.headers.get("Language")
+        message = str(exc)
+        if language:
+            message = label("error_" + exc.code.lower(), language, message)
         headers = {}
         if exc.status == 401:
             headers["WWW-Authenticate"] = "Bearer"
@@ -28,7 +34,7 @@ def register_errors(app: FastAPI):
             {
                 "error": {
                     "code": exc.code,
-                    "message": str(exc),
+                    "message": message,
                     "details": exc.details,
                     "request_id": str(uuid4()),
                     "retryable": exc.status in (429, 503),

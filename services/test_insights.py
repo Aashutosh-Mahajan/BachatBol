@@ -255,7 +255,12 @@ def test_unknown_income_and_missing_details():
             forecast(Ledger(profile=profile(today, today + DAY)), at(today), None, buy)
 
 
-def test_every_language_gives_text():
+def test_every_language_gives_text(monkeypatch):
+    from services.money import TEXT
+
+    for key, row in TEXT.items():
+        if key.startswith("forecast_"):
+            monkeypatch.delitem(row, "ta-IN", raising=False)
     today = date(2026, 12, 26)
     book = Ledger(profile=profile(today, today + 5 * DAY, balance=1000000))
     assert "दिसंबर" in forecast(book, at(today), "hi-IN").message_text

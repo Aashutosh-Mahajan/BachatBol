@@ -163,7 +163,7 @@ def test_speech_privacy(client, monkeypatch):
     monkeypatch.setattr(Store, "call", fake)
     sent = []
 
-    def synth(self, text, language):
+    def synth(self, text, language, *, speaker=None):
         assert isinstance(self.spend_cap, PostgresSpendCapStore)
         sent.append(text)
         return SimpleNamespace(audio_bytes=b"RIFF", audio_base64="UklGRg=="), None
@@ -199,7 +199,7 @@ def test_stalled_speech_does_not_block_other_requests(monkeypatch):
     entered, release = Event(), Event()
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "100000")
 
-    def stalled(self, text, language):
+    def stalled(self, text, language, *, speaker=None):
         if not entered.is_set():
             self.spend_cap.reserve(5, "simulated-timeout")
             entered.set()
@@ -310,7 +310,7 @@ def test_long_hindi_caution(monkeypatch):
     pytest.importorskip("services", exc_type=ModuleNotFoundError)
     sent = []
 
-    def synth(self, text, language):
+    def synth(self, text, language, *, speaker=None):
         sent.append((text, language))
         return None, "SARVAM_UNAVAILABLE"
 

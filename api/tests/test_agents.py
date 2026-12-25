@@ -66,7 +66,7 @@ class FakeSarvam:
             }
         return {"choices": [{"message": {"content": "Small steady habits help."}}]}
 
-    def synthesize_speech_safe(self, text, language):
+    def synthesize_speech_safe(self, text, language, *, speaker=None):
         FakeSarvam.calls.append(("speak", text))
         return None, "SARVAM_UNAVAILABLE"
 

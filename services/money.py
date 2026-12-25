@@ -1,7 +1,7 @@
 """Read-only calculations in integer paise, using the India calendar day."""
 
 import json
-from datetime import timedelta, timezone
+from datetime import date, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -26,8 +26,27 @@ TEXT, MONTHS = _FILE["sentences"], _FILE["months"]
 NOT_SPENDING = ("self_transfer", "atm", "wallet_topup", "card_bill")
 
 
+SAMPLES = {"headphones", "phone", "groceries", "scooter"}
+
+
+def label(key, language, default):
+    translations = TEXT.get(key, {})
+    return translations.get(language) or translations.get("en-IN") or default
+
+
 def _say(key, language, **values):
-    return TEXT[key].get(language, TEXT[key]["en-IN"]).format(**values)
+    # Resolve the sentence first so fallback dates and item names match it.
+    if not TEXT[key].get(language):
+        language = "en-IN"
+    if "category_key" in values:
+        values["category"] = _say(values.pop("category_key"), language)
+    if str(values.get("item")).casefold() in SAMPLES:
+        item = values["item"]
+        values["item"] = label("item_" + item.casefold(), language, item)
+    for field, value in values.items():
+        if isinstance(value, date):
+            values[field] = _date(value, language)
+    return TEXT[key][language].format(**values)
 
 
 def _money(n):
@@ -45,8 +64,9 @@ def _money(n):
 
 
 def _date(day, language):
-    """In English when the language has no reviewed sentences yet, to match _say."""
-    names = MONTHS[language if language in _FILE["languages"] else "en-IN"]
+    names = MONTHS.get(language) or MONTHS["en-IN"]
+    if len(names) != 12 or not names[day.month - 1]:
+        names = MONTHS["en-IN"]
     return f"{day.day} {names[day.month - 1]} {day.year}"
 
 
@@ -327,7 +347,7 @@ def affordability(
         lang,
         item=request.item,
         price=_money(price),
-        date=_date(wait, lang) if wait else "",
+        date=wait or "",
         limit=_money(limit or 0),
         essentials=_money(reserve or 0),
     )
