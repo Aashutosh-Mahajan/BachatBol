@@ -41,3 +41,7 @@ Startup applies ordered SQL migrations in one transaction under an advisory lock
 The API uses the task 2 services package for capture, draft decisions, undo, split and money calculations. The user account row serializes changes. Its ledger_snapshot JSON is authoritative for transactions, evidence and draft state. The normalized ledger tables are reserved for later projections. Each mutation and its idempotency response commit together. Client retries must reuse the same UUID key and request.
 
 The database, auth, static pages and request replay tests run independently. Route boundary tests substitute the ledger call. The live ledger test runs when services is in the checkout. Without services, ledger operations return an explicit error. Speech, media and web packaging belong to later integration work. No provider key or spending is needed here.
+
+## Sarvam budget
+
+With agents/sarvam available, inject api.spend_cap.PostgresSpendCapStore(settings, daily_cap_paise=0) into the client. Keep the same approved integer cap across workers. Zero disables reservations. Reserve the maximum charge before dispatch. Settle once on success, release only on confirmed non-billable failure and retain the reservation on ambiguous timeouts. The database charges the original IST day across restarts.
