@@ -123,6 +123,18 @@ button, input, select { font: inherit; }
   border-bottom: 1px solid var(--paper-2);
 }
 .tx strong { font-size: 1.05rem; }
+.review-tx {
+  grid-template-columns: 1fr;
+}
+.review-tx .btn { margin-top: 8px; }
+.fold {
+  margin-top: 10px;
+}
+.fold summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
 .chip {
   display: inline-block;
   margin-top: 4px;

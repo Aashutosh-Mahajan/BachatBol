@@ -126,8 +126,8 @@ function Home() {
         {safe.is_stale && safe.status === "ok" ? <p className="warn">{t(lang, "staleWarn")}</p> : null}
         {safe.missing.includes("fresh_balance") ? <p className="warn">{t(lang, "tooOld")}</p> : null}
         {safe.lines.length > 0 ? (
-          <>
-            <p className="muted">{t(lang, "lines")}</p>
+          <details className="fold">
+            <summary>{t(lang, "lines")}</summary>
             <ul className="lines">
               {safe.lines.map((line) => (
                 <li key={line.key}>
@@ -136,7 +136,7 @@ function Home() {
                 </li>
               ))}
             </ul>
-          </>
+          </details>
         ) : null}
       </section>
 
@@ -163,9 +163,7 @@ function Home() {
               <strong>{tx.merchant ?? "—"}</strong>
               <div className="muted">{formatWhen(tx.event_time, lang)}</div>
               {tx.evidence_count > 1 ? <span className="chip">{t(lang, "twoAlerts")}</span> : null}
-              {tx.txn_type === "refund" || tx.direction === "credit" ? (
-                <span className="chip">{t(lang, "refund")}</span>
-              ) : null}
+              {tx.txn_type === "refund" ? <span className="chip">{t(lang, "refund")}</span> : null}
             </div>
             <div>
               <div>

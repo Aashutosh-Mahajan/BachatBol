@@ -117,9 +117,9 @@ function Review() {
   return (
     <section className="card">
       {error ? <p className="warn">{error}</p> : null}
-      {drafts && drafts.length === 0 ? <p className="muted">{t(lang, "emptyRecent")}</p> : null}
+      {drafts && drafts.length === 0 ? <p className="muted">{t(lang, "emptyReview")}</p> : null}
       {drafts?.map((draft) => (
-        <div className="tx" key={draft.id}>
+        <div className="tx review-tx" key={draft.id}>
           <div>
             <strong>{draft.proposed.merchant ?? "—"}</strong>
             <div className="muted">{t(lang, `reviewReason_${draft.reason}`)}</div>
