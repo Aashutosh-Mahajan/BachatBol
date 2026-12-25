@@ -124,6 +124,191 @@
       "fields": {},
       "en-IN": "The demo's live voice limit is used up. This is a recorded sample.",
       "hi-IN": "डेमो में लाइव आवाज़ की सीमा पूरी हो गई है। यह पहले से रिकॉर्ड किया हुआ नमूना है।"
+    },
+    "forecast_low": {
+      "fields": {"low": "money", "date": "date"},
+      "en-IN": "The lowest point is {low}, on {date}.",
+      "hi-IN": "सबसे कम {low} बचेंगे, {date} को।"
+    },
+    "forecast_low_with_purchase": {
+      "fields": {"item": "text", "price": "money", "purchase_date": "date", "low": "money", "date": "date"},
+      "en-IN": "With {item} at {price} on {purchase_date}, the lowest point is {low}, on {date}.",
+      "hi-IN": "{purchase_date} को {item} पर {price} खर्च करने के बाद सबसे कम {low} बचेंगे, {date} को।"
+    },
+    "forecast_runs_out": {
+      "fields": {"date": "date"},
+      "en-IN": "Your money may run out on {date}.",
+      "hi-IN": "{date} को आपके पैसे खत्म हो सकते हैं।"
+    },
+    "forecast_runs_out_with_purchase": {
+      "fields": {"item": "text", "price": "money", "purchase_date": "date", "date": "date"},
+      "en-IN": "With {item} at {price} on {purchase_date}, your money may run out on {date}.",
+      "hi-IN": "{purchase_date} को {item} पर {price} खर्च करने के बाद {date} को आपके पैसे खत्म हो सकते हैं।"
+    },
+    "forecast_income_not_counted": {
+      "fields": {},
+      "en-IN": "Your next income is not counted, because you have not confirmed it.",
+      "hi-IN": "आपकी अगली आमदनी इसमें नहीं जोड़ी गई है, क्योंकि आपने अभी उसकी पुष्टि नहीं की है।"
+    },
+    "leaks_found": {
+      "fields": {"yearly": "money"},
+      "en-IN": "Possible leaks cost about {yearly} a year.",
+      "hi-IN": "ऐसे खर्चों में साल भर में लगभग {yearly} जा सकते हैं जिन्हें रोका जा सकता है।"
+    },
+    "leaks_none": {
+      "fields": {},
+      "en-IN": "No leaks found in your payments.",
+      "hi-IN": "आपके भुगतानों में ऐसा कोई खर्च नहीं मिला जिसे रोकने की ज़रूरत हो।"
+    },
+    "leaks_not_enough_data": {
+      "fields": {},
+      "en-IN": "There are not enough payments to look for leaks yet.",
+      "hi-IN": "अभी इतने भुगतान नहीं हैं कि बेकार जाने वाले खर्च पहचाने जा सकें।"
+    },
+    "leak_repeat_autopay": {
+      "fields": {"merchant": "text", "amount": "money"},
+      "en-IN": "{merchant} takes {amount} by autopay every month.",
+      "hi-IN": "{merchant} हर महीने ऑटोपे से {amount} लेता है।"
+    },
+    "leak_price_rise": {
+      "fields": {"merchant": "text", "before": "money", "after": "money"},
+      "en-IN": "{merchant} went from {before} to {after} a month.",
+      "hi-IN": "{merchant} का महीने का खर्च {before} से बढ़कर {after} हो गया है।"
+    },
+    "leak_duplicate_subscription": {
+      "fields": {"merchant": "text", "amount": "money"},
+      "en-IN": "You may be paying {merchant} twice. The extra payment is {amount} a month.",
+      "hi-IN": "शायद आप {merchant} को दो बार भुगतान कर रहे हैं। इसमें हर महीने {amount} ज़्यादा जा रहे हैं।"
+    },
+    "leak_small_daily_spends": {
+      "fields": {"merchant": "text", "amount": "money"},
+      "en-IN": "Small payments to {merchant}: {amount} in the last thirty days.",
+      "hi-IN": "{merchant} पर छोटे-छोटे खर्च: पिछले तीस दिनों में {amount}।"
+    },
+    "leak_fee": {
+      "fields": {"amount": "money"},
+      "en-IN": "Fees and charges took {amount} in the last thirty days.",
+      "hi-IN": "पिछले तीस दिनों में फ़ीस और दूसरे शुल्क में {amount} गए।"
+    },
+    "leak_step_cancel": {
+      "fields": {},
+      "en-IN": "If you do not use it, cancel it in the app where you signed up.",
+      "hi-IN": "अगर आप इसका इस्तेमाल नहीं करते, तो जिस ऐप में इसे शुरू किया था, वहीं इसे बंद कर दीजिए।"
+    },
+    "leak_step_price_rise": {
+      "fields": {},
+      "en-IN": "Check whether a cheaper plan is enough for you.",
+      "hi-IN": "देख लीजिए कि क्या कोई सस्ता प्लान आपके लिए काफ़ी है।"
+    },
+    "leak_step_small_spends": {
+      "fields": {},
+      "en-IN": "Try setting a small weekly limit for this.",
+      "hi-IN": "इसके लिए हफ़्ते की एक छोटी सीमा तय करके देखिए।"
+    },
+    "leak_step_fee": {
+      "fields": {},
+      "en-IN": "Check why you were charged, and ask your bank if it looks wrong.",
+      "hi-IN": "देखिए कि यह शुल्क क्यों लगा। गलत लगे तो अपने बैंक से पूछिए।"
+    },
+    "spending_more": {
+      "fields": {"category": "text", "amount": "money"},
+      "en-IN": "{category}: {amount} more than by this day last month.",
+      "hi-IN": "{category}: पिछले महीने इसी दिन तक के खर्च से {amount} ज़्यादा।"
+    },
+    "spending_less": {
+      "fields": {"category": "text", "amount": "money"},
+      "en-IN": "{category}: {amount} less than by this day last month.",
+      "hi-IN": "{category}: पिछले महीने इसी दिन तक के खर्च से {amount} कम।"
+    },
+    "spending_same": {
+      "fields": {},
+      "en-IN": "Your spending is about the same as by this day last month.",
+      "hi-IN": "आपका खर्च लगभग उतना ही है जितना पिछले महीने इसी दिन तक था।"
+    },
+    "spending_first_month": {
+      "fields": {"total": "money"},
+      "en-IN": "You have spent {total} this month. There is no earlier month to compare yet.",
+      "hi-IN": "इस महीने आपने {total} खर्च किए हैं। तुलना के लिए अभी पिछला महीना नहीं है।"
+    },
+    "spending_none": {
+      "fields": {},
+      "en-IN": "No spending this month yet.",
+      "hi-IN": "इस महीने अभी कोई खर्च नहीं हुआ है।"
+    },
+    "recent_payments": {
+      "fields": {},
+      "en-IN": "Your recent payments are below.",
+      "hi-IN": "आपके हाल के भुगतान नीचे हैं।"
+    },
+    "recent_none": {
+      "fields": {},
+      "en-IN": "No payments recorded yet.",
+      "hi-IN": "अभी कोई भुगतान दर्ज नहीं है।"
+    },
+    "numbers_unavailable": {
+      "fields": {},
+      "en-IN": "Your numbers could not be loaded. Please try again.",
+      "hi-IN": "आपका हिसाब अभी नहीं खुल पाया। कृपया फिर से कोशिश कीजिए।"
+    },
+    "merchant_unknown": {
+      "fields": {},
+      "en-IN": "One merchant",
+      "hi-IN": "एक दुकान"
+    },
+    "category_food": {
+      "fields": {},
+      "en-IN": "Food",
+      "hi-IN": "खाना"
+    },
+    "category_groceries": {
+      "fields": {},
+      "en-IN": "Groceries",
+      "hi-IN": "राशन"
+    },
+    "category_travel": {
+      "fields": {},
+      "en-IN": "Travel",
+      "hi-IN": "यात्रा"
+    },
+    "category_bills": {
+      "fields": {},
+      "en-IN": "Bills",
+      "hi-IN": "बिल"
+    },
+    "category_rent": {
+      "fields": {},
+      "en-IN": "Rent",
+      "hi-IN": "किराया"
+    },
+    "category_shopping": {
+      "fields": {},
+      "en-IN": "Shopping",
+      "hi-IN": "खरीदारी"
+    },
+    "category_health": {
+      "fields": {},
+      "en-IN": "Health",
+      "hi-IN": "सेहत"
+    },
+    "category_education": {
+      "fields": {},
+      "en-IN": "Education",
+      "hi-IN": "पढ़ाई"
+    },
+    "category_entertainment": {
+      "fields": {},
+      "en-IN": "Entertainment",
+      "hi-IN": "मनोरंजन"
+    },
+    "category_transfer": {
+      "fields": {},
+      "en-IN": "Transfer",
+      "hi-IN": "ट्रांसफ़र"
+    },
+    "category_other": {
+      "fields": {},
+      "en-IN": "Other",
+      "hi-IN": "अन्य"
     }
   }
 }

@@ -138,3 +138,8 @@ def test_every_language_has_month_names():
     assert set(SENTENCES["months"]) == set(SCRIPT) == codes
     for names in SENTENCES["months"].values():
         assert len(names) == len(set(names)) == 12
+
+
+def test_every_category_has_a_name():
+    named = {k.removeprefix("category_") for k in SENTENCES["sentences"] if k.startswith("category_")}
+    assert named == set(models.Category.__args__)
