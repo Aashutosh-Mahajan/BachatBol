@@ -49,6 +49,12 @@ DEFAULT_TRANSLATE_PRICE_PAISE_PER_1K_CHARS = 200
 # = 1,000 paise input / 2,500 paise output per 1M tokens.
 DEFAULT_LLM_INPUT_PAISE_PER_1M = 1000
 DEFAULT_LLM_OUTPUT_PAISE_PER_1M = 2500
+# Token Factory backup planner (GET /v2/models, 25 Dec 2026):
+# deepseekv4.1-flash-1214 is ga, supports tools & reasoning_effort="none".
+# PAYG: Rs 14.00 input / Rs 55.00 output per 1M tokens (excl. GST).
+DEFAULT_BACKUP_PLANNER_MODEL = "deepseekv4.1-flash-1214"
+DEFAULT_BACKUP_LLM_INPUT_PAISE_PER_1M = 1400
+DEFAULT_BACKUP_LLM_OUTPUT_PAISE_PER_1M = 5500
 DEFAULT_LLM_ESTIMATED_COST_PAISE = 2
 DEFAULT_PRISM_ESTIMATED_COST_PAISE = 1
 DEFAULT_MAX_RETRY_WAIT_S = 2.0
@@ -108,6 +114,9 @@ class SarvamConfig:
     translate_price_paise_per_1k_chars: int = DEFAULT_TRANSLATE_PRICE_PAISE_PER_1K_CHARS
     llm_model: str = MODELS["llm"]
     llm_estimated_cost_paise: int = DEFAULT_LLM_ESTIMATED_COST_PAISE
+    backup_llm_model: str = DEFAULT_BACKUP_PLANNER_MODEL
+    backup_llm_input_paise_per_1m: int = DEFAULT_BACKUP_LLM_INPUT_PAISE_PER_1M
+    backup_llm_output_paise_per_1m: int = DEFAULT_BACKUP_LLM_OUTPUT_PAISE_PER_1M
     prism_model: str = MODELS["prism"]
     prism_estimated_cost_paise: int = DEFAULT_PRISM_ESTIMATED_COST_PAISE
 
@@ -458,12 +467,19 @@ class SarvamClient:
         max_tokens: int = 1024,
         reasoning_effort: str = "low",
         estimated_cost_paise: Optional[int] = None,
+        model: Optional[str] = None,
+        input_paise_per_1m: Optional[int] = None,
+        output_paise_per_1m: Optional[int] = None,
+        purpose: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Call Sarvam 105B (`sarvam-105b`, POST /v2/chat/completions) with optional tools."""
+        """Call Sarvam chat completions (`POST /v2/chat/completions`) with optional tools."""
         if not messages:
             raise InvalidInputError("messages cannot be empty")
+        chosen_model = model or self.config.llm_model
+        in_rate = input_paise_per_1m if input_paise_per_1m is not None else DEFAULT_LLM_INPUT_PAISE_PER_1M
+        out_rate = output_paise_per_1m if output_paise_per_1m is not None else DEFAULT_LLM_OUTPUT_PAISE_PER_1M
         body: dict[str, Any] = {
-            "model": self.config.llm_model,
+            "model": chosen_model,
             "messages": messages,
             "max_tokens": max_tokens,
             "reasoning_effort": reasoning_effort,
@@ -471,7 +487,12 @@ class SarvamClient:
         if tools:
             body["tools"] = tools
         cost = (
-            estimate_llm_cost_paise(_estimate_prompt_tokens(messages, tools), max_tokens)
+            estimate_llm_cost_paise(
+                _estimate_prompt_tokens(messages, tools),
+                max_tokens,
+                input_paise_per_1m=in_rate,
+                output_paise_per_1m=out_rate,
+            )
             if estimated_cost_paise is None
             else estimated_cost_paise
         )
@@ -483,14 +504,19 @@ class SarvamClient:
             p_tok = usage.get("prompt_tokens")
             c_tok = usage.get("completion_tokens")
             if isinstance(p_tok, int) and isinstance(c_tok, int) and not isinstance(p_tok, bool) and not isinstance(c_tok, bool):
-                return estimate_llm_cost_paise(p_tok, c_tok)
+                return estimate_llm_cost_paise(
+                    p_tok,
+                    c_tok,
+                    input_paise_per_1m=in_rate,
+                    output_paise_per_1m=out_rate,
+                )
             return None
 
         return self._request_json(
             "POST",
             "/v2/chat/completions",
             json_body=body,
-            purpose="sarvam_105b",
+            purpose=purpose or ("sarvam_105b" if chosen_model == self.config.llm_model else chosen_model),
             estimated_cost_paise=cost,
             actual_cost_fn=_usage_cost,
         )

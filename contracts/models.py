@@ -719,7 +719,7 @@ class AgentStep(Model):
     type: Literal["step"]
     seq: Annotated[int, Field(strict=True, ge=1)]
     agent: Literal["planner", "forecaster", "leak_detective", "buy_advisor", "coach", "checker"]
-    engine: Literal["code", "sarvam-105b", "sarvam-prism", "mayura:v1", "sarvam-translate:v1"]
+    engine: Literal["code", "sarvam-105b", "deepseekv4.1-flash-1214", "sarvam-prism", "mayura:v1", "sarvam-translate:v1"]
     status: Literal["started", "done", "failed", "skipped"]
     did_text: Annotated[str, Field(min_length=1, max_length=120)]
     ms: Optional[Count]
