@@ -38,7 +38,8 @@ function Setup() {
   const session = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const bills = useInsight(() => loadBills(lang), `${lang}:${session?.version ?? 0}`);
+  const [billsRound, setBillsRound] = useState(0);
+  const bills = useInsight(() => loadBills(lang), `${lang}:${session?.version ?? 0}:${billsRound}`);
 
   useEffect(() => {
     void api<Profile>("/profile", { lang })
@@ -69,7 +70,7 @@ function Setup() {
       ) : (
         <p className="muted">{t(lang, "loading")}</p>
       )}
-      <BillsScreen compact />
+      <BillsScreen compact onChanged={() => setBillsRound((n) => n + 1)} />
       <GoalsScreen compact />
       <button className="btn secondary" type="button" onClick={() => router.push("/home/")}>
         {t(lang, "skipBills")}

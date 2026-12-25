@@ -12,12 +12,15 @@ import { useInsight } from "@/lib/useInsight";
 import { useSession } from "@/lib/useSession";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
-export function BillsScreen({ compact = false }: { compact?: boolean }) {
+export function BillsScreen({ compact = false, onChanged }: { compact?: boolean; onChanged?: () => void }) {
   const lang = useLang();
   const session = useSession();
   const [round, setRound] = useState(0);
   const state = useInsight(() => loadBills(lang), `${lang}:${session?.version ?? 0}:${round}`);
-  const reload = () => setRound((n) => n + 1);
+  const reload = () => {
+    setRound((n) => n + 1);
+    onChanged?.();
+  };
 
   if (state.row?.missing) {
     return compact ? null : (

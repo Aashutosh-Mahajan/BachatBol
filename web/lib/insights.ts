@@ -1,6 +1,7 @@
 import { api, ApiError, usingMock } from "./api";
 import type { Lang } from "./copy";
-import { getAccountId, isDemo } from "./session";
+import { isDemo } from "./session";
+import { forgetNoBills } from "./billsNote";
 
 export type ForecastDay = {
   date: string;
@@ -167,35 +168,8 @@ async function loadPrivateList<T extends { items: unknown[] }>(
   }
 }
 
-const NO_BILLS_KEY = "bachatbol.noBills";
+export { billsStillUncounted, forgetNoBills, rememberNoBills, saidNoBills } from "./billsNote";
 
-function noBillsKey() {
-  const id = getAccountId();
-  return id ? `${NO_BILLS_KEY}.${id}` : null;
-}
-
-export function saidNoBills(): boolean {
-  const key = noBillsKey();
-  return !!key && typeof window !== "undefined" && localStorage.getItem(key) === "1";
-}
-
-export function rememberNoBills() {
-  const key = noBillsKey();
-  if (key) localStorage.setItem(key, "1");
-}
-
-export function forgetNoBills() {
-  const key = noBillsKey();
-  if (key) localStorage.removeItem(key);
-}
-
-/** Private Home and setup keep the bills warning until the route exists and the person has entered bills or said there are none. */
-export function billsStillUncounted(row: Insight<BillList> | null): boolean {
-  if (!row) return true;
-  if (row.missing) return true;
-  if (row.data.items.length > 0) return false;
-  return !saidNoBills();
-}
 
 export async function billsMenuVisible(lang: Lang): Promise<boolean> {
   if (usingMock()) return true;
