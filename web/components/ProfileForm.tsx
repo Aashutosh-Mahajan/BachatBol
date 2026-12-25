@@ -86,7 +86,7 @@ export function ProfileForm({
   }
 
   return (
-    <form className="sheet" onSubmit={(e) => void onSubmit(e)}>
+    <form className="tile" onSubmit={(e) => void onSubmit(e)}>
       <label htmlFor="balance">{t(lang, "setupBalance")}</label>
       <input
         id="balance"

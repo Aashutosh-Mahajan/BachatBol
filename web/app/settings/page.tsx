@@ -271,7 +271,7 @@ function Settings() {
       : t(lang, "noCaptureYet");
 
   return (
-    <>
+    <div className="page columns">
       <h2 className="q">{t(lang, "settings")}</h2>
       {error ? <p className="warn">{error}</p> : null}
       {!demo ? (
@@ -309,7 +309,7 @@ function Settings() {
       {saved ? <p className="muted">{t(lang, "saved")}</p> : null}
 
       {!demo ? (
-        <div className="sheet">
+        <div className="tile">
           <strong>{t(lang, "consentsTitle")}</strong>
           <p>{t(lang, "consentsHint")}</p>
           {granted.length === 0 ? <p>{t(lang, "consentsNone")}</p> : null}
@@ -334,7 +334,7 @@ function Settings() {
       ) : null}
 
       {android ? (
-        <div className="sheet" data-android-alerts="1">
+        <div className="tile" data-android-alerts="1">
           <strong>{t(lang, "androidTitle")}</strong>
           <p>{t(lang, "androidHint")}</p>
           <ol className="steps">
@@ -391,10 +391,10 @@ function Settings() {
       ) : null}
 
       {!demo ? (
-        <div className="sheet">
+        <div className="tile">
           <strong>{t(lang, "deleteTitle")}</strong>
           <p>{t(lang, "deleteHint")}</p>
-          <label className="check" style={{ color: "var(--ink)" }}>
+          <label className="check">
             <input
               type="checkbox"
               checked={confirmDelete}
@@ -412,6 +412,6 @@ function Settings() {
           </button>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

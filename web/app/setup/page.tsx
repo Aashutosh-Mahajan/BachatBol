@@ -6,7 +6,7 @@ import { ProfileForm } from "@/components/ProfileForm";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
-import { isDemo } from "@/lib/session";
+import { useSession } from "@/lib/useSession";
 import type { Profile } from "@/lib/contracts";
 
 const EMPTY: Profile = {
@@ -31,6 +31,7 @@ export default function SetupPage() {
 function Setup() {
   const lang = useLang();
   const router = useRouter();
+  const session = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,13 +42,13 @@ function Setup() {
   }, [lang]);
 
   return (
-    <>
-      <div className="sheet">
-        <h2 className="q" style={{ color: "var(--ink)" }}>
+    <div className="page side">
+      <div className="tile pale">
+        <h2 className="q">
           {t(lang, "setupTitle")}
         </h2>
         <p>{t(lang, "accountLocal")}</p>
-        {isDemo() ? null : <p>{t(lang, "billsNotCounted")}</p>}
+        {session?.demo === false ? <p>{t(lang, "billsNotCounted")}</p> : null}
       </div>
       {error ? <p className="warn">{error}</p> : null}
       {profile ? (
@@ -63,6 +64,6 @@ function Setup() {
       ) : (
         <p className="muted">{t(lang, "loading")}</p>
       )}
-    </>
+    </div>
   );
 }

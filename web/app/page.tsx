@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
-import { formatLongDate, formatWeekday } from "@/lib/calendar";
 import { t } from "@/lib/copy";
 import type { AccountSession } from "@/lib/account";
 import type { DemoSession } from "@/lib/contracts";
@@ -108,15 +107,8 @@ function Landing() {
   }
 
   return (
-    <>
-      <div className="cal">
-        <div className="under" />
-        <div className="leaf">
-          <div className="day">
-            <span>{formatWeekday(lang)}</span>
-            <span>{formatLongDate(lang)}</span>
-          </div>
-          <div className="today">
+    <div className="start">
+      <section className="tile pale">
             <p className="tagline">{t(lang, "tagline")}</p>
             {saved ? (
               <button className="btn" type="button" onClick={openSaved} disabled={busy}>
@@ -144,9 +136,12 @@ function Landing() {
             {replaceAsk ? <p className="warn">{t(lang, "replaceAccount")}</p> : null}
             {expired ? <p className="warn">{t(lang, saved ? "sessionExpiredSaved" : "sessionExpired")}</p> : null}
             {error ? <p className="warn">{error}</p> : null}
-          </div>
-        </div>
+      </section>
+      <div className="start-bars" aria-hidden="true">
+        {[100, 98, 96, 68, 66, 65, 64, 62, 61, 60].map((height, index) => (
+          <i key={height} className={index > 2 ? "striped" : ""} style={{ height: `${height}%` }} />
+        ))}
       </div>
-    </>
+    </div>
   );
 }

@@ -112,7 +112,7 @@ function Review() {
   if (loading && !drafts) return <p className="q">{t(lang, "loading")}</p>;
   if (error && !drafts) {
     return (
-      <div className="sheet">
+      <div className="tile">
         <p className="warn">{t(lang, "errorTitle")}</p>
         <button className="btn" type="button" onClick={() => void load()}>
           {t(lang, "retry")}
@@ -122,11 +122,11 @@ function Review() {
   }
 
   return (
-    <section>
+    <section className="page cards">
       {error ? <p className="warn">{error}</p> : null}
-      {drafts && drafts.length === 0 ? <p className="q">{t(lang, "emptyReview")}</p> : null}
+      {drafts && drafts.length === 0 ? <div className="tile"><p className="q">{t(lang, "emptyReview")}</p></div> : null}
       {drafts?.map((draft) => (
-        <div className="review-tx" key={draft.id}>
+        <div className="tile pale review-tx" key={draft.id}>
           <strong>{draft.proposed.merchant ?? "—"}</strong>
           <div className="muted">{t(lang, `reviewReason_${draft.reason}`)}</div>
           <div className="muted">

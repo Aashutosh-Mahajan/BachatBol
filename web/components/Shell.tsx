@@ -15,15 +15,6 @@ import {
   setLang,
 } from "@/lib/session";
 import { nativeSetSession } from "@/lib/native";
-import { usingMock } from "@/lib/api";
-
-function Icon({ d }: { d: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
-}
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -63,49 +54,61 @@ export function Shell({ children }: { children: React.ReactNode }) {
     window.dispatchEvent(new Event("bachatbol:lang"));
   }
 
-  const nav = [
-    ["/home/", "overview", "M4 11 12 4l8 7v9h-5v-6H9v6H4z"],
-    ["/spending/", "spending", "M4 19V5m6 14V9m6 10V7"],
-    ["/leaks/", "leaks", "M12 3v18M5 8h14"],
-    ["/goals/", "goals", "M5 12h14M12 5v14"],
-  ] as const;
+  const inside = pathname !== "/";
+  const other: Lang = lang === "hi-IN" ? "en-IN" : "hi-IN";
+  const current = (href: string) => (pathname === href ? "page" : undefined);
 
   return (
-    <div className="phone">
-      <div className="brand">
-        <div>
-          <h1>{t(lang, "appName")}</h1>
-          <small>{usingMock() ? t(lang, "mockApi") : t(lang, "liveApi")}</small>
-        </div>
-        <div className="lang" aria-label={t(lang, "language")}>
-          <button className={lang === "en-IN" ? "on" : ""} onClick={() => changeLang("en-IN")} type="button">
-            {t(lang, "english")}
-          </button>
-          <button className={lang === "hi-IN" ? "on" : ""} onClick={() => changeLang("hi-IN")} type="button" lang="hi">
-            {t(lang, "hindi")}
-          </button>
-        </div>
-        {pathname !== "/" ? (
-          <div className="brand-links">
-            <Link href="/add/" className="settings-link">
-              {t(lang, "add")}
-            </Link>
-            <Link href="/review/" className="settings-link">
-              {t(lang, "review")}
-            </Link>
-            <Link href="/buy/" className="settings-link">
-              {t(lang, "buy")}
-            </Link>
-            <Link href="/settings/" className="settings-link">
-              {t(lang, "settings")}
-            </Link>
-          </div>
+    <div className="app">
+      <header className="top">
+        <h1>{inside ? <Link href="/home/">{t(lang, "appName")}</Link> : t(lang, "appName")}</h1>
+        {inside ? (
+          <nav className="nav" aria-label={t(lang, "mainMenu")}>
+            {["overview", "spending", "leaks", "goals"].map((key) => {
+              const href = key === "overview" ? "/home/" : `/${key}/`;
+              return (
+                <Link key={key} href={href} className="pill" aria-current={current(href)}>
+                  {t(lang, key)}
+                </Link>
+              );
+            })}
+          </nav>
         ) : null}
-      </div>
-      {demo ? <div className="banner">{t(lang, "demoBanner")}</div> : null}
+        <div className="tools">
+          {demo && inside ? <span className="demo-label">{t(lang, "demoData")}</span> : null}
+          {inside ? (
+            <>
+              <Link href="/add/" className="pill icon" aria-current={current("/add/")}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span>{t(lang, "add")}</span>
+              </Link>
+              <Link href="/review/" className="pill icon" aria-current={current("/review/")}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m5 12.5 4.5 4.5L19 7.5" />
+                </svg>
+                <span>{t(lang, "review")}</span>
+              </Link>
+              <Link href="/settings/" className="pill icon" aria-current={current("/settings/")}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 7h9m5 0h2M4 17h2m5 0h9" />
+                  <circle cx="15.5" cy="7" r="2.5" />
+                  <circle cx="8.5" cy="17" r="2.5" />
+                </svg>
+                <span>{t(lang, "settings")}</span>
+              </Link>
+            </>
+          ) : null}
+          <button className="pill" type="button" lang={other === "hi-IN" ? "hi" : "en"} onClick={() => changeLang(other)}>
+            {t(lang, "otherLanguage")}
+          </button>
+        </div>
+      </header>
+      {demo && inside ? <p className="demo-line">{t(lang, "demoData")}</p> : null}
       {canReturn ? (
         <button
-          className="btn secondary"
+          className="btn secondary back"
           type="button"
           onClick={() => {
             if (!restorePrivateSession()) return;
@@ -119,21 +122,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </button>
       ) : null}
       {offline ? (
-        <div className="sheet offline">
-          <p>{t(lang, "offline")}</p>
-        </div>
+        <p className="offline" role="status">
+          {t(lang, "offline")}
+        </p>
       ) : null}
-      {children}
-      {pathname !== "/" ? (
-        <nav className="nav">
-          {nav.map(([href, key, d]) => (
-            <Link key={href} href={href} className={pathname === href ? "active" : ""}>
-              <Icon d={d} />
-              {t(lang, key)}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
+      <main>{children}</main>
     </div>
   );
 }

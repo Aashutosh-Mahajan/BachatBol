@@ -369,11 +369,11 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
   }
 
   return (
-    <section className="voice-panel" data-voice-panel="1">
+    <section className="tile pale voice-panel" data-voice-panel="1">
       <strong>{t(lang, "voiceTitle")}</strong>
       <p className="muted">{t(lang, "voiceHint")}</p>
       {phase === "consent" ? (
-        <div className="sheet">
+        <div className="ask-consent">
           <p>{t(lang, "voiceConsent")}</p>
           <button className="btn" type="button" onClick={() => void allowVoice()}>
             {t(lang, "voiceAllow")}

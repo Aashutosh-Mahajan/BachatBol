@@ -175,8 +175,8 @@ function Buy() {
   }
 
   return (
-    <>
-      <form className="card" onSubmit={(e) => void ask(e)}>
+    <div className="page two">
+      <form className="tile" onSubmit={(e) => void ask(e)}>
         <label htmlFor="item">{t(lang, "item")}</label>
         <input
           id="item"
@@ -230,7 +230,7 @@ function Buy() {
                     setEssential(sample.essential);
                   }}
                 >
-                  {sample.item} ₹{sample.rupees}
+                  {capitalizeSentences(t(lang, `item_${sample.item}`))} ₹{Number(sample.rupees).toLocaleString("en-IN")}
                 </button>
               ))}
             </div>
@@ -244,16 +244,18 @@ function Buy() {
         {error ? <p className="warn">{error}</p> : null}
       </form>
 
-      {busy ? <p className="q">{t(lang, "checking")}</p> : null}
+      {!result ? (
+        <section className="tile hint" role="status">
+          <p>{busy ? t(lang, "checking") : t(lang, "buyHint")}</p>
+        </section>
+      ) : null}
 
       {result ? (
-        <section className="cal verdict-card" ref={verdictRef}>
-          <div className="under" />
-          <div className={`leaf verdict-page flip ${result.verdict}`}>
+        <section className={`tile verdict-tile ${result.verdict}`} ref={verdictRef} aria-live="polite">
             <FitText
               className="verdict"
               text={t(lang, `verdict_${result.verdict}`)}
-              max={lang === "hi-IN" ? 160 : 190}
+              max={120}
             />
             {result.verdict === "WAIT" && result.wait_until ? (
               <div className="date">
@@ -305,9 +307,8 @@ function Buy() {
                 </button>
               ) : null}
             </div>
-          </div>
         </section>
       ) : null}
-    </>
+    </div>
   );
 }

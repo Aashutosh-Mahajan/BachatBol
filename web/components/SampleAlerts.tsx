@@ -116,7 +116,7 @@ export function SampleAlerts({ lang, onDone }: { lang: Lang; onDone: () => void 
   }
 
   return (
-    <section className="card" aria-labelledby="samples-title">
+    <section className="tile" aria-labelledby="samples-title">
       <h2 id="samples-title">{copy.title}</h2>
       <p className="muted">{copy.intro}</p>
       {SAMPLES.map((sample) => {
@@ -125,7 +125,7 @@ export function SampleAlerts({ lang, onDone }: { lang: Lang; onDone: () => void 
         const waiting = first != null && !progress.outcomes[first];
         return (
           <div className="tx" key={sample.id}>
-            <div>
+            <div className="grow">
               <strong>{copy[sample.id]}</strong>
               <div className="muted" lang="en" style={{ overflowWrap: "anywhere" }}>
                 {sample.raw_text}

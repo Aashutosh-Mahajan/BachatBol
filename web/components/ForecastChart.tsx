@@ -1,52 +1,85 @@
-import type { ForecastDay } from "@/lib/insights";
+import { chartBars, chartScale, labelledDays } from "@/lib/chart";
+import { t, type Lang } from "@/lib/copy";
+import { dayLabel, formatDayMonth } from "@/lib/calendar";
 import { formatPaise } from "@/lib/format";
-import type { Lang } from "@/lib/copy";
+import type { Forecast } from "@/lib/insights";
 
-export function ForecastChart({
-  days,
-  purchasePaise,
-  lang,
-}: {
-  days: ForecastDay[];
-  purchasePaise: number;
-  lang: Lang;
-}) {
-  const untilLow = days.findIndex((day, index) => index > 0 && day.income_paise > 0);
-  const shown = (untilLow > 0 ? days.slice(0, untilLow) : days).slice(0, 11);
-  const max = Math.max(...shown.map((day) => day.balance_paise), 1);
+export function ForecastChart({ forecast, today, lang }: { forecast: Forecast; today: string; lang: Lang }) {
+  const bars = chartBars(forecast.base, forecast.with_purchase, forecast.purchase?.buy_on ?? null);
+  if (!bars.length) return null;
+  const scale = chartScale(bars);
+  const labels = labelledDays(forecast.base, bars);
+  const last = bars.length - 1;
+  const place = (index: number) => (index === 0 ? "first" : index === last ? "last" : "mid");
+  const bought = forecast.with_purchase != null;
+  const short = bars.some((bar) => bar.short > 0);
+
   return (
-    <div className="chart" role="img" aria-label="Money left each day">
-      {shown.map((day, index) => {
-        const after = day.balance_paise - purchasePaise;
-        const left = Math.max(after, 0);
-        const used = Math.min(purchasePaise, Math.max(day.balance_paise, 0));
-        const short = after < 0 ? Math.abs(after) : 0;
-        return (
-          <div className="chart-col" key={day.date}>
-            <div className="chart-stack">
-              {short > 0 ? <i className="short" style={{ height: `${(short / max) * 100}%` }} /> : null}
-              {left > 0 ? <i className="left" style={{ height: `${(left / max) * 100}%` }} /> : null}
-              {used > 0 ? <i className="used" style={{ height: `${(used / max) * 100}%` }} /> : null}
+    <figure className="chart">
+      <div className="plot" aria-hidden="true" style={{ gap: bars.length > 14 ? 2 : undefined }}>
+        {bars.map((bar, index) => (
+          <div className="col" key={bar.date}>
+            <div className="stack" style={{ height: `${scale.height(bar.total)}%`, bottom: `${scale.zero}%` }}>
+              {bar.used > 0 ? <i className="striped" style={{ flex: bar.used }} /> : null}
+              {bar.left > 0 ? <i className="left" style={{ flex: bar.left }} /> : null}
             </div>
-            {index === 0 || index === 3 || index === shown.length - 1 ? (
-              <span>
-                {index === 0
-                  ? lang === "hi-IN"
-                    ? "आज"
-                    : "Today"
-                  : index === shown.length - 1
-                    ? day.date.slice(8) + (lang === "hi-IN" ? " जन" : " Jan")
-                    : day.date.slice(8)}
-              </span>
-            ) : (
-              <span />
-            )}
-            {index === 0 || index === shown.length - 1 ? (
-              <b>{formatPaise(day.balance_paise, lang)}</b>
+            {bar.short > 0 ? (
+              <i className="short" style={{ height: `${scale.short(bar.short)}%`, top: `${100 - scale.zero}%` }} />
+            ) : null}
+            {labels.includes(index) ? (
+              <b className={place(index)} style={{ bottom: `${scale.zero + scale.height(bar.total)}%` }}>
+                {formatPaise(bar.total, lang)}
+              </b>
             ) : null}
           </div>
-        );
-      })}
-    </div>
+        ))}
+      </div>
+      <div className="days" aria-hidden="true" style={{ gap: bars.length > 14 ? 2 : undefined }}>
+        {bars.map((bar, index) => (
+          <span key={bar.date}>
+            {labels.includes(index) ? <em className={place(index)}>{dayLabel(bar.date, today, lang)}</em> : null}
+          </span>
+        ))}
+      </div>
+      <figcaption className="legend">
+        <span>
+          <i className="swatch left" />
+          {t(lang, bought ? "leftAfterBuying" : "leftEachDay")}
+        </span>
+        {bought ? (
+          <span>
+            <i className="swatch striped" />
+            {t(lang, "usedByPurchase")}
+          </span>
+        ) : null}
+        {short ? (
+          <span>
+            <i className="swatch short" />
+            {t(lang, "moneyShort")}
+          </span>
+        ) : null}
+      </figcaption>
+      <div className="sr">
+        <table>
+          <caption>{t(lang, "chartTitle")}</caption>
+          <thead>
+            <tr>
+              <th>{t(lang, "chartDay")}</th>
+              <th>{t(lang, bought ? "leftAfterBuying" : "leftEachDay")}</th>
+              {short ? <th>{t(lang, "moneyShort")}</th> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {bars.map((bar) => (
+              <tr key={bar.date}>
+                <td>{formatDayMonth(bar.date, lang)}</td>
+                <td>{formatPaise(bar.left, lang)}</td>
+                {short ? <td>{formatPaise(bar.short, lang)}</td> : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </figure>
   );
 }

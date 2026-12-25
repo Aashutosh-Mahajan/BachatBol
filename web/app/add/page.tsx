@@ -1,14 +1,16 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shell, useLang } from "@/components/Shell";
+import { SampleAlerts } from "@/components/SampleAlerts";
 import { VoicePanel } from "@/components/VoicePanel";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
-import type { CaptureManual, CaptureResult } from "@/lib/contracts";
+import type { CaptureManual, CaptureResult, SafeToSpend } from "@/lib/contracts";
 import { parseRupeesToPaise } from "@/lib/amount";
-import { toIstIso } from "@/lib/format";
+import { formatPaise, toIstIso } from "@/lib/format";
+import { useSession } from "@/lib/useSession";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const CATEGORIES = [
@@ -43,6 +45,21 @@ function AddForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [alerts, setAlerts] = useState(0);
+  const [safe, setSafe] = useState<number | null>(null);
+  const demo = useSession()?.demo ?? false;
+
+  useEffect(() => {
+    if (!demo) return;
+    let live = true;
+    api<SafeToSpend>(`/safe-to-spend?language=${lang}`, { lang })
+      .then((next) => live && setSafe(next.safe_today_paise))
+      .catch(() => live && setSafe(null));
+    return () => {
+      live = false;
+    };
+  }, [demo, lang, alerts]);
+
   const eventTime = useRef<string | null>(null);
 
   function editForm() {
@@ -99,9 +116,18 @@ function AddForm() {
   }
 
   return (
-    <>
+    <div className="page two">
+    <div>
     <VoicePanel lang={lang} />
-    <form className="card" onSubmit={onSubmit}>
+    {demo ? (
+      <section className="tile pale row" aria-live="polite">
+        <h2 className="label">{t(lang, "safeToSpendToday")}</h2>
+        <b className="amount">{safe == null ? "—" : formatPaise(safe, lang)}</b>
+      </section>
+    ) : null}
+    <SampleAlerts lang={lang} onDone={() => setAlerts((n) => n + 1)} />
+    </div>
+    <form className="tile" onSubmit={onSubmit}>
       <label htmlFor="amount">{t(lang, "amount")}</label>
       <input
         id="amount"
@@ -157,6 +183,6 @@ function AddForm() {
       {saved ? <p>{t(lang, "saved")}</p> : null}
       {error ? <p className="warn">{error}</p> : null}
     </form>
-    </>
+    </div>
   );
 }
