@@ -1,4 +1,5 @@
 import type { Lang } from "./copy";
+import { showDate } from "./dates.ts";
 
 /** Calendar date in Asia/Kolkata, as YYYY-MM-DD. */
 export function istYmd(date: Date = new Date()): string {
@@ -16,42 +17,25 @@ export function istYmd(date: Date = new Date()): string {
 }
 
 export function formatWeekday(lang: Lang, date: Date = new Date()): string {
-  return new Intl.DateTimeFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
-    weekday: "long",
-    timeZone: "Asia/Kolkata",
-  }).format(date);
+  return showDate(date, lang, { weekday: "long" }, "Asia/Kolkata");
 }
 
 export function formatLongDate(lang: Lang, date: Date = new Date()): string {
-  return new Intl.DateTimeFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(date);
+  return showDate(date, lang, { month: "long", year: true }, "Asia/Kolkata");
 }
 
 export function formatWaitDate(isoDate: string, lang: Lang): string {
   const [year, month, day] = isoDate.slice(0, 10).split("-").map(Number);
   if (!year || !month || !day) return isoDate;
   const date = new Date(Date.UTC(year, month - 1, day, 12));
-  return new Intl.DateTimeFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(date);
+  return showDate(date, lang, { month: "long", year: true }, "UTC");
 }
 
 export function formatDayMonth(isoDate: string, lang: Lang): string {
   const [year, month, day] = isoDate.slice(0, 10).split("-").map(Number);
   if (!year || !month || !day) return isoDate;
   const date = new Date(Date.UTC(year, month - 1, day, 12));
-  return new Intl.DateTimeFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(date);
+  return showDate(date, lang, { month: "short" }, "UTC");
 }
 
 function parseYmd(ymd: string): { y: number; m: number; d: number } | null {
@@ -115,12 +99,12 @@ export function dayStrip(
 }
 
 /** Short name for a chart day: Today, or Tue 29. */
-export function dayLabel(isoDate: string, today: string, lang: Lang): string {
-  if (isoDate === today) return lang === "hi-IN" ? "आज" : "Today";
+export function dayLabel(isoDate: string, today: string, lang: Lang, todayLabel: string): string {
+  if (isoDate === today) return todayLabel;
   const parts = parseYmd(isoDate);
   if (!parts) return isoDate;
   const date = new Date(Date.UTC(parts.y, parts.m - 1, parts.d, 12));
-  const weekday = new Intl.DateTimeFormat(lang, { weekday: "short", timeZone: "UTC" }).format(date);
+  const weekday = showDate(date, lang, { weekday: "short" }, "UTC");
   return `${weekday} ${parts.d}`;
 }
 
@@ -129,9 +113,7 @@ export function weekdayDate(isoDate: string, lang: Lang): string {
   const parts = parseYmd(isoDate);
   if (!parts) return isoDate;
   const date = new Date(Date.UTC(parts.y, parts.m - 1, parts.d, 12));
-  const show = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(lang, { ...options, timeZone: "UTC" }).format(date);
-  return `${show({ weekday: "long" })}, ${show({ day: "numeric", month: "long" })}`;
+  return `${showDate(date, lang, { weekday: "long" }, "UTC")}, ${showDate(date, lang, { month: "long" }, "UTC")}`;
 }
 
 /** 4 January. */

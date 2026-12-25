@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { api, usingMock } from "@/lib/api";
 import type { CaptureNotification, CaptureResult } from "@/lib/contracts";
-import type { Lang } from "@/lib/copy";
+import { t, type Lang } from "@/lib/copy";
 import { toIstIso, uuid } from "@/lib/format";
-import { needs, resultKey, sampleCopy, toNotification, type Outcome, type Sample } from "@/lib/sampleAlerts";
+import { needs, resultKey, toNotification, type Outcome, type Sample } from "@/lib/sampleAlerts";
 import { samplesAllowed } from "@/lib/sampleGuard";
 import { getToken, isDemo } from "@/lib/session";
 import data from "@/mocks/SampleAlerts.json";
@@ -40,7 +40,31 @@ function readProgress(): Progress | null {
 
 /** Demo sessions only. The server marks the session as a demo and labels the payments. */
 export function SampleAlerts({ lang, onDone }: { lang: Lang; onDone: () => void }) {
-  const copy = sampleCopy[lang];
+  const copy = {
+    title: t(lang, "sampleTitle"),
+    intro: t(lang, "sampleIntro"),
+    send: t(lang, "sampleSend"),
+    sending: t(lang, "sampleSending"),
+    retry: t(lang, "sampleRetry"),
+    first: t(lang, "sampleFirst"),
+    failed: t(lang, "sampleFailed"),
+    payment: t(lang, "samplePayment"),
+    repost: t(lang, "sampleRepost"),
+    bank_copy: t(lang, "sampleBankCopy"),
+    identical_pair: t(lang, "sampleIdenticalPair"),
+    refund: t(lang, "sampleRefund"),
+    otp: t(lang, "sampleOtp"),
+    scam: t(lang, "sampleScam"),
+    created: t(lang, "sampleCreated"),
+    created_pair: t(lang, "sampleCreatedPair"),
+    created_refund: t(lang, "sampleCreatedRefund"),
+    ignored: t(lang, "sampleIgnored"),
+    merged: t(lang, "sampleMerged"),
+    updated: t(lang, "sampleUpdated"),
+    review: t(lang, "sampleReview"),
+    other: t(lang, "sampleOther"),
+    blocked: t(lang, "sampleBlocked"),
+  } as Record<string, string>;
   const [progress, setProgress] = useState<Progress | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);

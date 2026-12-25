@@ -21,7 +21,9 @@
     "test:voice": "node --experimental-strip-types scripts/voice-record.test.mjs",
     "test:voice-session": "node --experimental-strip-types scripts/voice-session.test.mjs",
     "test:sentence": "node --experimental-strip-types scripts/sentence-case.test.mjs",
-    "test:bills": "node --experimental-strip-types scripts/bills-uncounted.test.mjs"
+    "test:bills": "node --experimental-strip-types scripts/bills-uncounted.test.mjs",
+    "test:languages": "node --experimental-strip-types scripts/languages.test.mjs",
+    "test:dates": "node --experimental-strip-types scripts/dates.test.mjs"
   },
   "dependencies": {
     "next": "15.5.9",

@@ -1,4 +1,5 @@
 import type { Lang } from "./copy";
+import { deviceLang, isLang } from "./langs";
 
 const TOKEN_KEY = "bachatbol.token";
 const LANG_KEY = "bachatbol.lang";
@@ -111,7 +112,9 @@ export function isDemo(): boolean {
 
 export function getLang(): Lang {
   if (typeof window === "undefined") return "en-IN";
-  return localStorage.getItem(LANG_KEY) === "hi-IN" ? "hi-IN" : "en-IN";
+  const saved = localStorage.getItem(LANG_KEY);
+  if (isLang(saved)) return saved;
+  return deviceLang(navigator.languages?.length ? navigator.languages : [navigator.language]);
 }
 
 export function setLang(lang: Lang) {

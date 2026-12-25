@@ -9,6 +9,7 @@ import { GoalsScreen } from "@/app/goals/screen";
 import { api } from "@/lib/api";
 import { PAYMENT_APPS, appLabel } from "@/lib/apps";
 import { t } from "@/lib/copy";
+import { formatWhen } from "@/lib/format";
 import type { ConsentRequest, DemoSession, Profile } from "@/lib/contracts";
 import {
   getNativeBridge,
@@ -263,13 +264,7 @@ function Settings() {
 
   const lastCapture =
     status && status.lastCaptureAtMs > 0
-      ? new Intl.DateTimeFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
-          day: "numeric",
-          month: "short",
-          hour: "2-digit",
-          minute: "2-digit",
-          timeZone: "Asia/Kolkata",
-        }).format(new Date(status.lastCaptureAtMs))
+      ? formatWhen(new Date(status.lastCaptureAtMs).toISOString(), lang)
       : t(lang, "noCaptureYet");
 
   return (

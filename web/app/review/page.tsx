@@ -59,7 +59,7 @@ function Review() {
       draft.proposed.amount_paise ??
       (typed ? parseRupeesToPaise(typed) : null);
     if (amount_paise == null) {
-      setError(lang === "hi-IN" ? "रकम लिखें।" : "Enter the amount.");
+      setError(t(lang, "voiceNeedAmount"));
       return;
     }
     const final: CaptureManual = {
