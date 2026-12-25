@@ -104,6 +104,9 @@ def run(api, report):
         return
     api.token = session["token"]
     report.shape("demo session", models.DemoSession, status, session)
+    # A demo account may start with invented older payments; only payments made here are compared.
+    _, start = api.call("GET", "/transactions")
+    history = {t["id"] for t in start.get("items", [])}
     device, times = str(uuid.uuid4()), {}
     first = None
 
@@ -126,7 +129,7 @@ def run(api, report):
     pick = lambda t: ((t.get("merchant") or "").casefold(), t.get("amount_paise"), t.get("direction"), t.get("evidence_count"))
     status, listed = api.call("GET", "/transactions")
     report.shape("transactions", models.TransactionList, status, listed)
-    got = sorted(pick(t) for t in listed.get("items", []) if t.get("deleted_at") is None)
+    got = sorted(pick(t) for t in listed.get("items", []) if t.get("deleted_at") is None and t.get("id") not in history)
     want = sorted(pick(t) for t in spec["final_transactions"])  # shop names may differ in capitals
     report.check(f"exactly {len(want)} payments are listed, with the right evidence", got == want, f"HTTP {status}: got {got}")
 

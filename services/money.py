@@ -16,11 +16,14 @@ from contracts.models import (
 from .state import Ledger, LedgerError
 
 IST = timezone(timedelta(hours=5, minutes=30))
-TEXT = json.loads(
+_FILE = json.loads(
     (Path(__file__).resolve().parents[1] / "contracts" / "sentences.json").read_text(
         encoding="utf8"
     )
-)["sentences"]
+)
+TEXT, MONTHS = _FILE["sentences"], _FILE["months"]
+# Moving money around, or paying a card for spending already counted, is not spending.
+NOT_SPENDING = ("self_transfer", "atm", "wallet_topup", "card_bill")
 
 
 def _say(key, language, **values):
@@ -41,9 +44,50 @@ def _money(n):
     )
 
 
+def _date(day, language):
+    """In English when the language has no reviewed sentences yet, to match _say."""
+    names = MONTHS[language if language in _FILE["languages"] else "en-IN"]
+    return f"{day.day} {names[day.month - 1]} {day.year}"
+
+
 def _check(*numbers):
     if any(abs(n) > MAX_PAISE for n in numbers):
         raise LedgerError()
+
+
+def _active(ledger, now):
+    return [
+        t
+        for t in ledger.transactions
+        if not t.deleted_at
+        and t.event_time <= now
+        and t.status in ("success", "pending")
+    ]
+
+
+def _refunds(ledger, active):
+    """Money given back, by the payment it belongs to."""
+    refunds = {}
+    for t in active:
+        if (
+            t.status == "success"
+            and t.direction == "credit"
+            and t.txn_type == "refund"
+            and t.id in ledger.refund_links
+        ):
+            original = ledger.refund_links[t.id]
+            refunds[original] = refunds.get(original, 0) + t.amount_paise
+    return refunds
+
+
+def _owed(bill, active):
+    """What is left of an unpaid bill after the payment linked to it."""
+    paid = sum(
+        t.amount_paise
+        for t in active
+        if t.direction == "debit" and t.id == bill.transaction_id
+    )
+    return 0 if bill.paid else max(0, bill.amount_paise - paid)
 
 
 def _totals(ledger, now):
@@ -51,39 +95,25 @@ def _totals(ledger, now):
     today = now.astimezone(IST).date()
     balance, pending = p.balance_paise, 0
     spent, essential = 0, 0
-    refunds = {}
-    covered = {}
-    active = [
-        t
-        for t in ledger.transactions
-        if not t.deleted_at
-        and t.event_time <= now
-        and t.status in ("success", "pending")
-    ]
+    active = _active(ledger, now)
+    refunds = _refunds(ledger, active)
     for t in active:
         debit = t.direction == "debit"
-        if debit:
-            covered[t.id] = t.amount_paise
         if t.status == "success":
             if t.event_time > p.balance_as_of:
                 balance += -t.amount_paise if debit else t.amount_paise
-            if not debit and t.txn_type == "refund" and t.id in ledger.refund_links:
-                original = ledger.refund_links[t.id]
-                refunds[original] = refunds.get(original, 0) + t.amount_paise
         elif debit and t.event_time > p.balance_as_of:
             pending += t.amount_paise
 
     reserved = {b.transaction_id for b in ledger.bills if b.transaction_id}
     bills = sum(
-        max(0, b.amount_paise - covered.get(b.transaction_id, 0))
-        for b in ledger.bills
-        if not b.paid and b.due_date < p.next_income_date
+        _owed(b, active) for b in ledger.bills if b.due_date < p.next_income_date
     )
     for t in active:
         if (
             t.direction != "debit"
             or t.event_time.astimezone(IST).date() != today
-            or t.txn_type in ("self_transfer", "atm", "wallet_topup", "card_bill")
+            or t.txn_type in NOT_SPENDING
             or t.id in reserved
         ):
             continue
@@ -292,20 +322,12 @@ def affordability(
     entries.append(("price", -price))
     left = sum(value for _, value in entries)
     _check(left)
-    date_text = ""
-    if wait:
-        months = (
-            "जनवरी फरवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर"
-            if lang == "hi-IN"
-            else "January February March April May June July August September October November December"
-        )
-        date_text = f"{wait.day} {months.split()[wait.month - 1]} {wait.year}"
     reply = _say(
         text,
         lang,
         item=request.item,
         price=_money(price),
-        date=date_text,
+        date=_date(wait, lang) if wait else "",
         limit=_money(limit or 0),
         essentials=_money(reserve or 0),
     )
