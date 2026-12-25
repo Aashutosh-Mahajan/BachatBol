@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -36,6 +37,17 @@ def register_errors(app: FastAPI):
             },
             status_code=exc.status,
             headers=headers,
+        )
+
+    # A specific handler runs inside CORS, unlike the catch-all 500 handler.
+    @app.exception_handler(psycopg.OperationalError)
+    async def database_unavailable(request: Request, exc: psycopg.OperationalError):
+        return await error(
+            request,
+            ApiError(
+                503, "DATABASE_UNAVAILABLE",
+                "We could not reach your data. Please try again.", retry_after=5,
+            ),
         )
 
     @app.exception_handler(RequestValidationError)
