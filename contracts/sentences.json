@@ -309,6 +309,91 @@
       "fields": {},
       "en-IN": "Other",
       "hi-IN": "अन्य"
+    },
+    "item_headphones": {
+      "fields": {},
+      "en-IN": "headphones",
+      "hi-IN": "हेडफ़ोन"
+    },
+    "item_phone": {
+      "fields": {},
+      "en-IN": "phone",
+      "hi-IN": "फ़ोन"
+    },
+    "item_groceries": {
+      "fields": {},
+      "en-IN": "groceries",
+      "hi-IN": "किराने का सामान"
+    },
+    "item_scooter": {
+      "fields": {},
+      "en-IN": "scooter",
+      "hi-IN": "स्कूटर"
+    },
+    "item_laptop": {
+      "fields": {},
+      "en-IN": "laptop",
+      "hi-IN": "लैपटॉप"
+    },
+    "error_validation": {
+      "fields": {},
+      "en-IN": "Invalid request",
+      "hi-IN": "कृपया दी गई जानकारी जाँचें।"
+    },
+    "error_unauthenticated": {
+      "fields": {},
+      "en-IN": "A valid bearer session is required",
+      "hi-IN": "कृपया फिर से साइन इन करें।"
+    },
+    "error_consent_required": {
+      "fields": {},
+      "en-IN": "Allow notification capture first",
+      "hi-IN": "पहले सूचनाओं से खर्च दर्ज करने की अनुमति दें।"
+    },
+    "error_not_found": {
+      "fields": {},
+      "en-IN": "Record not found",
+      "hi-IN": "रिकॉर्ड नहीं मिला।"
+    },
+    "error_idempotency_conflict": {
+      "fields": {},
+      "en-IN": "Key already used for another request",
+      "hi-IN": "इस कुंजी से पहले ही कोई दूसरा अनुरोध किया गया है।"
+    },
+    "error_version_conflict": {
+      "fields": {},
+      "en-IN": "This changed since you opened it",
+      "hi-IN": "आपके खोलने के बाद इसमें बदलाव हुआ है।"
+    },
+    "error_too_large": {
+      "fields": {},
+      "en-IN": "Request could not be served",
+      "hi-IN": "अनुरोध पूरा नहीं हो सका।"
+    },
+    "error_rate_limited": {
+      "fields": {},
+      "en-IN": "Too many requests. Please try again later.",
+      "hi-IN": "बहुत सारे अनुरोध आए हैं। कृपया थोड़ी देर बाद फिर कोशिश करें।"
+    },
+    "error_spend_cap_reached": {
+      "fields": {},
+      "en-IN": "The daily spending limit has been reached.",
+      "hi-IN": "आज के खर्च की सीमा पूरी हो गई है।"
+    },
+    "error_sarvam_unavailable": {
+      "fields": {},
+      "en-IN": "Sarvam is unavailable right now.",
+      "hi-IN": "सर्वम की सेवा अभी उपलब्ध नहीं है।"
+    },
+    "error_database_unavailable": {
+      "fields": {},
+      "en-IN": "We could not reach your data. Please try again.",
+      "hi-IN": "हम आपकी जानकारी नहीं खोल पाए। कृपया फिर कोशिश करें।"
+    },
+    "error_internal": {
+      "fields": {},
+      "en-IN": "Internal server error",
+      "hi-IN": "सर्वर में कोई गड़बड़ी हुई है।"
     }
   }
 }

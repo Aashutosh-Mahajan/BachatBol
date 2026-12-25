@@ -9,10 +9,23 @@ from fastapi.testclient import TestClient
 from api.db import Settings
 from api.main import create_app
 from api.speech import SarvamClient, VOICES
-from contracts.models import Language
+from contracts.models import HTTP_STATUS, Language
 from services import money
 
 CODES = get_args(Language)
+
+
+def test_sample_and_error_labels(monkeypatch):
+    assert "laptop" in money.SAMPLES
+    keys = {"item_" + name for name in money.SAMPLES}
+    keys.update("error_" + code.lower() for code in HTTP_STATUS)
+    for key in keys:
+        row = money.TEXT[key]
+        assert row["fields"] == {}
+        assert row["en-IN"] and row["hi-IN"]
+        monkeypatch.delitem(row, "ta-IN", raising=False)
+        assert money.label(key, "ta-IN", "") == row["en-IN"]
+    assert money._say("buy_within_today", "hi-IN", item="laptop", price="₹500").count("लैपटॉप") == 1
 
 
 @pytest.fixture

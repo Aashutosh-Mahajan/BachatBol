@@ -26,7 +26,7 @@ TEXT, MONTHS = _FILE["sentences"], _FILE["months"]
 NOT_SPENDING = ("self_transfer", "atm", "wallet_topup", "card_bill")
 
 
-SAMPLES = {"headphones", "phone", "groceries", "scooter"}
+SAMPLES = {"headphones", "phone", "groceries", "scooter", "laptop"}
 
 
 def label(key, language, default):
