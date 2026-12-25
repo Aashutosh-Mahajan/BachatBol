@@ -45,13 +45,22 @@ function Buy() {
   const [needConsent, setNeedConsent] = useState(false);
   const verdictRef = useRef<HTMLElement | null>(null);
   const lastAsk = useRef<AffordabilityRequest | null>(null);
+  const askSeq = useRef(0);
 
   useEffect(() => {
     if (!result) return;
     verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [result]);
 
+  function cancelAsk() {
+    askSeq.current += 1;
+    setBusy(false);
+    setResult(null);
+    setError(null);
+  }
+
   useEffect(() => {
+    cancelAsk();
     setSpeechNote(null);
     setNeedConsent(false);
     if (!lastAsk.current) {
@@ -83,6 +92,7 @@ function Buy() {
       language: lang,
     };
     lastAsk.current = body;
+    const seq = ++askSeq.current;
     try {
       const key = beginWrite("affordability", body);
       const response = await api<AffordabilityResponse>("/affordability", {
@@ -93,8 +103,10 @@ function Buy() {
         idempotencyKey: key,
       });
       finishWrite("affordability");
+      if (seq !== askSeq.current) return;
       setResult(response);
     } catch (err) {
+      if (seq !== askSeq.current) return;
       const message = err instanceof Error ? err.message : "error";
       setError(
         message === "SAMPLE_PRICE"
@@ -104,7 +116,7 @@ function Buy() {
           : message,
       );
     } finally {
-      setBusy(false);
+      if (seq === askSeq.current) setBusy(false);
     }
   }
 
@@ -162,6 +174,7 @@ function Buy() {
           onChange={(e) => {
             finishWrite("affordability");
             lastAsk.current = null;
+            cancelAsk();
             setItem(e.target.value);
           }}
         />
@@ -173,6 +186,7 @@ function Buy() {
           onChange={(e) => {
             finishWrite("affordability");
             lastAsk.current = null;
+            cancelAsk();
             setPrice(e.target.value);
           }}
         />
@@ -183,6 +197,7 @@ function Buy() {
             onChange={(e) => {
               finishWrite("affordability");
               lastAsk.current = null;
+              cancelAsk();
               setEssential(e.target.checked);
             }}
           />
@@ -197,6 +212,7 @@ function Buy() {
               onClick={() => {
                 finishWrite("affordability");
                 lastAsk.current = null;
+                cancelAsk();
                 setItem(sample.item);
                 setPrice(sample.rupees);
                 setEssential(sample.essential);
