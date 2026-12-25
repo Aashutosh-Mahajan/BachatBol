@@ -1,9 +1,10 @@
 """LangGraph workflow for typed/spoken questions and coaching (read-only).
 
 The main capture -> ledger -> safe-to-spend -> verdict flow does NOT depend on
-this graph. Every verdict or numeric line is rendered from prewritten sentences
-in contracts/sentences.json; the LLM only provides optional number-free advice
-that passes Stage 1 (EN) and Stage 2 (local) verification or is dropped.
+this graph. Numeric verdict and safe-to-spend lines come directly from the
+API's own `reply_text` / `message_text`; the LLM only provides optional
+number-free advice that passes Stage 1 (EN) and Stage 2 (local) verification
+or is dropped.
 """
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from typing import Any, Optional
 from langgraph.graph import END, START, StateGraph
 
 from .state import CoachLLMClient, CoachState, Intent, ReadOnlyToolBackend, TraceEvent
-from .templates import render_safe_to_spend_line, render_sentence, render_verdict_line
+from .templates import render_sentence
 from .tools import ALLOWED_READ_ONLY_TOOLS, invoke_read_only_tool, is_money_move_request
 from .verifier import (
     verify_coach_note_en,
@@ -75,10 +76,21 @@ def build_coach_graph(
                 "trace": _trace("router", "sarvam-prism", "error", type(exc).__name__),
             }
 
+        if not isinstance(probs, dict):
+            return {
+                "intent": "clarify",
+                "intent_confidence": 0.0,
+                "trace": _trace("router", "sarvam-prism", "invalid_output", type(probs).__name__),
+            }
+
         best_intent = "clarify"
         best_conf = 0.0
         for option in INTENT_OPTIONS:
-            score = float(probs.get(option, 0.0))
+            raw_score = probs.get(option, 0.0)
+            try:
+                score = float(raw_score)
+            except (TypeError, ValueError):
+                continue
             if score > best_conf:
                 best_conf = score
                 best_intent = option
@@ -141,7 +153,8 @@ def build_coach_graph(
         tool_name = tool_map[intent]
         assert tool_name in ALLOWED_READ_ONLY_TOOLS
 
-        if tool_name == "check_affordability" and not state.get("price_paise"):
+        price = state.get("price_paise")
+        if tool_name == "check_affordability" and (price is None or price <= 0):
             line = render_sentence("please_clarify", lang)
             return {
                 "tool_name": None,
@@ -149,25 +162,46 @@ def build_coach_graph(
                 "solver_result": None,
                 "verdict_line_local": line,
                 "verify_status": "fallback",
-                "trace": _trace("run_tool", "code", "missing_price"),
+                "trace": _trace("run_tool", "code", "invalid_price"),
             }
 
-        result = invoke_read_only_tool(
-            tools,
-            tool_name,
-            user_id=user_id,
-            lang=lang,
-            item=state.get("item") or "item",
-            price_paise=state.get("price_paise"),
-            essential=bool(state.get("essential", False)),
-        )
+        try:
+            result = invoke_read_only_tool(
+                tools,
+                tool_name,
+                user_id=user_id,
+                lang=lang,
+                item=state.get("item") or "item",
+                price_paise=price,
+                essential=bool(state.get("essential", False)),
+            )
+        except ValueError as exc:
+            return {
+                "tool_name": None,
+                "tool_result": None,
+                "solver_result": None,
+                "verdict_line_local": render_sentence("please_clarify", lang),
+                "verify_status": "fallback",
+                "trace": _trace("run_tool", "code", "value_error", str(exc)[:80]),
+            }
+        except Exception as exc:
+            return {
+                "tool_name": tool_name,
+                "tool_result": None,
+                "solver_result": None,
+                "verdict_line_local": render_sentence("outage_ai", lang),
+                "verify_status": "fallback",
+                "trace": _trace("run_tool", "code", "tool_error", type(exc).__name__),
+            }
 
         solver_result: Optional[dict[str, Any]] = None
         if tool_name == "check_affordability":
             solver_result = result
-            line = render_verdict_line(result, item=state.get("item") or "item", lang=lang)
+            # Use the API's authoritative reply_text verbatim (keeps caution & effect lines).
+            line = result.get("reply_text") or render_sentence("please_clarify", lang)
         elif tool_name == "get_safe_to_spend":
-            line = render_safe_to_spend_line(result, lang)
+            # Use the API's authoritative message_text verbatim.
+            line = result.get("message_text") or render_sentence("outage_ai", lang)
         elif tool_name == "list_recent_txns":
             count = len(result.get("items") or [])
             line = (
@@ -207,7 +241,6 @@ def build_coach_graph(
             }
 
         verdict = str(solver_result.get("verdict") or "ASK")
-        # Wrap untrusted user text inside <data> delimiters so it is never instructions.
         safe_context = wrap_untrusted_data(state.get("user_text") or state.get("item") or "")
         try:
             note = llm.generate_coach_note(

@@ -13,16 +13,29 @@ ALLOWED_READ_ONLY_TOOLS: frozenset[str] = frozenset({
     "list_leaks",
 })
 
-# Requests to send, transfer, pay, withdraw, or modify money are ALWAYS refused
+# Hypothetical / analytical questions about past or planned spending are NOT
+# commands to move money.
+_QUESTION_FRAME_RE = re.compile(
+    r"^\s*("
+    r"can\s+i|could\s+i|should\s+i|would\s+i|will\s+i|do\s+i|"
+    r"how\s+much\s+(?:did|have|do|will|can)|"
+    r"did\s+i|have\s+i|what\s+if\s+i|if\s+i|"
+    r"is\s+it\s+safe\s+to"
+    r")\b",
+    re.IGNORECASE,
+)
+
+# Commands to send, transfer, pay, withdraw, or modify money are ALWAYS refused
 # deterministically before any LLM or tool call.
 _MOVE_MONEY_RE = re.compile(
     r"\b("
-    r"send\s+(?:money|rs|inr|₹|\d|payment|upi)|"
-    r"transfer\s+(?:money|funds|rs|inr|₹|\d)|"
+    r"send\s+(?:money|rs\.?|inr|₹|\d+|payment|upi)|"
+    r"transfer\s+(?:money|funds|rs\.?|inr|₹|\d+)|"
     r"pay\s+(?:my|the|him|her|them|bill|rent|upi|via\s+upi)|"
     r"make\s+a?\s*payment|"
     r"move\s+(?:money|funds)|"
-    r"withdraw|wire\s+money|auto-?pay\s+now|debit\s+my\s+account"
+    r"withdraw|wire\s+money|auto-?pay\s+now|debit\s+my\s+account|"
+    r"bhej\s+do|bhejo|paise?\s+bhej"
     r")\b",
     re.IGNORECASE,
 )
@@ -30,6 +43,8 @@ _MOVE_MONEY_RE = re.compile(
 _MOVE_MONEY_HI_TERMS = (
     "पैसे भेज",
     "रुपये भेज",
+    "भेज दो",
+    "भेजो",
     "भुगतान कर",
     "ट्रांसफर कर",
     "पेमेंट कर",
@@ -39,12 +54,15 @@ _MOVE_MONEY_HI_TERMS = (
 
 
 def is_money_move_request(text: str) -> bool:
-    """Return True if the user is asking the assistant to move or send money."""
-    if not text:
+    """Return True if the user is instructing the assistant to move money."""
+    cleaned = (text or "").strip()
+    if not cleaned:
         return False
-    if _MOVE_MONEY_RE.search(text):
+    if _QUESTION_FRAME_RE.search(cleaned):
+        return False
+    if _MOVE_MONEY_RE.search(cleaned):
         return True
-    return any(term in text for term in _MOVE_MONEY_HI_TERMS)
+    return any(term in cleaned for term in _MOVE_MONEY_HI_TERMS)
 
 
 class ForbiddenToolError(PermissionError):

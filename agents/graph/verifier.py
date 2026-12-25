@@ -1,70 +1,87 @@
 """Two-stage zero-number verifier and prompt-injection wrapper.
 
 Per plan section 4 ("Numbers in AI text"):
-- Verdict lines are prewritten sentences filled by Python.
-- Optional AI coach advice MUST contain NO numbers, dates, amounts,
-  percentages, currency markers, placeholders, or verdict contradictions.
-- Verified before translation (Stage 1) and after translation (Stage 2).
-  If either fails, the coach note is dropped and the verdict line still ships.
+- Verdict lines come from the API's prewritten `reply_text` / `message_text`.
+- Optional AI coach advice MUST contain NO numbers (ASCII, Indic, fractions via
+  unicodedata.numeric), dates/weekdays/months, amounts, percentages, currency
+  markers, placeholders, or verdict contradictions.
+- Whole-word matching avoids false positives inside English/Hindi words.
+- Stage 2 drops advice for any language without its own reviewed word list
+  (currently only `en-IN` and `hi-IN`).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+import html
 import re
 from typing import Optional
 import unicodedata
 
-# Currency symbols/words and percentage markers
-_PERCENT_RE = re.compile(r"(%|percent|percentage|प्रतिशत|फ़ीसदी|फीसदी)", re.IGNORECASE)
-_CURRENCY_RE = re.compile(
-    r"(₹|\brs\.?\b|\binr\b|\brupees?\b|\bpaise\b|\bpaisa\b|रुपये|रुपया|रुपए|पैसे|पैसा)",
-    re.IGNORECASE,
-)
-_PLACEHOLDER_RE = re.compile(r"\{[^{}]*\}")
+# Languages with a maintained number/date word list for Stage 2 verification.
+SUPPORTED_ADVICE_LANGUAGES: frozenset[str] = frozenset({"en-IN", "hi-IN"})
 
-# Dates and month names (English + Hindi)
-_DATE_TOKEN_RE = re.compile(
-    r"\b("
-    r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
-    r"jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
-    r")\b",
-    re.IGNORECASE,
-)
-_DATE_HI_TERMS = (
+_SPLIT_RE = re.compile(r"[\s।,.;:!?()\[\]{}\"'/\\–—|]+")
+_PLACEHOLDER_RE = re.compile(r"\{[^{}]*\}")
+_PERCENT_SYMBOL_RE = re.compile(r"%")
+_CURRENCY_SYMBOL_RE = re.compile(r"₹")
+
+# English whole-word forbidden sets (ambiguous do/may/one/char/mar omitted).
+_EN_CURRENCY_WORDS: frozenset[str] = frozenset({
+    "rs", "inr", "rupee", "rupees", "paise", "paisa", "percent", "percentage",
+})
+_EN_DATE_WORDS: frozenset[str] = frozenset({
+    "jan", "january", "feb", "february", "march", "apr", "april",
+    "jun", "june", "jul", "july", "aug", "august", "sep", "sept", "september",
+    "oct", "october", "nov", "november", "dec", "december",
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    "tomorrow", "yesterday",
+})
+_EN_NUMBER_WORDS: frozenset[str] = frozenset({
+    "zero", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+    "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
+    "eighty", "ninety", "hundred", "thousand", "lakh", "lakhs", "crore", "crores",
+    "million", "billion", "half", "quarter", "dozen",
+    # Hinglish / romanised Hindi number words (ambiguous "do"/"char" omitted)
+    "ek", "teen", "chaar", "paanch", "panch", "chhe", "saat", "aath", "nau", "das",
+    "sau", "dhai", "dedh", "hazaar", "hazar", "karod", "karor",
+})
+
+# Hindi whole-word forbidden sets (NFC-normalized at module load and check time).
+def _nfc_set(words: list[str]) -> frozenset[str]:
+    return frozenset(unicodedata.normalize("NFC", w) for w in words)
+
+
+_HI_CURRENCY_WORDS = _nfc_set([
+    "रुपये", "रुपया", "रुपए", "पैसे", "पैसा", "प्रतिशत", "फ़ीसदी", "फीसदी",
+])
+_HI_DATE_WORDS = _nfc_set([
     "जनवरी", "फ़रवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून",
     "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर",
-)
-
-# Spelled-out numbers (English + Hinglish/romanised Hindi)
-_SPELLED_EN_HI_RE = re.compile(
-    r"\b("
-    r"zero|one|two|three|four|five|six|seven|eight|nine|ten|"
-    r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
-    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
-    r"hundred|thousand|lakh|lakhs|crore|crores|million|billion|half|quarter|"
-    r"ek|do|teen|char|chaar|paanch|panch|chhe|saat|aath|nau|das|"
-    r"sau|dhai|dedh|hazaar|hazar|lakh|karod|karor"
-    r")\b",
-    re.IGNORECASE,
-)
-
-# Devanagari spelled-out numbers (post-translation catch)
-_SPELLED_HI_TERMS = (
+    "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार",
+    "कल", "परसों", "परसो",
+])
+_HI_NUMBER_WORDS = _nfc_set([
     "शून्य", "एक", "दो", "तीन", "चार", "पाँच", "पांच", "छह", "सात", "आठ", "नौ", "दस",
-    "बीस", "तीस", "चालीस", "पचास", "सौ", "ढाई", "डेढ़", "डेढ", "हज़ार", "हजार",
-    "लाख", "करोड़", "करोड", "आधा", "आधे",
-)
+    "ग्यारह", "बारह", "तेरह", "चौदह", "पंद्रह", "सोलह", "सत्रह", "अठारह", "उन्नीस",
+    "बीस", "पच्चीस", "तीस", "पैंतीस", "चालीस", "पचास", "साठ", "सत्तर", "अस्सी", "नब्बे",
+    "सौ", "ढाई", "डेढ़", "डेढ", "हज़ार", "हजार", "लाख", "करोड़", "करोड", "आधा", "आधे", "दर्जन",
+])
 
 # Contradiction checks (EN strict; HI best-effort per plan section 4)
 _BUY_PHRASES_EN = re.compile(
-    r"\b(go ahead|buy it|purchase it|you can buy|yes, buy|order it now|get it now)\b",
+    r"\b("
+    r"go ahead|buy it|buy this|purchase it|purchase this|you can buy|"
+    r"you should buy|should get it|worth buying|grab this deal|grab it|"
+    r"yes,?\s*buy|order it now|get it now|go buy"
+    r")\b",
     re.IGNORECASE,
 )
 _SKIP_WAIT_PHRASES_EN = re.compile(
     r"\b(skip it|do not buy|don't buy|hold off|wait before buying|avoid buying)\b",
     re.IGNORECASE,
 )
-_BUY_PHRASES_HI = ("ले लीजिए", "खरीद लीजिए", "अभी खरीदें", "हाँ खरीद")
+_BUY_PHRASES_HI = ("ले लीजिए", "खरीद लीजिए", "अभी खरीदें", "हाँ खरीद", "खरीदना चाहिए")
 
 
 @dataclass(frozen=True)
@@ -74,48 +91,52 @@ class VerificationResult:
 
 
 def wrap_untrusted_data(text: str) -> str:
-    """Wrap untrusted notification/doc/user text so it stays data, not instructions."""
-    safe = (text or "").replace("</data>", "&lt;/data&gt;").replace("<data>", "&lt;data&gt;")
-    return f"<data>{safe}</data>"
+    """Wrap untrusted text in <data>...</data>, escaping every &, <, and >."""
+    return f"<data>{html.escape(text or '', quote=False)}</data>"
 
 
-def _contains_any_digit(text: str) -> bool:
-    """Detect ASCII and all Indic-script digits using unicodedata.digit."""
+def _contains_any_numeric(text: str) -> bool:
+    """Detect ASCII digits, Indic digits, and Unicode numeric chars (½, ¼, ②, etc.)."""
     for ch in text:
         try:
-            unicodedata.digit(ch)
+            unicodedata.numeric(ch)
             return True
         except ValueError:
             continue
     return False
 
 
-def _strip_lakh_commas(text: str) -> str:
-    return text.replace(",", "")
+def _tokenize(text: str) -> list[str]:
+    return [tok for tok in _SPLIT_RE.split(text) if tok]
 
 
 def _check_common_forbidden(text: str, *, include_hindi_lexicon: bool) -> Optional[str]:
     if not text or not text.strip():
         return "empty"
-    if _PLACEHOLDER_RE.search(text):
+    normalized = unicodedata.normalize("NFC", text)
+    if _PLACEHOLDER_RE.search(normalized):
         return "placeholder_forbidden"
-    normalized = _strip_lakh_commas(text)
-    if _contains_any_digit(normalized):
+    if _contains_any_numeric(normalized):
         return "digit_forbidden"
-    if _PERCENT_RE.search(normalized):
+    if _PERCENT_SYMBOL_RE.search(normalized):
         return "percent_forbidden"
-    if _CURRENCY_RE.search(normalized):
+    if _CURRENCY_SYMBOL_RE.search(normalized):
         return "currency_forbidden"
-    if _DATE_TOKEN_RE.search(normalized):
-        return "date_forbidden"
-    if _SPELLED_EN_HI_RE.search(normalized):
-        return "spelled_number_forbidden"
-    if include_hindi_lexicon:
-        for term in _DATE_HI_TERMS:
-            if term in normalized:
+
+    for raw_tok in _tokenize(normalized):
+        tok_lower = raw_tok.lower().rstrip(".")
+        if tok_lower in _EN_CURRENCY_WORDS:
+            return "currency_forbidden"
+        if tok_lower in _EN_DATE_WORDS:
+            return "date_forbidden"
+        if tok_lower in _EN_NUMBER_WORDS:
+            return "spelled_number_forbidden"
+        if include_hindi_lexicon:
+            if raw_tok in _HI_CURRENCY_WORDS:
+                return "currency_forbidden"
+            if raw_tok in _HI_DATE_WORDS:
                 return "date_forbidden"
-        for term in _SPELLED_HI_TERMS:
-            if term in normalized:
+            if raw_tok in _HI_NUMBER_WORDS:
                 return "spelled_number_forbidden"
     return None
 
@@ -139,17 +160,18 @@ def verify_coach_note_local(
 ) -> VerificationResult:
     """Stage 2 verifier: localized coach advice after translation, before TTS.
 
-    Number/date/currency checks are strict across all Indic scripts.
-    Translated verdict-contradiction checks are explicitly best-effort.
+    Drops advice for any language that does not yet have its own word list
+    (currently only `en-IN` and `hi-IN`).
     """
-    _ = lang
-    reason = _check_common_forbidden(text, include_hindi_lexicon=True)
+    if lang not in SUPPORTED_ADVICE_LANGUAGES:
+        return VerificationResult(ok=False, reason="unsupported_advice_language")
+    normalized = unicodedata.normalize("NFC", text or "")
+    reason = _check_common_forbidden(normalized, include_hindi_lexicon=(lang == "hi-IN"))
     if reason is not None:
         return VerificationResult(ok=False, reason=reason)
     if verdict in ("SKIP", "WAIT", "ASK"):
-        for phrase in _BUY_PHRASES_HI:
-            if phrase in text:
-                return VerificationResult(ok=False, reason="contradicts_verdict")
-        if _BUY_PHRASES_EN.search(text):
+        if any(phrase in normalized for phrase in _BUY_PHRASES_HI):
+            return VerificationResult(ok=False, reason="contradicts_verdict")
+        if _BUY_PHRASES_EN.search(normalized):
             return VerificationResult(ok=False, reason="contradicts_verdict")
     return VerificationResult(ok=True)
