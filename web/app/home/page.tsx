@@ -195,6 +195,7 @@ function SafeTile({
         </>
       ) : null}
       {privateAccount && billsNote ? <p className="note">{t(lang, "billsNotCounted")}</p> : null}
+      {privateAccount ? <p className="note">{t(lang, "demoAgain")}</p> : null}
       {safe.is_stale && !unknown ? (
         <p className="note">
           {t(lang, "staleWarn")} {formatAge(safe.balance_age_minutes, lang)}
