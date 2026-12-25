@@ -60,6 +60,7 @@ type MockState = {
   profile: Profile;
   accountOpen: boolean;
   voiceGranted: boolean;
+  lastCapture: CaptureStatus | null;
 };
 
 const STATE_KEY = "bachatbol.mock";
@@ -83,6 +84,7 @@ function defaultState(): MockState {
     profile: clone(profileComplete) as Profile,
     accountOpen: false,
     voiceGranted: false,
+    lastCapture: null,
   };
 }
 
@@ -99,6 +101,7 @@ function loadState(): MockState {
   if (!state.profile) state.profile = clone(profileComplete) as Profile;
   if (state.accountOpen == null) state.accountOpen = false;
   if (state.voiceGranted == null) state.voiceGranted = false;
+  if (state.lastCapture === undefined) state.lastCapture = null;
   return state;
 }
 
@@ -499,7 +502,10 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
       const size = file instanceof Blob ? file.size : 0;
       const captureId = uuid();
       if (size < 800) {
-        return { capture_id: captureId, state: "done", results: [] } satisfies CaptureStatus;
+        const empty = { capture_id: captureId, state: "done", results: [] } satisfies CaptureStatus;
+        state.lastCapture = empty;
+        saveState(state);
+        return empty;
       }
       const draft: Draft = {
         id: uuid(),
@@ -531,8 +537,17 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
         draft,
         undo_until: null,
       };
-      return { capture_id: captureId, state: "done", results: [result] } satisfies CaptureStatus;
+      const done = { capture_id: captureId, state: "done", results: [result] } satisfies CaptureStatus;
+      state.lastCapture = done;
+      saveState(state);
+      return done;
     });
+  }
+
+  const captureMatch = path.match(/^\/captures\/([^/]+)$/);
+  if (captureMatch && method === "GET") {
+    if (state.lastCapture?.capture_id === captureMatch[1]) return state.lastCapture;
+    throw Object.assign(new Error("NOT_FOUND"), { status: 404 });
   }
 
   if (path === "/speech" && method === "POST") {

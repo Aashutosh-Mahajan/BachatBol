@@ -32,4 +32,31 @@ export function forgetGrant(purpose: Purpose) {
 export function clearGrants() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(KEY);
+  localStorage.removeItem(VOICE_KEY);
+}
+
+const VOICE_KEY = "bachatbol.voiceGrants";
+
+function loadVoice(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const value = JSON.parse(localStorage.getItem(VOICE_KEY) ?? "[]") as unknown;
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function voiceGrantedFor(sessionId: string | null): boolean {
+  return Boolean(sessionId) && loadVoice().includes(sessionId as string);
+}
+
+export function rememberVoiceGrant(sessionId: string | null) {
+  if (typeof window === "undefined" || !sessionId) return;
+  localStorage.setItem(VOICE_KEY, JSON.stringify([...new Set([...loadVoice(), sessionId])]));
+}
+
+export function forgetVoiceGrant(sessionId: string | null) {
+  if (typeof window === "undefined" || !sessionId) return;
+  localStorage.setItem(VOICE_KEY, JSON.stringify(loadVoice().filter((item) => item !== sessionId)));
 }

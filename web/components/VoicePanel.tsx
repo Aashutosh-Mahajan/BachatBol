@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, apiForm, ApiError } from "@/lib/api";
-import { grantedOnThisDevice, rememberGrant } from "@/lib/consentGrants";
+import { rememberGrant, rememberVoiceGrant, voiceGrantedFor } from "@/lib/consentGrants";
+import { getAccountId, getToken, isDemo } from "@/lib/session";
+import { captureVoiceOutcome, stopMediaTracks, voiceSendAllowed, voiceSessionId } from "@/lib/voiceSession";
 import type { CaptureStatus, CaptureVoiceMeta, ConsentRequest, Draft, DraftConfirm, DraftList } from "@/lib/contracts";
 import { t, type Lang } from "@/lib/copy";
 import { formatPaise, toIstIso } from "@/lib/format";
@@ -34,10 +36,36 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
   const tick = useRef<number | null>(null);
   const stopTimer = useRef<number | null>(null);
   const cancelled = useRef(false);
+  const live = useRef(true);
+  const seq = useRef(0);
+  const starting = useRef(false);
+  const originToken = useRef<string | null>(null);
 
   useEffect(() => {
-    return () => stopTracks();
+    live.current = true;
+    const onSession = () => abortCapture();
+    window.addEventListener("bachatbol:session", onSession);
+    return () => {
+      live.current = false;
+      window.removeEventListener("bachatbol:session", onSession);
+      abortCapture();
+    };
   }, []);
+
+  function currentSessionId() {
+    return voiceSessionId(getToken(), getAccountId(), isDemo());
+  }
+
+  function sendAllowed(mySeq: number) {
+    return voiceSendAllowed({
+      originToken: originToken.current,
+      currentToken: getToken(),
+      cancelled: cancelled.current,
+      live: live.current,
+      seq: mySeq,
+      currentSeq: seq.current,
+    });
+  }
 
   function stopTracks() {
     if (tick.current) window.clearInterval(tick.current);
@@ -45,11 +73,27 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
     tick.current = null;
     stopTimer.current = null;
     recorder.current = null;
-    stream.current?.getTracks().forEach((track) => track.stop());
+    stopMediaTracks(stream.current);
     stream.current = null;
   }
 
+  function abortCapture() {
+    cancelled.current = true;
+    seq.current += 1;
+    starting.current = false;
+    chunks.current = [];
+    const active = recorder.current;
+    if (active) {
+      active.onstop = null;
+      active.ondataavailable = null;
+      if (active.state !== "inactive") active.stop();
+    }
+    stopTracks();
+  }
+
   async function allowVoice() {
+    const token = getToken();
+    const sessionId = currentSessionId();
     const body: ConsentRequest = {
       purpose: "sarvam_voice",
       granted: true,
@@ -58,37 +102,55 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
     };
     const key = beginWrite("consents:sarvam_voice", body);
     try {
-      await api("/consents", { method: "POST", body, lang, idempotent: true, idempotencyKey: key });
+      await api("/consents", { method: "POST", body, lang, idempotent: true, idempotencyKey: key, token });
+      if (!live.current || getToken() !== token) return;
       finishWrite("consents:sarvam_voice");
       rememberGrant("sarvam_voice");
+      rememberVoiceGrant(sessionId);
       setPhase("idle");
       setError(null);
     } catch (err) {
+      if (!live.current || getToken() !== token) return;
       setError(err instanceof Error ? err.message : t(lang, "voiceUnavailable"));
     }
   }
 
   async function start() {
+    if (starting.current || recorder.current) return;
+    starting.current = true;
+    cancelled.current = false;
+    const mySeq = ++seq.current;
+    const token = getToken();
+    originToken.current = token;
     setError(null);
     setDrafts([]);
-    if (!grantedOnThisDevice().includes("sarvam_voice")) {
+    if (!voiceGrantedFor(currentSessionId())) {
+      starting.current = false;
       setPhase("consent");
       return;
     }
     if (!navigator.onLine) {
+      starting.current = false;
       setError(t(lang, "voiceOffline"));
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
+      starting.current = false;
       setError(t(lang, "voiceNoMic"));
       return;
     }
     try {
       const media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!sendAllowed(mySeq)) {
+        stopMediaTracks(media);
+        starting.current = false;
+        return;
+      }
       stream.current = media;
       const mime = pickRecorderMime((type) => MediaRecorder.isTypeSupported(type));
       if (!mime) {
         stopTracks();
+        starting.current = false;
         setError(t(lang, "voiceUnavailable"));
         return;
       }
@@ -99,19 +161,22 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
         if (event.data.size > 0) chunks.current.push(event.data);
       };
       next.onstop = () => {
-        void finishRecording(mime);
+        void finishRecording(mime, mySeq);
       };
       recorder.current = next;
       startedAt.current = Date.now();
       setElapsed(0);
       setPhase("recording");
       next.start();
+      starting.current = false;
       tick.current = window.setInterval(() => {
         setElapsed(clampDurationMs(Date.now() - startedAt.current));
       }, 200);
       stopTimer.current = window.setTimeout(() => stop(false), MAX_VOICE_MS);
     } catch (err) {
       stopTracks();
+      starting.current = false;
+      if (!live.current || mySeq !== seq.current) return;
       const name = err instanceof DOMException ? err.name : undefined;
       setError(t(lang, voiceErrorKey({ name })));
       setPhase("idle");
@@ -124,20 +189,39 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
     if (stopTimer.current) window.clearTimeout(stopTimer.current);
     tick.current = null;
     stopTimer.current = null;
-    if (recorder.current && recorder.current.state !== "inactive") recorder.current.stop();
-    else stopTracks();
     if (cancel) {
+      chunks.current = [];
+      const active = recorder.current;
+      if (active) {
+        active.onstop = null;
+        active.ondataavailable = null;
+        if (active.state !== "inactive") active.stop();
+      }
       stopTracks();
       setPhase("idle");
       setElapsed(0);
+      return;
     }
+    if (recorder.current && recorder.current.state !== "inactive") recorder.current.stop();
+    else stopTracks();
   }
 
-  async function finishRecording(mime: string) {
+  async function readCapture(status: CaptureStatus, token: string | null, mySeq: number) {
+    let current = status;
+    for (let attempt = 0; attempt < 20 && current.state === "processing"; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+      if (!sendAllowed(mySeq)) return null;
+      current = await api<CaptureStatus>(`/captures/${current.capture_id}`, { lang, token });
+    }
+    return current;
+  }
+
+  async function finishRecording(mime: string, mySeq: number) {
     const duration = clampDurationMs(Date.now() - startedAt.current);
     const blob = new Blob(chunks.current, { type: mime });
+    const token = originToken.current;
     stopTracks();
-    if (cancelled.current) return;
+    if (!sendAllowed(mySeq)) return;
     if (blob.size < 800 || duration < 400) {
       setError(t(lang, "voiceSilence"));
       setPhase("idle");
@@ -161,21 +245,33 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
     form.append("meta", JSON.stringify(meta));
     const key = beginWrite("captures/voice", { duration, size: blob.size, recorded_at: meta.recorded_at });
     try {
-      const status = await apiForm<CaptureStatus>("/captures/voice", {
+      if (!sendAllowed(mySeq)) return;
+      let status = await apiForm<CaptureStatus>("/captures/voice", {
         form,
         lang,
         idempotencyKey: key,
+        token,
       });
+      if (!sendAllowed(mySeq)) return;
+      status = (await readCapture(status, token, mySeq)) ?? status;
+      if (!sendAllowed(mySeq)) return;
       finishWrite("captures/voice");
-      const found = status.results.map((item) => item.draft).filter((item): item is Draft => Boolean(item));
-      if (found.length === 0) {
+      const outcome = captureVoiceOutcome(status);
+      if (outcome === "processing" || outcome === "failed") {
+        setError(t(lang, outcome === "failed" ? "voiceFailed" : "voiceUnavailable"));
+        setPhase("idle");
+        return;
+      }
+      if (outcome === "silence") {
         setError(t(lang, "voiceSilence"));
         setPhase("idle");
         return;
       }
+      const found = status.results.map((item) => item.draft).filter((item): item is Draft => Boolean(item));
       setDrafts(found);
       setPhase("drafts");
     } catch (err) {
+      if (!sendAllowed(mySeq)) return;
       const status = err instanceof ApiError ? err.status : 0;
       const code = err instanceof Error ? err.message : "";
       setError(t(lang, voiceErrorKey({ status, code, offline: !navigator.onLine })));
@@ -325,13 +421,17 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
                   <div className="amt">{formatPaise(draft.proposed.amount_paise, lang)}</div>
                 </>
               )}
+              <div className="muted">
+                {t(lang, draft.proposed.direction === "credit" ? "voiceMoneyIn" : "voiceMoneyOut")}
+                {draft.reason === "low_confidence" ? ` · ${t(lang, "voiceNotSure")}` : ""}
+              </div>
               <button className="btn" type="button" onClick={() => void confirm(draft)}>
                 {t(lang, "confirm")}
               </button>
               <button className="quiet" type="button" onClick={() => setEditingId(draft.id)}>
                 {t(lang, "voiceEdit")}
               </button>
-              <button className="quiet" type="button" onClick={() => void reject(draft)}>
+              <button className="btn secondary" type="button" onClick={() => void reject(draft)}>
                 {t(lang, "reject")}
               </button>
             </div>

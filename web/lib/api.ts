@@ -45,12 +45,13 @@ export async function api<T>(
     idempotent?: boolean;
     idempotencyKey?: string;
     version?: number;
+    token?: string | null;
   },
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
   };
-  const token = getToken();
+  const token = options.token === undefined ? getToken() : options.token;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
@@ -95,12 +96,13 @@ export async function apiForm<T>(
     form: FormData;
     lang: Lang;
     idempotencyKey: string;
+    token?: string | null;
   },
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
   };
-  const token = getToken();
+  const token = options.token === undefined ? getToken() : options.token;
   if (token) headers.Authorization = `Bearer ${token}`;
   headers["Idempotency-Key"] = options.idempotencyKey;
 
