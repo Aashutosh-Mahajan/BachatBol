@@ -78,10 +78,15 @@ def speak(request, t, body):
     if cap <= 0:
         return reply("SPEND_CAP_REACHED")
     ip = request.client.host if request.client else "unknown"
-    if not allow_request(t.db, "speech:user:" + str(t.user_id), 5) or not allow_request(
-        t.db, "speech:ip:" + sha256(ip.encode()).hexdigest(), 20
-    ):
-        return reply("RATE_LIMITED")
+    # Release shared quota row locks before provider I/O. A failed request
+    # still consumes an attempt, independently of its replay transaction.
+    with request.app.state.settings.connect() as quota_db:
+        if not allow_request(
+            quota_db, "speech:user:" + str(t.user_id), 5
+        ) or not allow_request(
+            quota_db, "speech:ip:" + sha256(ip.encode()).hexdigest(), 20
+        ):
+            return reply("RATE_LIMITED")
     budget = PostgresSpendCapStore(request.app.state.settings, cap)
     with SarvamClient(spend_cap=budget) as client:
         audio, error = client.synthesize_speech_safe(text, language)

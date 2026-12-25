@@ -189,3 +189,58 @@ def test_speech_privacy(client, monkeypatch):
         db.execute("UPDATE users SET is_demo=false")
     assert post("/speech", req).json()["audio_error"] == "CONSENT_REQUIRED"
     assert len(sent) == 1
+
+
+def test_stalled_speech_does_not_block_other_requests(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from api import speech
+
+    pytest.importorskip("services", exc_type=ModuleNotFoundError)
+    settings = Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100000)
+    budget = speech.PostgresSpendCapStore(settings, 100000)
+    entered, release = Event(), Event()
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "100000")
+
+    def stalled(self, text, language):
+        if not entered.is_set():
+            self.spend_cap.reserve(5, "simulated-timeout")
+            entered.set()
+            assert release.wait(15)
+            raise RuntimeError("simulate request rollback after dispatch")
+        return None, "SARVAM_UNAVAILABLE"
+
+    monkeypatch.setattr(speech.SarvamClient, "synthesize_speech_safe", stalled)
+    with TestClient(create_app(settings), raise_server_exceptions=False) as c:
+        headers = login(c)
+
+        def post(path, data):
+            return c.post(
+                path, json=data, headers={**headers, "Idempotency-Key": str(uuid4())}
+            )
+
+        body = example("AffordabilityRequest.headphones")
+        verdict = post("/affordability", body).json()
+        req = {"verdict_id": verdict["verdict_id"], "language": body["language"]}
+        before = budget.spent_today_paise()
+        with ThreadPoolExecutor(3) as workers:
+            first = workers.submit(post, "/speech", req)
+            try:
+                assert entered.wait(5)
+                assert budget.spent_today_paise() == before + 5
+                assert (
+                    workers.submit(post, "/affordability", body)
+                    .result(timeout=4)
+                    .status_code
+                    == 200
+                )
+                second = workers.submit(post, "/speech", req)
+                assert (
+                    second.result(timeout=4).json()["audio_error"]
+                    == "SARVAM_UNAVAILABLE"
+                )
+            finally:
+                release.set()
+            assert first.result().status_code == 500
+        assert speech.PostgresSpendCapStore(settings).spent_today_paise() == before + 5
