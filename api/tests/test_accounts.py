@@ -120,6 +120,10 @@ def test_accounts():
                 "INSERT INTO merchant_rules(user_id,match_key,category) VALUES (%s,'tea','food')",
                 (owner,),
             )
+            db.execute(
+                "INSERT INTO agent_answers(id,user_id,key,request_hash) VALUES (gen_random_uuid(),%s,gen_random_uuid(),'')",
+                (owner,),
+            )
             tables = db.execute(
                 "SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='user_id'"
             ).fetchall()
@@ -127,8 +131,9 @@ def test_accounts():
                 assert db.execute(
                     sql.SQL("SELECT 1 FROM {}").format(sql.Identifier(name))
                 ).fetchone(), name
-            scope = "speech:user:" + str(owner)
-            db.execute("INSERT INTO quota VALUES (%s,now(),1)", (scope,))
+            scopes = [f"speech:user:{owner}", f"agents:user:{owner}"]
+            for scope in scopes:
+                db.execute("INSERT INTO quota VALUES (%s,now(),1)", (scope,))
         assert c.delete(f"/account?account_id={ids[1]}", headers=a).status_code == 204
         assert c.get("/profile", headers=a).status_code == 401
         assert c.delete("/account", headers=a).status_code == 401
@@ -137,7 +142,7 @@ def test_accounts():
             set_owner(db, owner)
             assert not db.execute("SELECT 1 FROM users").fetchone()
             assert not db.execute(
-                "SELECT 1 FROM quota WHERE scope=%s", (scope,)
+                "SELECT 1 FROM quota WHERE scope=ANY(%s)", (scopes,)
             ).fetchone()
             tables = db.execute(
                 "SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='user_id'"

@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: python -m pip install '.[test]'
+      - run: python -m pip install '.[test]' -r agents/graph/requirements.txt
       - name: Create unprivileged test role
         env:
           PGPASSWORD: ephemeral-ci-only

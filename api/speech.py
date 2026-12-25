@@ -49,33 +49,39 @@ def allow_request(db, scope, limit):
     )
 
 
-def speak(request, t, body):
+def say(
+    request,
+    t,
+    *,
+    shown,
+    spoken,
+    language,
+    verify_status,
+    demo_needs_consent=False,
+):
+    """Speak a stored line, sharing consent, hourly limits and the daily cap. Never raises for audio."""
     from hashlib import sha256
 
-    saved, demo, consent = required(
-        t.db.execute(
-            """SELECT v.result,u.is_demo,
+    demo, consent = t.db.execute(
+        """SELECT is_demo,
         EXISTS(SELECT 1 FROM consents WHERE user_id=u.id AND purpose='sarvam_text' AND revoked_at IS NULL)
-        FROM verdicts v JOIN users u ON v.user_id=u.id WHERE v.id=%s AND v.user_id=%s""",
-            (body.verdict_id, t.user_id),
-        ).fetchone()
-    )
-    language = saved.get("language", saved.get("request", {}).get("language", "en-IN"))
-    text = saved.get("spoken") or saved["response"]["reply_text"]
+        FROM users u WHERE id=%s""",
+        (t.user_id,),
+    ).fetchone()
 
     def reply(error, audio=None):
         return m.SpeechResponse(
-            text=text,
+            text=shown,
             language=language,
             audio_url=audio,
             audio_error=error,
             is_recorded=False,
-            verify_status=saved["response"]["verify_status"],
+            verify_status=verify_status,
         )
 
-    if not demo and not consent:
+    if not consent and (not demo or demo_needs_consent):
         return reply("CONSENT_REQUIRED")
-    if not saved.get("spoken") or body.language != language or len(text) > 600:
+    if not spoken or len(spoken) > 600:
         return reply("SARVAM_UNAVAILABLE")
     cap = int(os.getenv("SARVAM_DAILY_CAP_PAISE", "0"))
     if cap <= 0:
@@ -93,10 +99,30 @@ def speak(request, t, body):
             settings.speech_ip_limit,
         ):
             return reply("RATE_LIMITED")
-    budget = PostgresSpendCapStore(request.app.state.settings, cap)
+    budget = PostgresSpendCapStore(settings, cap)
     with SarvamClient(spend_cap=budget) as client:
-        audio, error = client.synthesize_speech_safe(text, language)
+        audio, error = client.synthesize_speech_safe(spoken, language)
     if not audio:
         return reply(error or "SARVAM_UNAVAILABLE")
     mime = "audio/wav" if audio.audio_bytes.startswith(b"RIFF") else "audio/mpeg"
     return reply(None, f"data:{mime};base64,{audio.audio_base64}")
+
+
+def speak(request, t, body):
+    saved = required(
+        t.db.execute(
+            "SELECT result FROM verdicts WHERE id=%s AND user_id=%s",
+            (body.verdict_id, t.user_id),
+        ).fetchone()
+    )[0]
+    language = saved.get("language", saved.get("request", {}).get("language", "en-IN"))
+    spoken = saved.get("spoken") if body.language == language else None
+    return say(
+        request,
+        t,
+        # Same text as before this was shared: the spoken line when there is one.
+        shown=saved.get("spoken") or saved["response"]["reply_text"],
+        spoken=spoken,
+        language=language,
+        verify_status=saved["response"]["verify_status"],
+    )

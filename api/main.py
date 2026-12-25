@@ -4,9 +4,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from .agent_routes import router as agent_router
 from .db import Settings, migrate
 from .errors import register_errors
 from .hosting import origins
+from .insight_routes import router as insight_router
 from .planned_routes import router as planned_router
 from .routes import router
 
@@ -46,6 +48,8 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(planned_router)
+    app.include_router(insight_router)
+    app.include_router(agent_router)
     if configure:
         configure(app)
     # Mount last so web files never shadow registered endpoints.
