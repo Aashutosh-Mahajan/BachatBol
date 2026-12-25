@@ -1,0 +1,7 @@
+{
+  "name": "Emergency fund",
+  "target_paise": 2400000,
+  "target_date": "2027-12-26",
+  "set_aside_per_cycle_paise": 200000,
+  "saved_paise": 0
+}

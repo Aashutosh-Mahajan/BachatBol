@@ -23,6 +23,20 @@ export interface Contracts {
   SpeechRequest?: SpeechRequest;
   SpeechResponse?: SpeechResponse;
   ErrorResponse?: ErrorResponse;
+  BillInput?: BillInput;
+  BillPaid?: BillPaid;
+  Bill?: Bill;
+  BillList?: BillList;
+  GoalInput?: GoalInput;
+  Goal?: Goal;
+  GoalList?: GoalList;
+  ForecastRequest?: ForecastRequest;
+  Forecast?: Forecast;
+  LeakList?: LeakList;
+  Spending?: Spending;
+  AgentAskRequest?: AgentAskRequest;
+  AgentStep?: AgentStep;
+  AgentAnswer?: AgentAnswer;
 }
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
@@ -494,4 +508,303 @@ export interface ErrorBody {
     [k: string]: unknown;
   };
   request_id: string;
+}
+/**
+ * POST /bills and PUT /bills/{id}. A monthly bill keeps the day of due_date:
+ * the 31st falls on the last day of a shorter month, then on the 31st again.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "BillInput".
+ */
+export interface BillInput {
+  name: string;
+  amount_paise: number;
+  due_date: string;
+  repeats: "once" | "monthly";
+}
+/**
+ * POST /bills/{id}/paid. transaction_id links the real payment, so it is counted once.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "BillPaid".
+ */
+export interface BillPaid {
+  paid: boolean;
+  transaction_id: string | null;
+}
+/**
+ * One due date. Paying a monthly bill adds the next month's bill to the list.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "Bill".
+ */
+export interface Bill {
+  id: string;
+  version: number;
+  name: string;
+  amount_paise: number;
+  due_date: string;
+  repeats: "once" | "monthly";
+  status: "upcoming" | "due_today" | "overdue" | "paid";
+  paid_at: string | null;
+  transaction_id: string | null;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "BillList".
+ */
+export interface BillList {
+  items: Bill[];
+}
+/**
+ * POST /goals and PUT /goals/{id}.
+ *
+ * set_aside_per_cycle_paise is kept out of safe-to-spend until payday.
+ * saved_paise is already put away outside the balance. It only shows progress.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "GoalInput".
+ */
+export interface GoalInput {
+  name: string;
+  target_paise: number;
+  target_date: string | null;
+  set_aside_per_cycle_paise: number;
+  saved_paise: number;
+}
+/**
+ * needed_per_cycle_paise: what reaches the target by its date. Null without a future date.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "Goal".
+ */
+export interface Goal {
+  name: string;
+  target_paise: number;
+  target_date: string | null;
+  set_aside_per_cycle_paise: number;
+  saved_paise: number;
+  id: string;
+  version: number;
+  status: "done" | "on_track" | "behind" | "not_possible" | "no_date" | "date_passed";
+  needed_per_cycle_paise: number | null;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "GoalList".
+ */
+export interface GoalList {
+  items: Goal[];
+}
+/**
+ * POST /forecast. A body, not a query, so item names stay out of server logs.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ForecastRequest".
+ */
+export interface ForecastRequest {
+  purchase: ForecastPurchase;
+  language: "en-IN" | "hi-IN" | "bn-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "pa-IN" | "od-IN";
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ForecastPurchase".
+ */
+export interface ForecastPurchase {
+  item: string;
+  price_paise: number;
+  buy_on: string;
+}
+/**
+ * GET /forecast?language= has no purchase. POST /forecast adds one to compare.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "Forecast".
+ */
+export interface Forecast {
+  status: "ok" | "need_info";
+  missing: ("balance" | "fresh_balance" | "next_income_date")[];
+  message_text: string;
+  base: ForecastSeries | null;
+  purchase: ForecastPurchase | null;
+  with_purchase: ForecastSeries | null;
+  income_counted: boolean;
+  as_of: string | null;
+  is_stale: boolean;
+  ledger_version: number;
+}
+/**
+ * Consecutive days, today first. lowest is the first day with the smallest balance.
+ * runs_out_on is the first day that ends below zero, or null.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ForecastSeries".
+ */
+export interface ForecastSeries {
+  days: ForecastDay[];
+  lowest: ForecastPoint;
+  runs_out_on: string | null;
+}
+/**
+ * safe_paise: safe to spend that day if only essentials are spent before it. Null: not known.
+ * balance_paise: expected at the end of the day, after its bills, income and essentials.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ForecastDay".
+ */
+export interface ForecastDay {
+  date: string;
+  safe_paise: number | null;
+  balance_paise: number;
+  bills: ForecastBill[];
+  income_paise: number;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ForecastBill".
+ */
+export interface ForecastBill {
+  bill_id: string;
+  name: string;
+  amount_paise: number;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ForecastPoint".
+ */
+export interface ForecastPoint {
+  date: string;
+  balance_paise: number;
+}
+/**
+ * GET /leaks?language=. Largest yearly cost first. A payment is evidence for one leak only.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "LeakList".
+ */
+export interface LeakList {
+  status: "ok" | "not_enough_data";
+  items: Leak[];
+  total_yearly_paise: number;
+  checked_from: string | null;
+  checked_to: string | null;
+  ledger_version: number;
+}
+/**
+ * Rent, EMI, bills and yearly plans are never leaks. Code writes both texts.
+ *
+ * For price_rise, the cost is only the increase. id stays the same between calls.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "Leak".
+ */
+export interface Leak {
+  id: string;
+  kind: "repeat_autopay" | "price_rise" | "duplicate_subscription" | "small_daily_spends" | "fee";
+  merchant: string | null;
+  finding_text: string;
+  evidence: LeakPayment[];
+  monthly_paise: number;
+  yearly_paise: number;
+  confidence: number;
+  next_step_text: string;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "LeakPayment".
+ */
+export interface LeakPayment {
+  transaction_id: string;
+  event_time: string;
+  merchant: string | null;
+  amount_paise: number;
+}
+/**
+ * GET /spending?language=. This month so far, and last month up to the same day.
+ *
+ * not_enough_data: no payments from last month, so every last_month field is null.
+ * Largest this month first. Code writes finding_text.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "Spending".
+ */
+export interface Spending {
+  status: "ok" | "not_enough_data";
+  this_month_from: string;
+  this_month_to: string;
+  last_month_from: string | null;
+  last_month_to: string | null;
+  items: SpendingCategory[];
+  this_month_total_paise: number;
+  last_month_total_paise: number | null;
+  finding_text: string;
+  ledger_version: number;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "SpendingCategory".
+ */
+export interface SpendingCategory {
+  category:
+    | "food"
+    | "groceries"
+    | "travel"
+    | "bills"
+    | "rent"
+    | "shopping"
+    | "health"
+    | "education"
+    | "entertainment"
+    | "transfer"
+    | "other";
+  this_month_paise: number;
+  last_month_paise: number | null;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "AgentAskRequest".
+ */
+export interface AgentAskRequest {
+  question: string;
+  language: "en-IN" | "hi-IN" | "bn-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "pa-IN" | "od-IN";
+}
+/**
+ * SSE event `step`. Sent when the work really happens, never replayed or made up.
+ *
+ * did_text is written by code: no user text, no amounts, no model output.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "AgentStep".
+ */
+export interface AgentStep {
+  type: "step";
+  seq: number;
+  agent: "planner" | "forecaster" | "leak_detective" | "buy_advisor" | "coach" | "checker";
+  engine: "code" | "sarvam-105b" | "sarvam-prism" | "mayura:v1" | "sarvam-translate:v1";
+  status: "started" | "done" | "failed" | "skipped";
+  did_text: string;
+  ms: number | null;
+}
+/**
+ * SSE event `answer`. Always the last event, exactly one.
+ *
+ * reply_text comes from code, holds every number and fits SpeechResponse. coach_text is model text without numbers.
+ * reduced_reason says why Sarvam's models did not take part; the code answer still stands.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "AgentAnswer".
+ */
+export interface AgentAnswer {
+  type: "answer";
+  answer_id: string;
+  kind: "answer" | "clarify" | "refused";
+  language: "en-IN" | "hi-IN" | "bn-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "pa-IN" | "od-IN";
+  reply_text: string;
+  coach_text: string | null;
+  verify_status: "pass" | "retry_pass" | "fallback";
+  reduced_reason: ("SARVAM_UNAVAILABLE" | "SPEND_CAP_REACHED" | "RATE_LIMITED" | "CONSENT_REQUIRED" | "TIMEOUT") | null;
+  safe_to_spend: SafeToSpend | null;
+  affordability: AffordabilityResponse | null;
+  forecast: Forecast | null;
+  leaks: LeakList | null;
 }

@@ -1,0 +1,20 @@
+{
+  "status": "ok",
+  "items": [
+    {
+      "id": "small_daily_spends:chai-point",
+      "kind": "small_daily_spends",
+      "merchant": "Sample Chai",
+      "finding_text": "Small payments to Sample Chai: ₹480 in the last 30 days.",
+      "evidence": [],
+      "monthly_paise": 48000,
+      "yearly_paise": 576000,
+      "confidence": 0.7,
+      "next_step_text": "Pick a weekly limit for these."
+    }
+  ],
+  "total_yearly_paise": 576000,
+  "checked_from": "2026-10-26",
+  "checked_to": "2026-12-26",
+  "ledger_version": 12
+}

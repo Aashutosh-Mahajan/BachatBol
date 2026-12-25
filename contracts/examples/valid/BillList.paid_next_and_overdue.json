@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "00000000-0000-4000-8000-000000000043",
+      "version": 0,
+      "name": "Phone bill",
+      "amount_paise": 39900,
+      "due_date": "2026-12-20",
+      "repeats": "once",
+      "status": "overdue",
+      "paid_at": null,
+      "transaction_id": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000041",
+      "version": 1,
+      "name": "Rent",
+      "amount_paise": 800000,
+      "due_date": "2026-12-31",
+      "repeats": "monthly",
+      "status": "paid",
+      "paid_at": "2026-12-31T11:00:00+05:30",
+      "transaction_id": "00000000-0000-4000-8000-000000000071"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000042",
+      "version": 0,
+      "name": "Rent",
+      "amount_paise": 800000,
+      "due_date": "2027-01-31",
+      "repeats": "monthly",
+      "status": "upcoming",
+      "paid_at": null,
+      "transaction_id": null
+    }
+  ]
+}

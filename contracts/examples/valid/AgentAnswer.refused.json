@@ -1,0 +1,14 @@
+{
+  "type": "answer",
+  "answer_id": "00000000-0000-4000-8000-000000000099",
+  "kind": "refused",
+  "language": "en-IN",
+  "reply_text": "I cannot move money. I can only read and explain.",
+  "coach_text": null,
+  "verify_status": "pass",
+  "reduced_reason": null,
+  "safe_to_spend": null,
+  "affordability": null,
+  "forecast": null,
+  "leaks": null
+}
