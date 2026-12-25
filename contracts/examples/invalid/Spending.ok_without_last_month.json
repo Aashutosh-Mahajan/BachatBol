@@ -1,0 +1,33 @@
+{
+  "status": "ok",
+  "this_month_from": "2026-12-01",
+  "this_month_to": "2026-12-26",
+  "last_month_from": "2026-11-01",
+  "last_month_to": "2026-11-26",
+  "items": [
+    {
+      "category": "rent",
+      "this_month_paise": 800000,
+      "last_month_paise": 800000
+    },
+    {
+      "category": "food",
+      "this_month_paise": 420000,
+      "last_month_paise": 300000
+    },
+    {
+      "category": "travel",
+      "this_month_paise": 90000,
+      "last_month_paise": 140000
+    },
+    {
+      "category": "entertainment",
+      "this_month_paise": 0,
+      "last_month_paise": 19900
+    }
+  ],
+  "this_month_total_paise": 1310000,
+  "last_month_total_paise": null,
+  "finding_text": "Food is ₹1,200 more than by this day last month.",
+  "ledger_version": 12
+}

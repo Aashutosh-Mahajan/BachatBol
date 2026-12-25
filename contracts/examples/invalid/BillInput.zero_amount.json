@@ -1,0 +1,6 @@
+{
+  "name": "Rent",
+  "amount_paise": 0,
+  "due_date": "2026-12-31",
+  "repeats": "monthly"
+}

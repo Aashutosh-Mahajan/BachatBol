@@ -1,0 +1,8 @@
+{
+  "purchase": {
+    "item": "headphones",
+    "price_paise": 200000,
+    "buy_on": "2026-12-28"
+  },
+  "language": "hi-IN"
+}

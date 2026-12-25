@@ -1,0 +1,11 @@
+{
+  "name": "Trip",
+  "target_paise": 2400000,
+  "target_date": null,
+  "set_aside_per_cycle_paise": 200000,
+  "saved_paise": 0,
+  "id": "00000000-0000-4000-8000-000000000082",
+  "version": 0,
+  "status": "no_date",
+  "needed_per_cycle_paise": 5
+}

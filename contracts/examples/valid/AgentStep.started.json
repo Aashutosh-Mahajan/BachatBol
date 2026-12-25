@@ -1,0 +1,9 @@
+{
+  "type": "step",
+  "seq": 1,
+  "agent": "planner",
+  "engine": "sarvam-105b",
+  "status": "started",
+  "did_text": "Choosing what to check",
+  "ms": null
+}
