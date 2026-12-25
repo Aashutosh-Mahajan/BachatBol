@@ -106,4 +106,6 @@ data: {"type":"answer",...}
 
 ## Languages
 
-`Language` has English and ten Indian languages. Odia is `od-IN` here and in Sarvam's speech, speech-to-text (REST) and translation APIs. Its realtime speech-to-text, Dictate, dubbing and document translation use `or-IN`: convert only in the Sarvam client. A code in the list does not mean the language is ready; see `reviewed_by` in `sentences.json`.
+`Language` has English and ten Indian languages. Odia is `od-IN` here and in Sarvam's speech, speech-to-text (REST) and translation APIs. Its realtime speech-to-text, Dictate, dubbing and document translation use `or-IN`: convert only in the Sarvam client. A code in the list does not mean the language is ready; see `reviewed_by` in `sentences.json`. `months` has month names for every language; day, month, year is the order in all of them.
+
+`python -m contracts.languages` finds lost or changed fields, digits, wrong scripts and copied text. It cannot judge wording, so a fluent person reads every line before `reviewed_by` is filled in.

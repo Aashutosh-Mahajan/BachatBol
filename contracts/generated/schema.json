@@ -2205,6 +2205,29 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "ok"
+              },
+              "purchase": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "with_purchase": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
         }
       ],
       "description": "GET /forecast?language= has no purchase. POST /forecast adds one to compare.",

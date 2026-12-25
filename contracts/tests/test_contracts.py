@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from contracts import models
 from contracts.export import OUT, schema_text
+from contracts.languages import SCRIPT, problems
 
 ROOT = Path(__file__).parents[1]
 VALID = sorted((ROOT / "examples/valid").glob("*.json"))
@@ -98,3 +99,47 @@ def test_leak_total_and_evidence_used_once():
     twice = json.loads(json.dumps(raw))
     twice["items"][1]["evidence"].append(twice["items"][0]["evidence"][0])
     rejects(models.LeakList, twice)
+
+
+LINES = {k: v["hi-IN"] for k, v in SENTENCES["sentences"].items()}
+
+
+@pytest.mark.parametrize("language", SENTENCES["languages"])
+def test_language_passes_the_checks(language):
+    lines = {k: v[language] for k, v in SENTENCES["sentences"].items() if language in v}
+    assert problems(language, lines, SENTENCES["sentences"]) == []
+
+
+@pytest.mark.parametrize("key,text", [
+    ("home_safe_today", "आज आप आराम से खर्च कर सकते हैं।"),  # field lost
+    ("home_safe_today", "आज आप {safe} या {safe} खर्च कर सकते हैं।"),  # field twice
+    ("home_safe_today", "आज आप {सुरक्षित} खर्च कर सकते हैं।"),  # field name translated
+    ("home_safe_today", "आज आप {safe} या 500 खर्च कर सकते हैं।"),
+    ("home_safe_today", "आज आप {safe} या ५०० खर्च कर सकते हैं।"),
+    ("home_safe_today", "आज आप ₹{safe} खर्च कर सकते हैं।"),
+    ("home_safe_today", "आज आप {safe} safely खर्च कर सकते हैं।"),
+    ("home_nothing_left", "আজ খরচ করার মতো টাকা নেই।"),  # Bengali in a Hindi file
+    ("home_nothing_left", "Nothing is safe to spend today."),
+    ("home_nothing_left", ""),
+])
+def test_bad_translation_is_caught(key, text):
+    assert problems("hi-IN", {**LINES, key: text}, SENTENCES["sentences"])
+
+
+def test_missing_line_and_copied_hindi_are_caught():
+    short = dict(LINES)
+    del short["skip"]
+    assert problems("hi-IN", short, SENTENCES["sentences"]) == ["skip: missing"]
+    assert len(problems("mr-IN", LINES, SENTENCES["sentences"])) == len(LINES)
+
+
+def test_every_language_has_month_names():
+    codes = set(models.Language.__args__)
+    assert set(SENTENCES["months"]) == set(SCRIPT) == codes
+    for names in SENTENCES["months"].values():
+        assert len(names) == len(set(names)) == 12
+
+
+def test_every_category_has_a_name():
+    named = {k.removeprefix("category_") for k in SENTENCES["sentences"] if k.startswith("category_")}
+    assert named == set(models.Category.__args__)
