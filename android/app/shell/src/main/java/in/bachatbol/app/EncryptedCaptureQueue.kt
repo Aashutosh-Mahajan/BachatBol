@@ -28,39 +28,63 @@ object EncryptedCaptureQueue {
     private const val KEY_HMAC_SECRET = "hmac_secret_b64"
     const val APPROVED_API_BASE_URL = "https://bachatbol.vercel.app"
 
+    @Volatile
+    private var sharedPrefs: SharedPreferences? = null
+
+    @Volatile
+    private var sharedState: CaptureSessionState? = null
+
     private fun prefs(context: Context): SharedPreferences {
-        val masterKey = MasterKey.Builder(context.applicationContext)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        return EncryptedSharedPreferences.create(
-            context.applicationContext,
-            PREFS_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+        sharedPrefs?.let { return it }
+        return synchronized(this) {
+            sharedPrefs?.let { return@synchronized it }
+            val appCtx = context.applicationContext
+            val masterKey = MasterKey.Builder(appCtx)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                appCtx,
+                PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            ).also { sharedPrefs = it }
+        }
     }
 
-    private fun state(context: Context): CaptureSessionState {
-        val p = prefs(context)
-        val backing = object : KeyValueBacking {
-            override fun getString(key: String, def: String?): String? = p.getString(key, def)
-            override fun getBoolean(key: String, def: Boolean): Boolean = p.getBoolean(key, def)
-            override fun getLong(key: String, def: Long): Long = p.getLong(key, def)
-            override fun edit(): KeyValueBacking.Editor {
-                val e = p.edit()
-                return object : KeyValueBacking.Editor {
-                    override fun putString(key: String, value: String?) = apply { e.putString(key, value) }
-                    override fun putBoolean(key: String, value: Boolean) = apply { e.putBoolean(key, value) }
-                    override fun putLong(key: String, value: Long) = apply { e.putLong(key, value) }
-                    override fun remove(key: String) = apply { e.remove(key) }
-                    override fun apply() = e.apply()
+    /**
+     * Returns the single process-wide CaptureSessionState so @Synchronized methods
+     * serialize listener, worker, and UI/bridge session changes on one lock.
+     */
+    fun state(context: Context): CaptureSessionState {
+        sharedState?.let { return it }
+        return synchronized(this) {
+            sharedState?.let { return@synchronized it }
+            val appCtx = context.applicationContext
+            val p = prefs(appCtx)
+            val backing = object : KeyValueBacking {
+                override fun getString(key: String, def: String?): String? = p.getString(key, def)
+                override fun getBoolean(key: String, def: Boolean): Boolean = p.getBoolean(key, def)
+                override fun getLong(key: String, def: Long): Long = p.getLong(key, def)
+                override fun edit(): KeyValueBacking.Editor {
+                    val e = p.edit()
+                    return object : KeyValueBacking.Editor {
+                        override fun putString(key: String, value: String?) = apply { e.putString(key, value) }
+                        override fun putBoolean(key: String, value: Boolean) = apply { e.putBoolean(key, value) }
+                        override fun putLong(key: String, value: Long) = apply { e.putLong(key, value) }
+                        override fun remove(key: String) = apply { e.remove(key) }
+                        override fun apply() = e.apply()
+                    }
                 }
             }
-        }
-        return CaptureSessionState(backing) {
-            WorkManager.getInstance(context.applicationContext)
-                .cancelUniqueWork(CaptureUploadWorker.WORK_NAME)
+            CaptureSessionState(
+                backing = backing,
+                apiBaseUrlProvider = { APPROVED_API_BASE_URL },
+                onWorkCancel = {
+                    WorkManager.getInstance(appCtx)
+                        .cancelUniqueWork(CaptureUploadWorker.WORK_NAME)
+                }
+            ).also { sharedState = it }
         }
     }
 
@@ -97,18 +121,10 @@ object EncryptedCaptureQueue {
     fun setSession(context: Context, token: String?, ownerId: String?, isDemo: Boolean) =
         state(context).setSession(token, ownerId, isDemo)
     fun getLastCaptureAtMs(context: Context): Long = state(context).getLastCaptureAtMs()
-    fun markCapturedNow(context: Context, epochMs: Long, expectedEpoch: Long? = null) =
-        state(context).markCapturedNow(epochMs, expectedEpoch)
     fun isExactRetryAndRecord(context: Context, eventKey: String): Boolean =
         state(context).isExactRetryAndRecord(eventKey)
     fun enqueue(context: Context, item: QueuedCapture) = state(context).enqueue(item)
     fun listPending(context: Context): List<QueuedCapture> = state(context).listPending()
-    fun removeByKey(context: Context, idempotencyKey: String, expectedEpoch: Long? = null) =
-        state(context).removeByKey(idempotencyKey, expectedEpoch)
-    fun recordConflict(context: Context, item: QueuedCapture, status: Int, expectedEpoch: Long? = null) =
-        state(context).recordConflict(item, status, expectedEpoch)
-    fun recordPermanentError(context: Context, item: QueuedCapture, status: Int, expectedEpoch: Long? = null) =
-        state(context).recordPermanentError(item, status, expectedEpoch)
     fun getConflictCount(context: Context): Int = state(context).getConflictCount()
     fun getPermanentErrorCount(context: Context): Int = state(context).getPermanentErrorCount()
     fun logout(context: Context) = state(context).logout()

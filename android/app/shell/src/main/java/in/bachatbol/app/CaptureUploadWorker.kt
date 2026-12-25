@@ -36,30 +36,9 @@ class CaptureUploadWorker(
     }
 
     override fun doWork(): Result {
-        val ctx = applicationContext
-        val store = object : UploadQueueStore {
-            override fun sessionEpoch(): Long = EncryptedCaptureQueue.getSessionEpoch(ctx)
-            override fun isConsentGranted(): Boolean = EncryptedCaptureQueue.isConsentGranted(ctx)
-            override fun isDemoSession(): Boolean = EncryptedCaptureQueue.isDemoSession(ctx)
-            override fun currentOwnerId(): String? = EncryptedCaptureQueue.getOwnerId(ctx)
-            override fun currentToken(): String? = EncryptedCaptureQueue.getAuthToken(ctx)
-            override fun apiBaseUrl(): String = EncryptedCaptureQueue.getApiBaseUrl()
-            override fun snapshotPending(): List<QueuedCapture> = EncryptedCaptureQueue.listPending(ctx)
-            override fun removePending(idempotencyKey: String, expectedEpoch: Long) =
-                EncryptedCaptureQueue.removeByKey(ctx, idempotencyKey, expectedEpoch)
-            override fun markConflict(item: QueuedCapture, httpStatus: Int, expectedEpoch: Long) {
-                EncryptedCaptureQueue.recordConflict(ctx, item, httpStatus, expectedEpoch)
-            }
-            override fun markPermanentError(item: QueuedCapture, httpStatus: Int, expectedEpoch: Long) {
-                EncryptedCaptureQueue.recordPermanentError(ctx, item, httpStatus, expectedEpoch)
-            }
-            override fun markCapturedNow(expectedEpoch: Long) {
-                EncryptedCaptureQueue.markCapturedNow(ctx, System.currentTimeMillis(), expectedEpoch)
-            }
-        }
-
+        val state = EncryptedCaptureQueue.state(applicationContext)
         val outcome = UploadProcessor.process(
-            store = store,
+            state = state,
             poster = CaptureHttpPoster(::postJson),
             allowRemoteUploadsFlag = BuildConfig.ALLOW_REMOTE_CAPTURE_UPLOADS
         )

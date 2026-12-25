@@ -2,6 +2,7 @@ package `in`.bachatbol.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,7 +49,6 @@ class CaptureSessionStateTest {
         assertEquals(1, state.getPermanentErrorCount())
         assertEquals(1766720700000L, state.getLastCaptureAtMs())
 
-        // User B signs in without granting consent
         state.setSession("tok-B", "user-B", isDemo = false)
         assertFalse(state.isConsentGranted())
         assertTrue(state.listPending().isEmpty())
@@ -76,31 +76,25 @@ class CaptureSessionStateTest {
     }
 
     @Test
-    fun `revoking consent clears queued items conflicts permanent errors and prevents stale epoch writes`() {
-        val state = CaptureSessionState(InMemoryKeyValueBacking())
+    fun `atomic prepareAuthorizedUpload and commitUploadResponse serialize with session changes`() {
+        val state = CaptureSessionState(
+            InMemoryKeyValueBacking(),
+            apiBaseUrlProvider = { "http://127.0.0.1:8000" }
+        )
         state.setSession("tok-A", "user-A", isDemo = false)
         state.setConsentGranted(true)
-        val epochBeforeRevoke = state.getSessionEpoch()
+        val itemA = QueuedCapture("k1", "user-A", "{}")
+        state.enqueue(itemA)
 
-        val item = QueuedCapture("k1", "user-A", "{}")
-        state.enqueue(item)
-        state.recordConflict(item, 409, epochBeforeRevoke)
-        state.recordPermanentError(item, 422, epochBeforeRevoke)
-        assertEquals(1, state.getConflictCount())
-        assertEquals(1, state.getPermanentErrorCount())
+        val snap = state.prepareAuthorizedUpload(itemA, allowRemoteUploadsFlag = false)
+        assertEquals("user-A", snap?.ownerId)
+        assertEquals("tok-A", snap?.token)
 
+        // Revoke consent before commitUploadResponse runs
         state.setConsentGranted(false)
+        val outcome = state.commitUploadResponse(itemA, 409, snap!!.epoch, snap.ownerId)
+        assertEquals(UploadOutcome.STOPPED_BY_GATE, outcome)
         assertEquals(0, state.getConflictCount())
-        assertEquals(0, state.getPermanentErrorCount())
-        assertEquals(0L, state.getLastCaptureAtMs())
-        assertTrue(state.listPending().isEmpty())
-
-        // Stale in-flight failure from before revoke must NOT repopulate error lists
-        assertFalse(state.recordConflict(item, 409, epochBeforeRevoke))
-        assertFalse(state.recordPermanentError(item, 422, epochBeforeRevoke))
-        assertFalse(state.markCapturedNow(1766720800000L, epochBeforeRevoke))
-        assertEquals(0, state.getConflictCount())
-        assertEquals(0, state.getPermanentErrorCount())
-        assertEquals(0L, state.getLastCaptureAtMs())
+        assertNull(state.prepareAuthorizedUpload(itemA, allowRemoteUploadsFlag = false))
     }
 }

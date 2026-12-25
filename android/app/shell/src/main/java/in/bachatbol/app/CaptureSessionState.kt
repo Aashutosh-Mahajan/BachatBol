@@ -18,8 +18,16 @@ interface KeyValueBacking {
     }
 }
 
+data class AuthorizedUploadSnapshot(
+    val epoch: Long,
+    val ownerId: String,
+    val token: String,
+    val apiBaseUrl: String
+)
+
 class CaptureSessionState(
     private val backing: KeyValueBacking,
+    private val apiBaseUrlProvider: () -> String = { EncryptedCaptureQueue.APPROVED_API_BASE_URL },
     private val onWorkCancel: () -> Unit = {}
 ) {
     companion object {
@@ -99,6 +107,74 @@ class CaptureSessionState(
         editor.apply()
     }
 
+    /**
+     * Atomically captures epoch, consent, demo status, ownerId, token, and API URL
+     * under the single state lock so an owner switch cannot pair an old item with a new token.
+     */
+    @Synchronized
+    fun prepareAuthorizedUpload(
+        item: QueuedCapture,
+        allowRemoteUploadsFlag: Boolean
+    ): AuthorizedUploadSnapshot? {
+        if (!isConsentGranted() || isDemoSession()) return null
+        val baseUrl = apiBaseUrlProvider()
+        if (!UploadGate.canUploadCapture(true, allowRemoteUploadsFlag, baseUrl)) return null
+        val ownerId = getOwnerId() ?: return null
+        val token = getAuthToken() ?: return null
+        if (item.ownerId != ownerId) {
+            removeByKeyLocked(item.idempotencyKey)
+            return null
+        }
+        return AuthorizedUploadSnapshot(
+            epoch = getSessionEpoch(),
+            ownerId = ownerId,
+            token = token,
+            apiBaseUrl = baseUrl
+        )
+    }
+
+    /**
+     * Atomically validates that session epoch, consent, demo status, and owner have not changed
+     * while the HTTP request was in flight, then commits the response under the same lock.
+     */
+    @Synchronized
+    fun commitUploadResponse(
+        item: QueuedCapture,
+        httpStatus: Int,
+        expectedEpoch: Long,
+        expectedOwnerId: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): UploadOutcome {
+        if (getSessionEpoch() != expectedEpoch ||
+            !isConsentGranted() ||
+            isDemoSession() ||
+            getOwnerId() != expectedOwnerId ||
+            item.ownerId != expectedOwnerId
+        ) {
+            return UploadOutcome.STOPPED_BY_GATE
+        }
+
+        return when (httpStatus) {
+            200, 201 -> {
+                removeByKeyLocked(item.idempotencyKey)
+                backing.edit().putLong(KEY_LAST_CAPTURE_MS, nowMs).apply()
+                UploadOutcome.DONE
+            }
+            409 -> {
+                removeByKeyLocked(item.idempotencyKey)
+                appendFailed(KEY_CONFLICTS, FailedCapture(item.idempotencyKey, item.ownerId, httpStatus, item.payloadJson))
+                UploadOutcome.DONE
+            }
+            400, 422 -> {
+                removeByKeyLocked(item.idempotencyKey)
+                appendFailed(KEY_PERMANENT_ERRORS, FailedCapture(item.idempotencyKey, item.ownerId, httpStatus, item.payloadJson))
+                UploadOutcome.DONE
+            }
+            401, 403 -> UploadOutcome.AUTH_ERROR
+            else -> UploadOutcome.RETRY
+        }
+    }
+
     @Synchronized
     fun markCapturedNow(epochMs: Long, expectedEpoch: Long? = null): Boolean {
         if (expectedEpoch != null && expectedEpoch != getSessionEpoch()) return false
@@ -146,8 +222,7 @@ class CaptureSessionState(
     @Synchronized
     fun removeByKey(idempotencyKey: String, expectedEpoch: Long? = null) {
         if (expectedEpoch != null && expectedEpoch != getSessionEpoch()) return
-        val remaining = listPending().filterNot { it.idempotencyKey == idempotencyKey }
-        writeQueue(KEY_QUEUE, remaining)
+        removeByKeyLocked(idempotencyKey)
     }
 
     @Synchronized
@@ -171,6 +246,11 @@ class CaptureSessionState(
     @Synchronized
     fun getPermanentErrorCount(): Int =
         runCatching { JSONArray(backing.getString(KEY_PERMANENT_ERRORS, "[]")).length() }.getOrDefault(0)
+
+    private fun removeByKeyLocked(idempotencyKey: String) {
+        val remaining = listPending().filterNot { it.idempotencyKey == idempotencyKey }
+        writeQueue(KEY_QUEUE, remaining)
+    }
 
     private fun canRecordFailure(item: QueuedCapture, expectedEpoch: Long?): Boolean {
         if (expectedEpoch != null && expectedEpoch != getSessionEpoch()) return false
