@@ -5,6 +5,7 @@
  */
 export interface Contracts {
   DemoSession?: DemoSession;
+  AccountSession?: AccountSession;
   Profile?: Profile;
   ConsentRequest?: ConsentRequest;
   CaptureNotification?: CaptureNotification;
@@ -46,6 +47,16 @@ export interface DemoSession {
   token: string;
   expires_at: string;
   is_demo: true;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "AccountSession".
+ */
+export interface AccountSession {
+  account_id: string;
+  token: string;
+  is_demo: false;
+  warning: string;
 }
 /**
  * What the user tells us. next_income_paise is an estimate, never cash in hand.

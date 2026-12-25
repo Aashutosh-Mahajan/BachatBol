@@ -31,7 +31,13 @@ def test_cors(monkeypatch):
     assert ok.headers["access-control-allow-origin"] == origin
     assert "access-control-allow-credentials" not in ok.headers
     assert check(Origin=origin + ".evil").status_code == 400
-    assert check(**{"Access-Control-Request-Method": "DELETE"}).status_code == 400
+    assert check(**{"Access-Control-Request-Method": "PATCH"}).status_code == 400
+    assert (
+        client.options(
+            "/account", headers={**headers, "Access-Control-Request-Method": "DELETE"}
+        ).status_code
+        == 200
+    )
     assert check(**{"Access-Control-Request-Headers": "X-Untrusted"}).status_code == 400
     assert (
         client.get("/openapi.json", headers={"Origin": origin}).headers[

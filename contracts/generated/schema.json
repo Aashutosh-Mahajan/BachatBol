@@ -8,6 +8,9 @@
     "DemoSession": {
       "$ref": "#/$defs/DemoSession"
     },
+    "AccountSession": {
+      "$ref": "#/$defs/AccountSession"
+    },
     "Profile": {
       "$ref": "#/$defs/Profile"
     },
@@ -106,6 +109,39 @@
     }
   },
   "$defs": {
+    "AccountSession": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "format": "uuid",
+          "title": "Account Id",
+          "type": "string"
+        },
+        "token": {
+          "minLength": 43,
+          "title": "Token",
+          "type": "string"
+        },
+        "is_demo": {
+          "const": false,
+          "title": "Is Demo",
+          "type": "boolean"
+        },
+        "warning": {
+          "minLength": 1,
+          "title": "Warning",
+          "type": "string"
+        }
+      },
+      "required": [
+        "account_id",
+        "token",
+        "is_demo",
+        "warning"
+      ],
+      "title": "AccountSession",
+      "type": "object"
+    },
     "AffordabilityRequest": {
       "additionalProperties": false,
       "properties": {
