@@ -176,9 +176,10 @@ def verify_coach_note_en(text: str, verdict: Optional[str]) -> VerificationResul
     reason = _check_common_forbidden(normalized, include_hindi_lexicon=False)
     if reason is not None:
         return VerificationResult(ok=False, reason=reason)
-    if verdict in ("SKIP", "WAIT", "ASK") and _BUY_PHRASES_EN.search(normalized):
+    # Without an explicit verdict, block BOTH buy and skip/wait recommendation phrases.
+    if verdict in ("SKIP", "WAIT", "ASK", None) and _BUY_PHRASES_EN.search(normalized):
         return VerificationResult(ok=False, reason="contradicts_verdict")
-    if verdict == "BUY" and _SKIP_WAIT_PHRASES_EN.search(normalized):
+    if verdict in ("BUY", None) and _SKIP_WAIT_PHRASES_EN.search(normalized):
         return VerificationResult(ok=False, reason="contradicts_verdict")
     return VerificationResult(ok=True)
 
@@ -199,12 +200,12 @@ def verify_coach_note_local(
     reason = _check_common_forbidden(normalized, include_hindi_lexicon=(lang == "hi-IN"))
     if reason is not None:
         return VerificationResult(ok=False, reason=reason)
-    if verdict in ("SKIP", "WAIT", "ASK"):
+    if verdict in ("SKIP", "WAIT", "ASK", None):
         if any(phrase in normalized for phrase in _BUY_PHRASES_HI):
             return VerificationResult(ok=False, reason="contradicts_verdict")
         if _BUY_PHRASES_EN.search(normalized):
             return VerificationResult(ok=False, reason="contradicts_verdict")
-    if verdict == "BUY":
+    if verdict in ("BUY", None):
         if any(phrase in normalized for phrase in _SKIP_WAIT_PHRASES_HI):
             return VerificationResult(ok=False, reason="contradicts_verdict")
         if _SKIP_WAIT_PHRASES_EN.search(normalized):
