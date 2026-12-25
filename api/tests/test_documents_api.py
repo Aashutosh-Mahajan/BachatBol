@@ -42,6 +42,7 @@ class _FakeDocDB:
         self.txns: list[tuple[str, int, str, str | None, datetime]] = []
         self.quotas: dict[str, int] = {}
         self.snapshots: dict[str, dict] = {}
+        self.active_uid: str = ""
         self.committed = 0
         self.owner_resets = 0
 
@@ -135,7 +136,8 @@ class _FakeDocDB:
             self.requests[(str(uid), str(key))] = (old[0], 202, payload.obj if hasattr(payload, "obj") else payload)
             return _FakeResult()
         if s.startswith("SELECT result FROM captures"):
-            cid, uid = str(params[0]), str(params[1])
+            cid = str(params[0])
+            uid = str(params[1]) if len(params) > 1 else self.active_uid
             rec = self.captures.get(cid)
             return _FakeResult((rec[2],) if (rec and rec[0] == uid) else None)
         return _FakeResult()
@@ -165,7 +167,13 @@ def _build_client(db: _FakeDocDB, active: dict[str, str], provider=None, cap_sto
     if provider is not None:
         app.state.document_provider = provider
     app.include_router(documents_router)
-    app.dependency_overrides[current_tenant] = lambda: Tenant(db=db, user_id=active["id"])
+    from api.routes import router as core_router
+    app.include_router(core_router)
+    def _tenant():
+        db.active_uid = active["id"]
+        return Tenant(db=db, user_id=active["id"])
+
+    app.dependency_overrides[current_tenant] = _tenant
     return TestClient(app)
 
 
@@ -410,6 +418,34 @@ def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
                 },
             )
             assert rc2.status_code == 200, label
+
+        # GET /captures/{id} through real Store.status() works for owner
+        cid = body["capture_id"]
+        g_ok = client.get(f"/captures/{cid}", headers=auth)
+        assert g_ok.status_code == 200
+        assert g_ok.json()["capture_id"] == cid
+
+        # Another user gets 404
+        other = client.post("/demo/session").json()["token"]
+        assert client.get(f"/captures/{cid}", headers={"Authorization": f"Bearer {other}"}).status_code == 404
+
+        # Manual capture GET /captures/{id} still returns 200
+        rm = client.post(
+            "/captures/manual",
+            headers={**auth, "Idempotency-Key": str(uuid4())},
+            json={
+                "txn_type": "spend",
+                "direction": "debit",
+                "amount_paise": 5000,
+                "merchant": "Tea",
+                "category": "food",
+                "essential": False,
+                "account_last4": None,
+                "event_time": body["results"][0]["draft"]["proposed"]["event_time"],
+            },
+        )
+        assert rm.status_code == 200
+        assert client.get(f"/captures/{rm.json()['capture_id']}", headers=auth).status_code == 200
 
         # Same key again returns same answer without calling provider again
         r3 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("r.png", _FAKE_PNG, "image/png")})

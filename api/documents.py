@@ -568,15 +568,3 @@ async def capture_statement(
         taken_at=None,
         password=password,
     )
-
-
-@documents_router.get("/captures/{capture_id}", response_model=m.CaptureStatus)
-def get_document_capture(t: Session, capture_id: UUID):
-    """Owner-scoped capture status lookup (404 for missing or another user's capture)."""
-    row = t.db.execute(
-        "SELECT result FROM captures WHERE id=%s AND user_id=%s",
-        (capture_id, t.user_id),
-    ).fetchone()
-    if row is None or row[0] is None:
-        raise ApiError(404, "NOT_FOUND", "Capture not found")
-    return row[0]
