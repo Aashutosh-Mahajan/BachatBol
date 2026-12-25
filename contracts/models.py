@@ -557,9 +557,11 @@ class ForecastPoint(Model):
 
 
 class ForecastSeries(Model):
-    """Consecutive days, today first. lowest is the first day with the smallest balance."""
+    """Consecutive days, today first. lowest is the first day with the smallest balance.
+    runs_out_on is the first day that ends below zero, or null."""
     days: Annotated[list[ForecastDay], Field(min_length=1, max_length=31)]
     lowest: ForecastPoint
+    runs_out_on: Optional[date]
 
     @model_validator(mode="after")
     def _shape(self) -> ForecastSeries:
@@ -568,6 +570,8 @@ class ForecastSeries(Model):
         low = min(self.days, key=lambda d: d.balance_paise)
         if (low.date, low.balance_paise) != (self.lowest.date, self.lowest.balance_paise):
             raise ValueError("lowest must match the days")
+        if self.runs_out_on != next((d.date for d in self.days if d.balance_paise < 0), None):
+            raise ValueError("runs_out_on must match the days")
         return self
 
 
@@ -647,6 +651,52 @@ class LeakList(Model):
         ids = [p.transaction_id for leak in self.items for p in leak.evidence]
         if len(ids) != len(set(ids)):
             raise ValueError("a payment can be evidence only once")
+        return self
+
+
+# ---------- spending ----------
+
+class SpendingCategory(Model):
+    category: Category
+    this_month_paise: NonNegativePaise
+    last_month_paise: Optional[NonNegativePaise]
+
+
+class Spending(Model):
+    """GET /spending?language=. This month so far, and last month up to the same day.
+
+    not_enough_data: no payments from last month, so every last_month field is null.
+    Largest this month first. Code writes finding_text.
+    """
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_when(
+        "status", ["ok"],
+        {"last_month_total_paise": NOT_NULL, "last_month_from": NOT_NULL, "last_month_to": NOT_NULL,
+         "items": {"items": {"properties": {"last_month_paise": NOT_NULL}}}},
+        {"last_month_total_paise": NULL, "last_month_from": NULL, "last_month_to": NULL,
+         "items": {"items": {"properties": {"last_month_paise": NULL}}}}))
+    status: Literal["ok", "not_enough_data"]
+    this_month_from: date
+    this_month_to: date
+    last_month_from: Optional[date]
+    last_month_to: Optional[date]
+    items: list[SpendingCategory]
+    this_month_total_paise: NonNegativePaise
+    last_month_total_paise: Optional[NonNegativePaise]
+    finding_text: Annotated[str, Field(min_length=1, max_length=300)]
+    ledger_version: Count
+
+    @model_validator(mode="after")
+    def _shape(self) -> Spending:
+        last = [i.last_month_paise for i in self.items]
+        fields = [self.last_month_total_paise, self.last_month_from, self.last_month_to, *last]
+        if any((v is not None) != (self.status == "ok") for v in fields):
+            raise ValueError("last month is given only when status is ok")
+        if sum(i.this_month_paise for i in self.items) != self.this_month_total_paise:
+            raise ValueError("this_month_total_paise must be the sum of the items")
+        if self.status == "ok" and sum(last) != self.last_month_total_paise:
+            raise ValueError("last_month_total_paise must be the sum of the items")
+        if len({i.category for i in self.items}) != len(self.items):
+            raise ValueError("each category appears once")
         return self
 
 
@@ -746,5 +796,5 @@ WIRE_MODELS: tuple[type[Model], ...] = (
     AffordabilityRequest, AffordabilityResponse, SpeechRequest, SpeechResponse,
     ErrorResponse,
     BillInput, BillPaid, Bill, BillList, GoalInput, Goal, GoalList,
-    ForecastRequest, Forecast, LeakList, AgentAskRequest, AgentStep, AgentAnswer,
+    ForecastRequest, Forecast, LeakList, Spending, AgentAskRequest, AgentStep, AgentAnswer,
 )

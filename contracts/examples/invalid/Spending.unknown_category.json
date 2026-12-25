@@ -1,0 +1,18 @@
+{
+  "status": "ok",
+  "this_month_from": "2026-12-01",
+  "this_month_to": "2026-12-26",
+  "last_month_from": "2026-11-01",
+  "last_month_to": "2026-11-26",
+  "items": [
+    {
+      "category": "atm",
+      "this_month_paise": 1310000,
+      "last_month_paise": 1259900
+    }
+  ],
+  "this_month_total_paise": 1310000,
+  "last_month_total_paise": 1259900,
+  "finding_text": "Food is ₹1,200 more than by this day last month.",
+  "ledger_version": 12
+}

@@ -1,0 +1,18 @@
+{
+  "status": "not_enough_data",
+  "this_month_from": "2026-12-01",
+  "this_month_to": "2026-12-26",
+  "last_month_from": null,
+  "last_month_to": null,
+  "items": [
+    {
+      "category": "food",
+      "this_month_paise": 420000,
+      "last_month_paise": 1
+    }
+  ],
+  "this_month_total_paise": 420000,
+  "last_month_total_paise": null,
+  "finding_text": "You have spent ₹4,200 this month. There is no earlier month to compare yet.",
+  "ledger_version": 12
+}

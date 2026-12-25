@@ -47,6 +47,7 @@ python -m pytest contracts
 | GET /forecast?language= | | Forecast, without a purchase |
 | POST /forecast | ForecastRequest | Forecast, with and without the purchase |
 | GET /leaks?language= | | LeakList |
+| GET /spending?language= | | Spending |
 | POST /agents/ask | AgentAskRequest | `text/event-stream`: AgentStep, then one AgentAnswer |
 | POST /agents/answers/{answer_id}/speech | none | SpeechResponse |
 
@@ -71,13 +72,18 @@ Any error is an ErrorResponse; `HTTP_STATUS` in `models.py` maps codes to status
 - A linked payment (`transaction_id`) is counted once, not as a bill and again as a spend. `paid: false` takes "paid" back.
 - `set_aside_per_cycle_paise` lowers safe-to-spend. `saved_paise` is outside the balance and never changes it.
 
-## Forecast and leaks
+## Forecast, leaks and spending
 
 - 30 days from today in IST, using the same rules as GET /safe-to-spend. Today's `safe_paise` equals `safe_today_paise`.
 - `balance_paise` is the end of the day, after bills, income and daily essentials. `safe_paise` assumes nothing but essentials is spent before that day. On the day of the purchase it is what is left after it.
 - Income counts only when `income_confirmed` is true, and `income_counted` says so. After payday the next one is taken to be a month later. When a day's safe amount cannot be known, it is null.
 - A leak needs real payments as evidence. Rent, EMI, bills and yearly plans are never leaks. `total_yearly_paise` is the sum of the items.
+- `runs_out_on` is the first day that ends below zero, in each series.
 - All text with numbers comes from code, using `sentences.json`.
+
+- Spending runs from the 1st to today in IST, against the 1st to the same day last month, or that month's last day if it is shorter.
+- It counts successful and pending payments out, essentials included, as `spent_today_paise` does. Self-transfers, ATM, wallet top-ups, card bills and money received are not spending. A refund linked to a payment lowers that payment.
+- A payment without a category is `other`. A category with nothing in one month shows 0 for it.
 
 ## Agent stream
 

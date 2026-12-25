@@ -235,7 +235,8 @@
       "lowest": {
         "date": "2027-01-04",
         "balance_paise": 1800000
-      }
+      },
+      "runs_out_on": null
     },
     "purchase": {
       "item": "headphones",
@@ -464,7 +465,8 @@
       "lowest": {
         "date": "2027-01-04",
         "balance_paise": 1600000
-      }
+      },
+      "runs_out_on": null
     },
     "income_counted": true,
     "as_of": "2026-12-26T09:15:00+05:30",
