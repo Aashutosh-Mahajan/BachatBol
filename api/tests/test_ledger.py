@@ -69,3 +69,45 @@ def test_live_ledger():
         assert (
             client.get("/safe-to-spend", headers=a).json()["safe_today_paise"] == 190000
         )
+
+
+def test_manual_browser_utc_payment_reduces_safe_today():
+    """Match JS Date.toISOString() with millisecond precision and UTC Z."""
+    from datetime import UTC, datetime
+
+    pytest.importorskip("services", exc_type=ModuleNotFoundError)
+    settings = Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100000)
+    with TestClient(create_app(settings)) as client:
+        token = client.post("/demo/session").json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        def budget():
+            response = client.get("/safe-to-spend", headers=headers)
+            return m.SafeToSpend.model_validate(response.json())
+
+        before = budget()
+        assert before.safe_today_paise == 190000
+        event_time = (
+            datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        )
+        response = client.post(
+            "/captures/manual",
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+            json={
+                "txn_type": "spend",
+                "direction": "debit",
+                "amount_paise": 50000,
+                "merchant": "Auto",
+                "category": "travel",
+                "essential": False,
+                "account_last4": None,
+                "event_time": event_time,
+            },
+        )
+        assert response.status_code == 200
+        transaction = m.CaptureResult.model_validate(response.json()).transaction
+        assert transaction.event_time == datetime.fromisoformat(event_time)
+        after = budget()
+        assert after.pool_paise == before.pool_paise - 50000
+        assert after.spent_today_paise == 50000
+        assert after.safe_today_paise == 140000
