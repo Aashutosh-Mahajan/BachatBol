@@ -86,12 +86,14 @@ gcloud run deploy "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --source
   --service-account="$RUN_SA" --allow-unauthenticated \
   --cpu=1 --memory=512Mi --concurrency=20 --min=0 --max=2 --timeout=30 \
   --set-secrets=DATABASE_URL=bachatbol-database-url:1 \
-  --set-env-vars="SARVAM_DAILY_CAP_PAISE=0,ALLOWED_ORIGINS=$WEB_ORIGIN"
+  --set-env-vars="SARVAM_DAILY_CAP_PAISE=0,DIRECT_CLOUD_RUN=1,ALLOWED_ORIGINS=$WEB_ORIGIN"
 export API_URL=$(gcloud run services describe "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --format='value(status.url)')
 curl -fsS "$API_URL/health"
 ```
 
-Add the visitor-limit settings from `api/README.md` to `--set-env-vars` once they are on `main`.
+`DIRECT_CLOUD_RUN=1` makes the hourly limits use the last forwarded address. It is right only while browsers call the
+`run.app` address directly, never behind a Vercel rewrite or a load balancer. The limits themselves are in `api/README.md`.
+
 If Google refuses `--allow-unauthenticated`, the account has a policy against public services. Stop and ask;
 do not work around it.
 
