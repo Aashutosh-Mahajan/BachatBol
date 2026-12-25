@@ -362,3 +362,206 @@ def test_odia_translate_code_normalized_to_od_in() -> None:
         out = client.translate_text("Hold off today.", "en-IN", "or-IN")
     assert out == "ok"
     assert seen_target == ["od-IN"]
+
+
+# ---------- Regression tests for Task 25 review items 1-9 ----------
+
+def test_fix1_price_read_from_question_never_model_arg() -> None:
+    seen_prices: list[int] = []
+    seen_essentials: list[bool] = []
+
+    class CapturingBackend(FakeTeamBackend):
+        def check_affordability(self, user_id, *, item, price_paise, essential, lang):
+            seen_prices.append(price_paise)
+            seen_essentials.append(essential)
+            return super().check_affordability(user_id, item=item, price_paise=price_paise, essential=essential, lang=lang)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={"answers": {"intent": {"probabilities": {"affordability": 0.9}}}})
+        if request.url.path == "/v2/chat/completions":
+            body = json.loads(request.content.decode("utf-8"))
+            if "tools" in body:
+                # Model tries to pass wrong price_paise (25000 = Rs 250) AND string essential "false"
+                return httpx.Response(200, json={
+                    "choices": [{
+                        "message": {
+                            "tool_calls": [{
+                                "id": "c1",
+                                "type": "function",
+                                "function": {
+                                    "name": "check_affordability",
+                                    "arguments": json.dumps({"item": "phone", "price_paise": 25000, "essential": "false"}),
+                                },
+                            }]
+                        }
+                    }]
+                })
+            return httpx.Response(200, json={"choices": [{"message": {"content": "Staying patient protects your monthly plan."}}]})
+        raise AssertionError(request.url.path)
+
+    backend = CapturingBackend()
+    with _make_sarvam_client(handler) as client:
+        events = list(run_agent_team(
+            user_id="u1",
+            question="Can I buy a phone for 25,000 rupees?",
+            language="en-IN",
+            backend=backend,
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    _assert_valid_trace(events)
+    assert seen_prices == [2_500_000]  # Rs 25,000 from question, NOT 25000 from model
+    assert seen_essentials == [False]  # string "false" NEVER becomes True
+
+    # Missing price in question -> asks cleanly without calling solver
+    seen_prices.clear()
+    with _make_sarvam_client(handler) as client:
+        events_no_price = list(run_agent_team(
+            user_id="u1",
+            question="Can I buy a phone?",
+            language="en-IN",
+            backend=backend,
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    ans_no_price = _assert_valid_trace(events_no_price)
+    assert seen_prices == []
+    assert ans_no_price.kind == "clarify"
+
+
+def test_fix3_no_verdict_blocks_buy_and_skip_phrases() -> None:
+    from agents.graph.verifier import verify_coach_note_en, verify_coach_note_local
+
+    assert not verify_coach_note_en("Yes, buy it and enjoy it.", None).ok
+    assert not verify_coach_note_en("Skip this purchase.", None).ok
+    assert not verify_coach_note_local("इसे खरीद लीजिए।", "hi-IN", None).ok
+    assert not verify_coach_note_local("अभी रहने दीजिए।", "hi-IN", None).ok
+    assert verify_coach_note_en("Keeping your bills comfortable matters.", None).ok
+
+
+def test_fix4_coach_receives_verdict_and_result_types() -> None:
+    coach_system_msgs: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={"answers": {"intent": {"probabilities": {"forecast": 0.9}}}})
+        if request.url.path == "/v2/chat/completions":
+            body = json.loads(request.content.decode("utf-8"))
+            if "tools" in body:
+                return httpx.Response(200, json={
+                    "choices": [{"message": {"tool_calls": [{"id": "c1", "type": "function", "function": {"name": "get_forecast", "arguments": "{}"}}]}}]
+                })
+            coach_system_msgs.append(body["messages"][0]["content"])
+            return httpx.Response(200, json={"choices": [{"message": {"content": "Staying steady helps protect your cushion."}}]})
+        raise AssertionError(request.url.path)
+
+    with _make_sarvam_client(handler) as client:
+        events = list(run_agent_team(
+            user_id="u1",
+            question="Show my forecast",
+            language="en-IN",
+            backend=FakeTeamBackend(),
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    _assert_valid_trace(events)
+    assert len(coach_system_msgs) == 1
+    assert "forecast" in coach_system_msgs[0]
+    assert "verdict" in coach_system_msgs[0].lower()
+
+
+def test_fix5_fit_whole_sentences_never_slices_amount() -> None:
+    from agents.team.runner import _fit_whole_sentences
+
+    s1 = "First sentence has Rs 480."
+    s2 = "Second sentence has Rs 990."
+    out = _fit_whole_sentences([s1, s2], max_chars=35)
+    assert out == s1
+    assert "Rs 99" not in out
+
+
+def test_fix6_105b_cost_reserves_from_tokens_and_settles_usage() -> None:
+    from agents.sarvam import estimate_llm_cost_paise
+
+    assert estimate_llm_cost_paise(2600, 1024) == 6  # ceil((2600*1000 + 1024*2500)/1e6) = ceil(5.16) = 6
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": "ok"}}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 50},
+        })
+
+    cap = InMemorySpendCapStore(daily_cap_paise=100)
+    cfg = SarvamConfig(api_key="fake", base_url="https://fake.sarvam.test", max_retries=0)
+    with SarvamClient(cfg, spend_cap=cap, transport=httpx.MockTransport(handler)) as client:
+        client.chat_completion([{"role": "user", "content": "hi"}], max_tokens=1024)
+    # Settled from actual usage (100 in + 50 out -> 1 paisa), not unadjusted reservation.
+    assert cap.spent_today_paise() == estimate_llm_cost_paise(100, 50)
+    assert len(cap._active) == 0
+
+
+def test_fix7_8_9_tool_error_msg_unsupported_lang_skip_and_empty_coach() -> None:
+    # (7) Failed code tool gives outage message, not "did not understand"
+    class FailingBackend(FakeTeamBackend):
+        def get_safe_to_spend(self, user_id, lang):
+            raise RuntimeError("db down")
+
+    events_fail = list(run_agent_team(
+        user_id="u1",
+        question="What is safe?",
+        language="en-IN",
+        backend=FailingBackend(),
+        sarvam=None,
+        consent_flags={},
+    ))
+    ans_fail = _assert_valid_trace(events_fail)
+    assert "did not understand" not in ans_fail.reply_text.lower()
+    assert "not available" in ans_fail.reply_text.lower()
+
+    # (8) Tamil skips coach + Mayura calls completely
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={"answers": {"intent": {"probabilities": {"safe_to_spend": 0.9}}}})
+        return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [{"id": "c1", "type": "function", "function": {"name": "get_safe_to_spend", "arguments": "{}"}}]}}]})
+
+    with _make_sarvam_client(handler) as client:
+        events_ta = list(run_agent_team(
+            user_id="u1",
+            question="Safe today?",
+            language="ta-IN",
+            backend=FakeTeamBackend(),
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    _assert_valid_trace(events_ta)
+    assert "/translate" not in paths
+    assert not any(e.agent == "coach" for e in events_ta[:-1])
+
+    # (9) Empty coach content marks coach step failed
+    call_n = 0
+
+    def handler_empty(request: httpx.Request) -> httpx.Response:
+        nonlocal call_n
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={"answers": {"intent": {"probabilities": {"safe_to_spend": 0.9}}}})
+        call_n += 1
+        if call_n == 1:
+            return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [{"id": "c1", "type": "function", "function": {"name": "get_safe_to_spend", "arguments": "{}"}}]}}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "   "}}]})
+
+    with _make_sarvam_client(handler_empty) as client:
+        events_empty = list(run_agent_team(
+            user_id="u1",
+            question="Safe today?",
+            language="en-IN",
+            backend=FakeTeamBackend(),
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    _assert_valid_trace(events_empty)
+    coach_ends = [e for e in events_empty[:-1] if e.agent == "coach" and e.status != "started"]
+    assert coach_ends and coach_ends[-1].status == "failed"

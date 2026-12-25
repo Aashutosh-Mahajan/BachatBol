@@ -7,6 +7,7 @@ from .client import (
     SarvamClient,
     SarvamConfig,
     SpeechResult,
+    estimate_llm_cost_paise,
     estimate_translate_cost_paise,
     estimate_tts_cost_paise,
 )

@@ -45,9 +45,35 @@ DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS = 200
 # Mayura v1 is Rs 2.00 per 1,000 characters = 200 paise per 1,000 chars.
 DEFAULT_TRANSLATE_PRICE_PAISE_PER_1K_CHARS = 200
 # Conservative pre-call reservations for low-cost token/decision endpoints.
+# Sarvam 105B PAYG: Rs 10 input / Rs 25 output per 1M tokens
+# = 1,000 paise input / 2,500 paise output per 1M tokens.
+DEFAULT_LLM_INPUT_PAISE_PER_1M = 1000
+DEFAULT_LLM_OUTPUT_PAISE_PER_1M = 2500
 DEFAULT_LLM_ESTIMATED_COST_PAISE = 2
 DEFAULT_PRISM_ESTIMATED_COST_PAISE = 1
 DEFAULT_MAX_RETRY_WAIT_S = 2.0
+
+
+def estimate_llm_cost_paise(
+    input_tokens: int,
+    output_tokens: int,
+    *,
+    input_paise_per_1m: int = DEFAULT_LLM_INPUT_PAISE_PER_1M,
+    output_paise_per_1m: int = DEFAULT_LLM_OUTPUT_PAISE_PER_1M,
+) -> int:
+    """Return ceil((input_tokens * in_rate + output_tokens * out_rate) / 1_000_000) paise."""
+    if input_tokens <= 0 and output_tokens <= 0:
+        return 0
+    in_t = max(0, input_tokens)
+    out_t = max(0, output_tokens)
+    return max(1, math.ceil((in_t * input_paise_per_1m + out_t * output_paise_per_1m) / 1_000_000))
+
+
+def _estimate_prompt_tokens(messages: list[dict[str, Any]], tools: Optional[list[dict[str, Any]]]) -> int:
+    """Conservative upper-bound token count (~2 chars/token handles Indic scripts safely)."""
+    import json as _json
+    raw = _json.dumps({"messages": messages, "tools": tools or []}, ensure_ascii=False)
+    return max(1, math.ceil(len(raw) / 2))
 
 
 def estimate_tts_cost_paise(char_count: int, price_paise_per_1k_chars: int = DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS) -> int:
@@ -177,9 +203,10 @@ class SarvamClient:
         method: str,
         path: str,
         *,
-        json_body: dict[str, Any],
         purpose: str,
         estimated_cost_paise: int,
+        json_body: Optional[dict[str, Any]] = None,
+        actual_cost_fn: Optional[Callable[[dict[str, Any]], Optional[int]]] = None,
     ) -> dict[str, Any]:
         api_key = self._require_api_key()
         headers = {
@@ -230,7 +257,12 @@ class SarvamClient:
                         retryable=False,
                         request_id=req_id,
                     )
-                self.spend_cap.settle(reservation, estimated_cost_paise)
+                settled_cost = estimated_cost_paise
+                if actual_cost_fn is not None:
+                    computed = actual_cost_fn(data)
+                    if computed is not None:
+                        settled_cost = computed
+                self.spend_cap.settle(reservation, settled_cost)
                 return data
 
             # Explicit non-2xx HTTP error: safe to release this attempt's reservation.
@@ -439,16 +471,28 @@ class SarvamClient:
         if tools:
             body["tools"] = tools
         cost = (
-            self.config.llm_estimated_cost_paise
+            estimate_llm_cost_paise(_estimate_prompt_tokens(messages, tools), max_tokens)
             if estimated_cost_paise is None
             else estimated_cost_paise
         )
+
+        def _usage_cost(payload: dict[str, Any]) -> Optional[int]:
+            usage = payload.get("usage")
+            if not isinstance(usage, dict):
+                return None
+            p_tok = usage.get("prompt_tokens")
+            c_tok = usage.get("completion_tokens")
+            if isinstance(p_tok, int) and isinstance(c_tok, int) and not isinstance(p_tok, bool) and not isinstance(c_tok, bool):
+                return estimate_llm_cost_paise(p_tok, c_tok)
+            return None
+
         return self._request_json(
             "POST",
             "/v2/chat/completions",
             json_body=body,
             purpose="sarvam_105b",
             estimated_cost_paise=cost,
+            actual_cost_fn=_usage_cost,
         )
 
     def decide_systemone(

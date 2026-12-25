@@ -1,7 +1,16 @@
-"""Read-only tool schemas for Sarvam 105B tool calling + strict dispatcher."""
+"""Read-only tool schemas for Sarvam 105B tool calling + strict dispatcher.
+
+Security invariant: money amounts (`price_paise`) and `essential` are NEVER
+trusted from the model's tool arguments. Code parses the price directly from
+the user's question (integer paise) and defaults `essential` to False unless
+the model sends a real boolean True AND the question mentions an essential item.
+"""
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
+import re
 from typing import Any, Optional
+import unicodedata
 
 from contracts.models import Language
 
@@ -14,7 +23,6 @@ ALLOWED_TEAM_TOOLS: frozenset[str] = frozenset({
     "get_leaks",
 })
 
-# OpenAI-compatible tool definitions passed to Sarvam 105B (`POST /v2/chat/completions`).
 READ_ONLY_TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "type": "function",
@@ -28,15 +36,14 @@ READ_ONLY_TOOL_SCHEMAS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "check_affordability",
-            "description": "Run the Buy or Wait solver for a specific purchase.",
+            "description": "Run the Buy or Wait solver for a purchase mentioned in the question. Code parses the price from the user's text.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "item": {"type": "string", "minLength": 1, "maxLength": 120},
-                    "price_paise": {"type": "integer", "minimum": 1},
                     "essential": {"type": "boolean"},
                 },
-                "required": ["item", "price_paise"],
+                "required": ["item"],
                 "additionalProperties": False,
             },
         },
@@ -45,12 +52,11 @@ READ_ONLY_TOOL_SCHEMAS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "get_forecast",
-            "description": "Get the 30-day cash forecast, optionally comparing a planned purchase.",
+            "description": "Get the 30-day cash forecast, optionally comparing a purchase mentioned in the question.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "item": {"type": "string", "minLength": 1, "maxLength": 120},
-                    "price_paise": {"type": "integer", "minimum": 1},
                     "purchase_date": {"type": "string"},
                 },
                 "additionalProperties": False,
@@ -67,6 +73,78 @@ READ_ONLY_TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
 ]
 
+_PRICE_RE = re.compile(
+    r"(?:₹|\brs\.?\s*|\binr\s*)?"
+    r"(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
+    r"\s*(k|thousand|hazaar|hazar|lakh|lakhs|crore|crores|sau|हज़ार|हजार|लाख|करोड़|करोड|सौ|rupees?|rupaye|रुपये)?\b",
+    re.IGNORECASE,
+)
+
+_MULT_MAP: dict[str, int] = {
+    "k": 1000, "thousand": 1000, "hazaar": 1000, "hazar": 1000, "हज़ार": 1000, "हजार": 1000,
+    "sau": 100, "सौ": 100,
+    "lakh": 100_000, "lakhs": 100_000, "लाख": 100_000,
+    "crore": 10_000_000, "crores": 10_000_000, "करोड़": 10_000_000, "करोड": 10_000_000,
+}
+
+_ESSENTIAL_WORDS: frozenset[str] = frozenset({
+    "essential", "essentials", "grocery", "groceries", "milk", "bread", "rice", "atta",
+    "dal", "vegetables", "veggies", "sabzi", "sabji", "medicine", "medicines", "pharmacy",
+    "doctor", "hospital", "bill", "electricity", "water", "rent", "school",
+    "ज़रूरी", "किराना", "राशन", "दूध", "सब्जी", "सब्ज़ी", "दवाई", "दवा", "डॉक्टर", "अस्पताल", "किराया", "बिल",
+})
+
+
+def _normalize_digits(text: str) -> str:
+    nfc = unicodedata.normalize("NFC", text or "")
+    out: list[str] = []
+    for ch in nfc:
+        if "0" <= ch <= "9":
+            out.append(ch)
+        else:
+            try:
+                out.append(str(unicodedata.digit(ch)))
+            except ValueError:
+                out.append(ch)
+    return "".join(out)
+
+
+def extract_price_from_question(question: str) -> Optional[int]:
+    """Extract a single purchase price in integer paise from user text (never from model).
+
+    Returns None when no price exists or when multiple conflicting prices exist.
+    """
+    normalized = _normalize_digits(question)
+    if len(normalized) > 1000:
+        return None
+    matches: list[int] = []
+    for m in _PRICE_RE.finditer(normalized):
+        raw_num = m.group(1).replace(",", "")
+        suffix = (m.group(2) or "").lower()
+        try:
+            val = Decimal(raw_num)
+            mult = _MULT_MAP.get(suffix, 1)
+            paise = int((val * mult * 100).quantize(Decimal("1")))
+        except (InvalidOperation, OverflowError, ValueError):
+            continue
+        if paise <= 0 or paise > 2**53 - 1:
+            continue
+        # Ignore bare "30" inside "30 day" / "30-day" forecast phrases
+        after = normalized[m.end() :]
+        if re.match(r"^\s*-?\s*(?:day|days|month|months|week|weeks|year|years|दिन|महीने)\b", after, re.IGNORECASE):
+            continue
+        matches.append(paise)
+    if not matches:
+        return None
+    if len(set(matches)) > 1:
+        return None
+    return matches[0]
+
+
+def question_mentions_essential(question: str) -> bool:
+    tokens = {t.lower().strip(".,!?;:\"'()") for t in re.split(r"[\s,.;:!?()\[\]{}\"']+", question or "") if t.strip()}
+    return bool(tokens & _ESSENTIAL_WORDS)
+
 
 def invoke_team_tool(
     backend: TeamBackend,
@@ -75,8 +153,9 @@ def invoke_team_tool(
     *,
     user_id: str,
     lang: Language,
+    question: str,
 ) -> tuple[str, Any]:
-    """Dispatch ONLY allowlisted read-only tools. Returns `(slot_name, result)`."""
+    """Dispatch ONLY allowlisted read-only tools using code-verified arguments."""
     if tool_name not in ALLOWED_TEAM_TOOLS:
         raise PermissionError(f"Tool '{tool_name}' is not allowed")
 
@@ -85,29 +164,37 @@ def invoke_team_tool(
 
     if tool_name == "check_affordability":
         item = str(args.get("item") or "item").strip()[:120] or "item"
-        raw_price = args.get("price_paise")
-        if not isinstance(raw_price, int) or isinstance(raw_price, bool) or raw_price <= 0:
-            raise ValueError("price_paise must be a positive integer")
-        essential = bool(args.get("essential", False))
+        # ALWAYS derive price from user question, NEVER from model args.
+        code_price = extract_price_from_question(question)
+        if code_price is None:
+            raise ValueError("missing_price_in_question")
+        # Accept only real boolean True AND question mentioning an essential item.
+        essential = (args.get("essential") is True) and question_mentions_essential(question)
         return "affordability", backend.check_affordability(
             user_id,
             item=item,
-            price_paise=raw_price,
+            price_paise=code_price,
             essential=essential,
             lang=lang,
         )
 
     if tool_name == "get_forecast":
-        item_opt: Optional[str] = str(args["item"]).strip()[:120] if isinstance(args.get("item"), str) and args["item"].strip() else None
-        raw_price = args.get("price_paise")
-        price_opt = raw_price if isinstance(raw_price, int) and not isinstance(raw_price, bool) and raw_price > 0 else None
-        date_opt = args.get("purchase_date") if isinstance(args.get("purchase_date"), str) else None
-        return "forecast", backend.get_forecast(
-            user_id,
-            lang=lang,
-            item=item_opt if price_opt else None,
-            price_paise=price_opt if item_opt else None,
-            purchase_date=date_opt if (item_opt and price_opt) else None,
+        item_opt: Optional[str] = (
+            str(args["item"]).strip()[:120]
+            if isinstance(args.get("item"), str) and args["item"].strip()
+            else None
         )
+        # Only pass a purchase comparison when code verified the price in the question.
+        code_price = extract_price_from_question(question) if item_opt else None
+        date_opt = args.get("purchase_date") if isinstance(args.get("purchase_date"), str) else None
+        if item_opt and code_price is not None:
+            return "forecast", backend.get_forecast(
+                user_id,
+                lang=lang,
+                item=item_opt,
+                price_paise=code_price,
+                purchase_date=date_opt,
+            )
+        return "forecast", backend.get_forecast(user_id, lang=lang)
 
     return "leaks", backend.get_leaks(user_id, lang)
