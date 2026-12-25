@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import bn from "../lib/i18n/bn-IN.json" with { type: "json" };
 import gu from "../lib/i18n/gu-IN.json" with { type: "json" };
 import kn from "../lib/i18n/kn-IN.json" with { type: "json" };
@@ -45,3 +46,7 @@ assert.equal(t("ta-IN", "hasToLast").includes("₹"), false);
 assert.equal(t("ta-IN", "headLowest").includes("₹"), false);
 
 console.log("languages test passed");
+
+// Both request helpers tell the server which language to answer errors in.
+const client = readFileSync(new URL("../lib/api.ts", import.meta.url), "utf8");
+assert.equal(client.match(/Language: options\.lang,/g)?.length, 2);
