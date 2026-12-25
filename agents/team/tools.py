@@ -78,7 +78,7 @@ _PRICE_RE = re.compile(
     r"([₹]|(?<![A-Za-z])(?:rs\.?|inr)\s*)?"
     r"(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
     r"(?:\s*(k|hundred|thousand|hazaar|hazar|lakh|lakhs|crore|crores|sau|हज़ार|हजार|लाख|करोड़|करोड|सौ)(?![\w\u0900-\u0963]))?"
-    r"(?:\s*(rupees?|rupaye|rupaya|रुपये|रुपया|रुपए)(?![\w\u0900-\u0963]))?"
+    r"(?:\s*(rs\.?|inr|rupees?|rupaye|rupaya|रुपये|रुपया|रुपए)(?![\w\u0900-\u0963]))?"
     r"(?![A-Za-z0-9\u0900-\u0963])",
     re.IGNORECASE,
 )
@@ -91,10 +91,20 @@ _MULT_MAP: dict[str, int] = {
 }
 
 _FOREIGN_OR_SIGN_BEFORE_RE = re.compile(r"(?:[\$€£\-]|\b(?:usd|eur|gbp|dollars?|euros?|pounds?)\s*)$", re.IGNORECASE)
-_NON_PRICE_BEFORE_RE = re.compile(r"\b(?:iphone|ipad|pixel|galaxy|oneplus|model|version|size|room|bus|sector|platform)\s*$", re.IGNORECASE)
+_NON_PRICE_BEFORE_RE = re.compile(
+    r"\b(?:iphone|ipad|pixel|galaxy|oneplus|redmi|mi|note|series|model|version|size|room|bus|sector|platform)"
+    r"(?:\s+[A-Za-z]{1,8}){0,2}\s*$",
+    re.IGNORECASE,
+)
+_YEAR_BEFORE_RE = re.compile(r"\b(?:in|by|from|since|until|before|after)\s*$", re.IGNORECASE)
+_PRICE_CUE_BEFORE_RE = re.compile(
+    r"(?:\b(?:for|at|costs?|priced?\s+at|worth)\s*|@\s*)$",
+    re.IGNORECASE,
+)
 _NON_PRICE_AFTER_RE = re.compile(
     r"^\s*(?:%|percent|pct|off|"
     r"inch|inches|in|cm|mm|m|km|kg|kgs|g|gm|gms|gram|grams|ml|l|litre|litres|liter|liters|gb|tb|mb|hz|mah|"
+    r"w|watt|watts|kw|cc|hp|ton|tons|volt|volts|amp|amps|rpm|btu|px|fps|"
     r"day|days|week|weeks|month|months|year|years|hr|hrs|hour|hours|min|mins|am|pm|"
     r"installment|installments|emi|emis|people|persons|tickets?|दिन|महीने|साल|"
     r"usd|eur|gbp|dollars?|euros?|pounds?|"
@@ -180,6 +190,11 @@ def extract_price_from_question(question: str) -> Optional[int]:
         if _NON_PRICE_BEFORE_RE.search(before):
             continue
         if _NON_PRICE_AFTER_RE.match(after):
+            continue
+        if _YEAR_BEFORE_RE.search(before) and 1900 <= val <= 2100 and val == int(val):
+            continue
+        if _PRICE_CUE_BEFORE_RE.search(before):
+            marked.append(paise)
             continue
         unmarked.append(paise)
 

@@ -123,18 +123,23 @@ def _extract_chat_content(response: dict[str, Any]) -> Optional[str]:
 
 
 _BUYING_QUESTION_RE = re.compile(
-    r"\b(?:buy|purchase|afford|worth\s+buying|kharid|khareed|lun|lena)\b|खरीद|लूँ",
+    r"\b(?:buy|purchase|afford|worth\s+buying|kharid|khareed|lun|lena)\b|खरीद|लूँ|लूं|लेना|ले\s+सक",
+    re.IGNORECASE,
+)
+_BUYING_WITH_PRICE_RE = re.compile(
+    r"\b(?:get|take|le\s+lu|le\s+lun|loon)\b|लूं",
     re.IGNORECASE,
 )
 
 
-def _keyword_fallback_tools(question: str) -> list[tuple[str, dict[str, Any]]]:
+def _keyword_fallback_tools(question: str, lang: Language = "en-IN") -> list[tuple[str, dict[str, Any]]]:
     lower = question.lower()
     planned: list[tuple[str, dict[str, Any]]] = []
     price = extract_price_from_question(question)
     is_buying = bool(_BUYING_QUESTION_RE.search(question))
-    if price is not None and is_buying:
-        planned.append(("check_affordability", {"item": "item"}))
+    is_buying_with_price = price is not None and (is_buying or bool(_BUYING_WITH_PRICE_RE.search(question)))
+    if is_buying_with_price:
+        planned.append(("check_affordability", {"item": render_sentence("spoken_item", lang)}))
     elif is_buying and price is None:
         return []
     if any(w in lower for w in ("forecast", "next month", "30 day", "upcoming", "future", "पूर्वानुमान", "आगे")):
@@ -189,9 +194,7 @@ def _build_code_reply(
         if leaks.items:
             parts.append(leaks.items[0].finding_text)
         else:
-            parts.append(
-                "अभी कोई बड़ा खर्च रिसाव नहीं मिला।" if lang == "hi-IN" else "No recurring leaks found right now."
-            )
+            parts.append(render_sentence("leaks_none", lang))
     if parts:
         fitted = _fit_whole_sentences(parts, MAX_REPLY_CHARS)
         if fitted:
@@ -199,7 +202,7 @@ def _build_code_reply(
     if missing_price:
         return render_sentence("please_clarify", lang)
     if tool_failed:
-        return render_sentence("outage_ai", lang)
+        return render_sentence("numbers_unavailable", lang)
     return render_sentence("please_clarify", lang)
 
 
@@ -278,7 +281,7 @@ def run_agent_team(
         reduced_reason = "CONSENT_REQUIRED" if not consented else "SARVAM_UNAVAILABLE"
         s, t0 = started("planner", "code", "Selecting read-only tools locally")
         yield s
-        planned_tools = _keyword_fallback_tools(question)
+        planned_tools = _keyword_fallback_tools(question, language)
         yield ended("planner", "code", "done", "Selected read-only tools locally", t0)
     else:
         prism_route: Optional[str] = None
@@ -327,7 +330,11 @@ def run_agent_team(
         if not planned_tools:
             if prism_route == "affordability":
                 price = extract_price_from_question(question)
-                planned_tools = [("check_affordability", {"item": "item"})] if price is not None else []
+                planned_tools = (
+                    [("check_affordability", {"item": render_sentence("spoken_item", language)})]
+                    if price is not None
+                    else []
+                )
             elif prism_route == "forecast":
                 planned_tools = [("get_forecast", {})]
             elif prism_route == "leaks":
@@ -335,7 +342,7 @@ def run_agent_team(
             elif prism_route == "multi":
                 planned_tools = [("get_forecast", {}), ("get_leaks", {})]
             else:
-                planned_tools = _keyword_fallback_tools(question)
+                planned_tools = _keyword_fallback_tools(question, language)
 
     # 3. Execute specialist code agents.
     results: dict[str, Any] = {}

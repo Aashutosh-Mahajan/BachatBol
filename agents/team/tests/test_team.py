@@ -517,7 +517,7 @@ def test_fix7_8_9_tool_error_msg_unsupported_lang_skip_and_empty_coach() -> None
     ))
     ans_fail = _assert_valid_trace(events_fail)
     assert "did not understand" not in ans_fail.reply_text.lower()
-    assert "not available" in ans_fail.reply_text.lower()
+    assert "could not be loaded" in ans_fail.reply_text.lower()
 
     # (8) Tamil skips coach + Mayura calls completely
     paths: list[str] = []
@@ -674,3 +674,127 @@ def test_buying_fallback_no_consent_105b_down_and_prism_down() -> None:
     ans_ask = _assert_valid_trace(ev_ask)
     assert ans_ask.kind == "clarify"
     assert ans_ask.affordability is None
+
+
+def test_task32_seven_price_questions() -> None:
+    from agents.team.tools import extract_price_from_question
+
+    # Four non-prices must return None
+    assert extract_price_from_question("Can I buy a 1000 W mixer?") is None
+    assert extract_price_from_question("Should I buy a 250 cc bike?") is None
+    assert extract_price_from_question("Can I afford a trip in 2027?") is None
+    assert extract_price_from_question("Can I buy a Galaxy A 550?") is None
+
+    # Three valid prices must return exact paise
+    assert extract_price_from_question("Can I buy Redmi Note 13 for 18,000?") == 1_800_000
+    assert extract_price_from_question("Can I buy an AC 1.5 ton at 35000?") == 3_500_000
+    assert extract_price_from_question("Can I buy a 25,000rs phone?") == 2_500_000
+
+
+def test_task32_hindi_outages_spoken_item_and_get_with_price() -> None:
+    from agents.graph.templates import render_sentence
+
+    seen: list[tuple[str, int]] = []
+
+    class RecordingBackend(FakeTeamBackend):
+        def check_affordability(self, user_id, *, item, price_paise, essential, lang):
+            seen.append((item, price_paise))
+            return super().check_affordability(
+                user_id, item=item, price_paise=price_paise, essential=essential, lang=lang
+            )
+
+    backend = RecordingBackend()
+    hi_q = "क्या मैं 25,000 रुपये का फोन खरीद सकता हूँ?"
+
+    # 1) Hindi 105B down with Prism affordability -> spoken_item hi-IN
+    def handler_105b_down(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={"answers": {"intent": {"probabilities": {"affordability": 0.95}}}})
+        return httpx.Response(503, json={"message": "down"})
+
+    with _make_sarvam_client(handler_105b_down) as client:
+        ev_hi_105b = list(run_agent_team(
+            user_id="u1",
+            question=hi_q,
+            language="hi-IN",
+            backend=backend,
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    assert _assert_valid_trace(ev_hi_105b).affordability is not None
+    assert seen[-1] == (render_sentence("spoken_item", "hi-IN"), 2_500_000)
+
+    # 2) Hindi Prism down -> keyword fallback with spoken_item hi-IN
+    def handler_prism_down(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={"message": "down"})
+
+    with _make_sarvam_client(handler_prism_down) as client:
+        ev_hi_prism = list(run_agent_team(
+            user_id="u1",
+            question=hi_q,
+            language="hi-IN",
+            backend=backend,
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    assert _assert_valid_trace(ev_hi_prism).affordability is not None
+    assert seen[-1] == (render_sentence("spoken_item", "hi-IN"), 2_500_000)
+
+    # 3) "Should I get headphones for 2000" -> check_affordability with spoken_item en-IN
+    ev_get_price = list(run_agent_team(
+        user_id="u1",
+        question="Should I get headphones for 2000",
+        language="en-IN",
+        backend=backend,
+        sarvam=None,
+        consent_flags={"sarvam_text": False},
+    ))
+    assert _assert_valid_trace(ev_get_price).affordability is not None
+    assert seen[-1] == (render_sentence("spoken_item", "en-IN"), 200_000)
+
+    # 4) "get my balance" -> unaffected (safe_to_spend only, not affordability)
+    count_before = len(seen)
+    ev_get_bal = list(run_agent_team(
+        user_id="u1",
+        question="get my balance",
+        language="en-IN",
+        backend=backend,
+        sarvam=None,
+        consent_flags={"sarvam_text": False},
+    ))
+    ans_bal = _assert_valid_trace(ev_get_bal)
+    assert ans_bal.safe_to_spend is not None
+    assert ans_bal.affordability is None
+    assert len(seen) == count_before
+
+
+def test_task32_sentences_from_contract() -> None:
+    from agents.graph.templates import render_sentence
+
+    class EmptyLeaksAndFailingBackend(FakeTeamBackend):
+        def get_leaks(self, user_id, lang):
+            return super().get_leaks(user_id, lang).model_copy(update={"items": [], "total_yearly_paise": 0})
+
+    ev_leaks = list(run_agent_team(
+        user_id="u1",
+        question="Find my leaks",
+        language="en-IN",
+        backend=EmptyLeaksAndFailingBackend(),
+        sarvam=None,
+        consent_flags={"sarvam_text": False},
+    ))
+    assert _assert_valid_trace(ev_leaks).reply_text == render_sentence("leaks_none", "en-IN")
+
+    class BrokenSafeBackend(FakeTeamBackend):
+        def get_safe_to_spend(self, user_id, lang):
+            raise RuntimeError("db down")
+
+    ev_fail = list(run_agent_team(
+        user_id="u1",
+        question="What is my safe to spend?",
+        language="en-IN",
+        backend=BrokenSafeBackend(),
+        sarvam=None,
+        consent_flags={"sarvam_text": False},
+    ))
+    assert _assert_valid_trace(ev_fail).reply_text == render_sentence("numbers_unavailable", "en-IN")
