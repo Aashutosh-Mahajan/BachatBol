@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { formatWaitDate } from "@/lib/calendar";
 import { missingLabel, t } from "@/lib/copy";
 import type { AffordabilityRequest, AffordabilityResponse, SpeechResponse } from "@/lib/contracts";
+import { parseRupeesToPaise } from "@/lib/amount";
 import { formatPaise } from "@/lib/format";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
@@ -29,12 +30,6 @@ export default function BuyPage() {
   );
 }
 
-function rupeesToPaise(value: string): number | null {
-  const trimmed = value.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
-  const [rupees, frac = ""] = trimmed.split(".");
-  return Number(rupees) * 100 + Number((frac + "00").slice(0, 2));
-}
 
 function Buy() {
   const lang = useLang();
@@ -77,7 +72,7 @@ function Buy() {
 
   async function ask(event?: FormEvent, preset?: AffordabilityRequest) {
     event?.preventDefault();
-    const price_paise = preset?.price_paise ?? rupeesToPaise(price);
+    const price_paise = preset?.price_paise ?? parseRupeesToPaise(price);
     const askedItem = preset?.item ?? item.trim();
     const askedEssential = preset?.essential ?? essential;
     if (!askedItem || price_paise == null) {

@@ -13,7 +13,8 @@
     "test:retry": "node --experimental-strip-types scripts/retry-key.test.mjs",
     "test:ist": "node --experimental-strip-types scripts/ist-time.test.mjs",
     "test:strip": "node --experimental-strip-types scripts/calendar-strip.test.mjs",
-    "test:bridge": "node --experimental-strip-types scripts/native-bridge.test.mjs"
+    "test:bridge": "node --experimental-strip-types scripts/native-bridge.test.mjs",
+    "test:amount": "node --experimental-strip-types scripts/amount-parse.test.mjs"
   },
   "dependencies": {
     "next": "15.5.9",

@@ -5,6 +5,7 @@ import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { CaptureManual, Draft, DraftConfirm, DraftList } from "@/lib/contracts";
+import { parseRupeesToPaise } from "@/lib/amount";
 import { formatPaise, toIstIso } from "@/lib/format";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
@@ -48,9 +49,7 @@ function Review() {
     const typed = amountById[draft.id];
     const amount_paise =
       draft.proposed.amount_paise ??
-      (typed && /^\d+(\.\d{1,2})?$/.test(typed)
-        ? Number(typed.split(".")[0]) * 100 + Number(((typed.split(".")[1] ?? "") + "00").slice(0, 2))
-        : null);
+      (typed ? parseRupeesToPaise(typed) : null);
     if (amount_paise == null) {
       setError(lang === "hi-IN" ? "रकम लिखें।" : "Enter the amount.");
       return;

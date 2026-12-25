@@ -6,6 +6,7 @@ import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { CaptureManual, CaptureResult } from "@/lib/contracts";
+import { parseRupeesToPaise } from "@/lib/amount";
 import { toIstIso } from "@/lib/format";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
@@ -31,13 +32,6 @@ export default function AddPage() {
   );
 }
 
-function rupeesToPaise(value: string): number | null {
-  const trimmed = value.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
-  const [rupees, frac = ""] = trimmed.split(".");
-  return Number(rupees) * 100 + Number((frac + "00").slice(0, 2));
-}
-
 function AddForm() {
   const lang = useLang();
   const router = useRouter();
@@ -57,7 +51,7 @@ function AddForm() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const amount_paise = rupeesToPaise(amount);
+    const amount_paise = parseRupeesToPaise(amount);
     if (amount_paise == null || amount_paise <= 0) {
       setError(lang === "hi-IN" ? "रकम सही लिखें।" : "Enter a valid amount.");
       return;
