@@ -14,13 +14,10 @@ Max vocabulary entries: 50 user shop names.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
 import json
 import math
-import re
 import time
 from typing import Any, Callable, Optional, Sequence
-import unicodedata
 
 import httpx
 
@@ -80,18 +77,6 @@ _EXT_FOR_MIME: dict[str, str] = {
     "audio/webm": "webm",
 }
 
-_FALLBACK_PRICE_RE = re.compile(
-    r"(?:₹|\brs\.?\s*|\binr\s*)?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
-    r"(?:\s*(k|hundred|thousand|hazaar|hazar|lakh|crore|sau|हज़ार|हजार|लाख|करोड़|सौ)(?![\w\u0900-\u0963]))?",
-    re.IGNORECASE,
-)
-_MULT_MAP: dict[str, int] = {
-    "k": 1000, "hundred": 100, "thousand": 1000, "hazaar": 1000, "hazar": 1000,
-    "हज़ार": 1000, "हजार": 1000, "sau": 100, "सौ": 100,
-    "lakh": 100_000, "लाख": 100_000, "crore": 10_000_000, "करोड़": 10_000_000,
-}
-
-
 def estimate_dictate_cost_paise(duration_s: float) -> int:
     """Return ceil(duration_s * 50 / 60) in integer paise."""
     if duration_s <= 0:
@@ -99,29 +84,29 @@ def estimate_dictate_cost_paise(duration_s: float) -> int:
     return math.ceil((duration_s * DICTATE_PRICE_PAISE_PER_MIN) / 60)
 
 
-def _default_extract_price(question: str) -> Optional[int]:
-    """Use agents.team.tools.extract_price_from_question when present, else local fallback."""
+def _safe_duration_s(raw: Any) -> float:
+    """Return finite positive float duration, or 0.0 for any invalid/non-finite value."""
+    if isinstance(raw, bool):
+        return 0.0
+    if isinstance(raw, (int, float)):
+        val = float(raw)
+        return val if math.isfinite(val) and val > 0 else 0.0
+    if isinstance(raw, str):
+        try:
+            val = float(raw.strip())
+        except (ValueError, OverflowError):
+            return 0.0
+        return val if math.isfinite(val) and val > 0 else 0.0
+    return 0.0
+
+
+def _load_real_price_extractor() -> Optional[Callable[[str], Optional[int]]]:
+    """Load the canonical price extractor from agents.team.tools, or return None."""
     try:
         from agents.team.tools import extract_price_from_question  # type: ignore[import-not-found]
-        return extract_price_from_question(question)
+        return extract_price_from_question
     except Exception:
-        pass
-
-    norm = "".join(
-        str(unicodedata.digit(ch)) if not ("0" <= ch <= "9") and ch.isdigit() else ch
-        for ch in unicodedata.normalize("NFC", question or "")
-    )
-    matches: list[int] = []
-    for m in _FALLBACK_PRICE_RE.finditer(norm):
-        raw_num = m.group(1).replace(",", "")
-        mult_w = (m.group(2) or "").lower()
-        try:
-            paise = int((Decimal(raw_num) * _MULT_MAP.get(mult_w, 1) * 100).quantize(Decimal("1")))
-        except (InvalidOperation, OverflowError, ValueError):
-            continue
-        if paise >= 100:
-            matches.append(paise)
-    return matches[-1] if len(set(matches)) == 1 else (matches[-1] if matches else None)
+        return None
 
 
 def _build_vocabulary_entries(shop_names: Optional[Sequence[str]]) -> list[dict[str, str]]:
@@ -178,7 +163,7 @@ class DictateClient:
         self.config = config or SarvamConfig.from_env()
         self.spend_cap = spend_cap or InMemorySpendCapStore(daily_cap_paise=0)
         self._sleep = sleep_fn
-        self._extract_price = price_extractor or _default_extract_price
+        self._extract_price = price_extractor
         self._http = httpx.Client(
             base_url=self.config.base_url.rstrip("/"),
             timeout=self.config.timeout_s,
@@ -291,7 +276,7 @@ class DictateClient:
                     )
 
                 usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
-                reported_duration = float(usage.get("audio_duration_s") or 0.0)
+                reported_duration = _safe_duration_s(usage.get("audio_duration_s"))
                 degraded = payload.get("degraded")
                 # Per docs: degraded clips are not billed.
                 actual_paise = (
@@ -305,9 +290,31 @@ class DictateClient:
                 raw_transcript = str(payload.get("transcript") or "").strip()
                 silence = (cleaned_text == "" and raw_transcript == "")
 
-                text_price = None if silence else self._extract_price(cleaned_text)
-                transcript_price = None if silence else self._extract_price(raw_transcript)
-                amount_unsure = text_price != transcript_price
+                text_price: Optional[int] = None
+                transcript_price: Optional[int] = None
+                extractor_failed = False
+
+                if not silence:
+                    extractor = self._extract_price or _load_real_price_extractor()
+                    if extractor is None:
+                        extractor_failed = True
+                    else:
+                        try:
+                            text_price = extractor(cleaned_text) if cleaned_text else None
+                            transcript_price = extractor(raw_transcript) if raw_transcript else None
+                        except Exception:
+                            text_price = None
+                            transcript_price = None
+                            extractor_failed = True
+
+                empty_text_with_transcript = (not silence and cleaned_text == "" and raw_transcript != "")
+                degraded_with_amount = (degraded is not None and (text_price is not None or transcript_price is not None))
+                amount_unsure = (
+                    extractor_failed
+                    or empty_text_with_transcript
+                    or degraded_with_amount
+                    or (text_price != transcript_price)
+                )
 
                 raw_corr = payload.get("corrections")
                 corrections = [c for c in raw_corr if isinstance(c, dict)] if isinstance(raw_corr, list) else []
