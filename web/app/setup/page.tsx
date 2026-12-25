@@ -3,12 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ProfileForm } from "@/components/ProfileForm";
+import { RecoveryCodeCard } from "@/components/RecoveryCodeCard";
 import { Shell, useLang } from "@/components/Shell";
 import { BillsScreen } from "@/app/bills/screen";
 import { GoalsScreen } from "@/app/goals/screen";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import { billsStillUncounted, loadBills } from "@/lib/insights";
+import { NEED_FRESH_RECOVERY_KEY, SHOW_INITIAL_RECOVERY_KEY, rt } from "@/lib/recovery";
 import { useInsight } from "@/lib/useInsight";
 import { useSession } from "@/lib/useSession";
 import type { Profile } from "@/lib/contracts";
@@ -39,7 +41,23 @@ function Setup() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [billsRound, setBillsRound] = useState(0);
+  const [showRecovery, setShowRecovery] = useState(false);
+  const [recovered, setRecovered] = useState(false);
   const bills = useInsight(() => loadBills(lang), `${lang}:${session?.version ?? 0}:${billsRound}`);
+
+  useEffect(() => {
+    const needFresh = sessionStorage.getItem(NEED_FRESH_RECOVERY_KEY) === "1";
+    const showInit = sessionStorage.getItem(SHOW_INITIAL_RECOVERY_KEY) === "1";
+    if (needFresh) {
+      sessionStorage.removeItem(NEED_FRESH_RECOVERY_KEY);
+      setRecovered(true);
+      setShowRecovery(true);
+    } else if (showInit) {
+      sessionStorage.removeItem(SHOW_INITIAL_RECOVERY_KEY);
+      setRecovered(false);
+      setShowRecovery(true);
+    }
+  }, []);
 
   useEffect(() => {
     void api<Profile>("/profile", { lang })
@@ -49,6 +67,18 @@ function Setup() {
 
   return (
     <div className="page side">
+      {showRecovery && session?.demo === false ? (
+        <RecoveryCodeCard
+          lang={lang}
+          autoFetch
+          title={recovered ? rt(lang, "recoveredTitle") : undefined}
+          hint={recovered ? rt(lang, "recoveredHint") : undefined}
+          onSaved={() => {
+            setShowRecovery(false);
+            if (recovered) router.push("/home/");
+          }}
+        />
+      ) : null}
       <div className="tile pale">
         <h2 className="q">
           {t(lang, "setupTitle")}

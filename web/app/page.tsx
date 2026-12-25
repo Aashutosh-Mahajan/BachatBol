@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { RecoveryStartForm } from "@/components/RecoveryStartForm";
 import { Shell, useLang } from "@/components/Shell";
+import { SHOW_INITIAL_RECOVERY_KEY } from "@/lib/recovery";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { AccountSession } from "@/lib/account";
@@ -94,6 +96,7 @@ function Landing() {
       nativeSetSession(session.token, false, session.account_id);
       setSaved(false);
       setReplaceAsk(false);
+      sessionStorage.setItem(SHOW_INITIAL_RECOVERY_KEY, "1");
       router.push("/setup/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
@@ -133,6 +136,7 @@ function Landing() {
                 {replaceAsk ? t(lang, "replaceAccountConfirm") : t(lang, "useOwnNumbers")}
               </button>
             ) : null}
+            <RecoveryStartForm lang={lang} disabled={busy} onRecovered={() => router.push("/setup/")} />
             {replaceAsk ? <p className="warn">{t(lang, "replaceAccount")}</p> : null}
             {expired ? <p className="warn">{t(lang, saved ? "sessionExpiredSaved" : "sessionExpired")}</p> : null}
             {error ? <p className="warn">{error}</p> : null}
