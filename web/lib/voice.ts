@@ -1,4 +1,5 @@
-export const MAX_VOICE_MS = 30_000;
+// The server refuses clips over 30 s, and MP4 recorders add a little padding. Stop one second early.
+export const MAX_VOICE_MS = 29_000;
 
 const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/aac"];
 

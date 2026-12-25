@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { clampDurationMs, pickRecorderMime, voiceErrorKey } from "../lib/voice.ts";
+import { readFileSync } from "node:fs";
+import { MAX_VOICE_MS, clampDurationMs, formatTimer, pickRecorderMime, voiceErrorKey } from "../lib/voice.ts";
 
 assert.equal(pickRecorderMime((type) => type === "audio/webm;codecs=opus"), "audio/webm;codecs=opus");
 assert.equal(pickRecorderMime((type) => type === "audio/mp4"), "audio/mp4");
@@ -7,8 +8,19 @@ assert.equal(pickRecorderMime(() => false), null);
 
 assert.equal(clampDurationMs(0), 0);
 assert.equal(clampDurationMs(12_400), 12_400);
-assert.equal(clampDurationMs(30_000), 30_000);
-assert.equal(clampDurationMs(45_000), 30_000);
+
+// The server refuses clips over 30 s, so the mic must stop before that and say so.
+assert.equal(MAX_VOICE_MS, 29_000);
+assert.equal(clampDurationMs(29_000), 29_000);
+assert.equal(clampDurationMs(45_000), 29_000);
+assert.equal(formatTimer(MAX_VOICE_MS), "0:29");
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const hints = read("../lib/copy.ts").match(/voiceHint: ".*"/g);
+assert.equal(hints.length, 2);
+for (const hint of hints) assert.match(hint, / 29 /);
+const panel = read("../components/VoicePanel.tsx");
+assert.match(panel, /setTimeout\(\(\) => stop\(false\), MAX_VOICE_MS\)/);
+assert.match(panel, /\{formatTimer\(MAX_VOICE_MS\)\}/);
 
 assert.equal(voiceErrorKey({ name: "NotAllowedError" }), "voiceBlocked");
 assert.equal(voiceErrorKey({ name: "NotFoundError" }), "voiceNoMic");

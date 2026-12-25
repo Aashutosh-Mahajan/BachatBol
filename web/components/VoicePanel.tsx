@@ -382,7 +382,7 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
       ) : null}
       {phase === "recording" ? (
         <p className="voice-timer" aria-live="polite">
-          {t(lang, "voiceRecording")} {formatTimer(elapsed)} / 0:30
+          {t(lang, "voiceRecording")} {formatTimer(elapsed)} / {formatTimer(MAX_VOICE_MS)}
         </p>
       ) : null}
       {phase === "sending" ? <p className="muted">{t(lang, "voiceSending")}</p> : null}
