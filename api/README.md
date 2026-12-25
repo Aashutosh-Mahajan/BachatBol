@@ -61,7 +61,7 @@ Demo sessions expire after 24 hours. Expiry blocks access, but the server does n
 
 ## Separate web and API hosts
 
-Set PORT (default 8000) and ALLOWED_ORIGINS to comma-separated exact browser origins such as https://demo.example without trailing slashes. Empty disables cross-origin access. The web build needs NEXT_PUBLIC_API_BASE set to the direct API origin. GET and POST use bearer authentication without cookies. Successful speech audio_url is a data URI containing base64 WAV or MPEG. Playback needs no second request. Allow data: in media-src if setting a content security policy.
+Set PORT (default 8000) and ALLOWED_ORIGINS to comma-separated exact browser origins such as https://demo.example without trailing slashes. Empty disables cross-origin access. The web build needs NEXT_PUBLIC_API_BASE set to the direct API origin. GET, POST and PUT use bearer authentication without cookies. Successful speech audio_url is a data URI containing base64 WAV or MPEG. Playback needs no second request. Allow data: in media-src if setting a content security policy.
 
 Only enable DIRECT_CLOUD_RUN=1 for direct run.app traffic after verifying ingress. This requires K_SERVICE and assumes Google appends the visitor as the rightmost X-Forwarded-For address. Missing or malformed final entries share one fallback bucket. Otherwise the socket peer is used. Never use this mode behind Vercel rewrites or an external load balancer. Google documents a different two-address suffix for external load balancers (https://cloud.google.com/load-balancing/docs/https). The direct service suffix still needs confirmation on the target host.
 

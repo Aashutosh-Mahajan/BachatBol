@@ -20,6 +20,12 @@ def test_cors(monkeypatch):
     def check(**extra):
         return client.options("/captures/manual", headers={**headers, **extra})
 
+    assert (
+        client.options(
+            "/profile", headers={**headers, "Access-Control-Request-Method": "PUT"}
+        ).status_code
+        == 200
+    )
     ok = check()
     assert ok.status_code == 200
     assert ok.headers["access-control-allow-origin"] == origin

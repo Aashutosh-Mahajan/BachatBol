@@ -209,3 +209,18 @@ def test_speech_bucket(settings, client):
         assert allow_request(db, scope, 1)
         assert not allow_request(db, scope, 1)
         assert allow_request(db, scope + "other", 1)
+
+
+def test_ipv6_demo_quota(settings, monkeypatch):
+    monkeypatch.setenv("DIRECT_CLOUD_RUN", "1")
+    monkeypatch.setenv("K_SERVICE", "demo")
+    prefix = uuid4().int & 0xFFFFFFFF
+    with TestClient(create_app(Settings(settings.database_url, demo_limit=8))) as app:
+
+        def attempt(i):
+            addr = f"2001:db8:{prefix >> 16:x}:{prefix & 65535:x}::{i:x}"
+            return app.post(
+                "/demo/session", headers={"X-Forwarded-For": addr}
+            ).status_code
+
+        assert [attempt(i) for i in range(1, 11)] == [200] * 8 + [429] * 2
