@@ -15,6 +15,8 @@ class Settings:
     speech_ip_limit: int = 300
     speech_user_limit: int = 5
     account_limit: int = 5
+    agent_user_limit: int = 20
+    agent_ip_limit: int = 300
 
     @classmethod
     def from_env(cls):
@@ -26,6 +28,8 @@ class Settings:
             int(os.getenv("SPEECH_PER_IP_PER_HOUR", cls.speech_ip_limit)),
             int(os.getenv("SPEECH_PER_USER_PER_HOUR", cls.speech_user_limit)),
             int(os.getenv("ACCOUNTS_PER_HOUR", cls.account_limit)),
+            int(os.getenv("AGENTS_PER_USER_PER_HOUR", cls.agent_user_limit)),
+            int(os.getenv("AGENTS_PER_IP_PER_HOUR", cls.agent_ip_limit)),
         )
 
     def connect(self):

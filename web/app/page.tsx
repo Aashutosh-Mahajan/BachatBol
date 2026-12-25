@@ -4,10 +4,19 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
-import { formatLongDate, formatWeekday } from "@/lib/calendar";
 import { t } from "@/lib/copy";
+import type { AccountSession } from "@/lib/account";
 import type { DemoSession } from "@/lib/contracts";
-import { setSession } from "@/lib/session";
+import { nativeSetSession } from "@/lib/native";
+import {
+  clearPrivateAccount,
+  getPrivateAccountId,
+  getPrivateToken,
+  hasPrivateAccount,
+  restorePrivateSession,
+  setDemoSession,
+  setSession,
+} from "@/lib/session";
 
 export default function LandingPage() {
   return (
@@ -23,13 +32,23 @@ function Landing() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [replaceAsk, setReplaceAsk] = useState(false);
 
   useEffect(() => {
-    if (sessionStorage.getItem("bachatbol.sessionExpired") === "1") {
+    const ended = sessionStorage.getItem("bachatbol.sessionExpired") === "1";
+    if (ended) {
       sessionStorage.removeItem("bachatbol.sessionExpired");
       setExpired(true);
     }
-  }, []);
+    const hasSaved = hasPrivateAccount();
+    setSaved(hasSaved);
+    if (hasSaved && !ended) {
+      restorePrivateSession();
+      nativeSetSession(getPrivateToken(), false, getPrivateAccountId());
+      router.replace("/home/");
+    }
+  }, [router]);
 
   async function tryDemo() {
     setBusy(true);
@@ -37,7 +56,8 @@ function Landing() {
     setExpired(false);
     try {
       const session = await api<DemoSession>("/demo/session", { method: "POST", lang });
-      setSession(session.token, session.is_demo);
+      setDemoSession(session.token);
+      nativeSetSession(session.token, true, null);
       router.push("/home/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
@@ -46,25 +66,82 @@ function Landing() {
     }
   }
 
+  function openSaved() {
+    if (!restorePrivateSession()) return;
+    nativeSetSession(getPrivateToken(), false, getPrivateAccountId());
+    router.push("/home/");
+  }
+
+  async function useOwnNumbers() {
+    if (hasPrivateAccount() && !expired) {
+      openSaved();
+      return;
+    }
+    if (hasPrivateAccount() && expired && !replaceAsk) {
+      setReplaceAsk(true);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setExpired(false);
+    try {
+      if (hasPrivateAccount()) clearPrivateAccount();
+      const session = await api<AccountSession>("/account", {
+        method: "POST",
+        lang,
+      });
+      setSession(session.token, false, session.account_id);
+      nativeSetSession(session.token, false, session.account_id);
+      setSaved(false);
+      setReplaceAsk(false);
+      router.push("/setup/");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (saved && !expired) {
+    return <p className="muted">{t(lang, "loading")}</p>;
+  }
+
   return (
-    <>
-      <div className="cal">
-        <div className="under" />
-        <div className="leaf">
-          <div className="day">
-            <span>{formatWeekday(lang)}</span>
-            <span>{formatLongDate(lang)}</span>
-          </div>
-          <div className="today">
+    <div className="start">
+      <section className="tile pale">
             <p className="tagline">{t(lang, "tagline")}</p>
-            <button className="btn" type="button" onClick={tryDemo} disabled={busy}>
-              {busy ? t(lang, "loading") : t(lang, "tryDemo")}
-            </button>
-            {expired ? <p className="warn">{t(lang, "sessionExpired")}</p> : null}
+            {saved ? (
+              <button className="btn" type="button" onClick={openSaved} disabled={busy}>
+                {t(lang, "openAccount")}
+              </button>
+            ) : (
+              <button className="btn" type="button" onClick={tryDemo} disabled={busy}>
+                {busy ? t(lang, "loading") : t(lang, "tryDemo")}
+              </button>
+            )}
+            {saved ? (
+              <button className="btn secondary" type="button" onClick={tryDemo} disabled={busy}>
+                {t(lang, "tryDemo")}
+              </button>
+            ) : (
+              <button className="btn secondary" type="button" onClick={useOwnNumbers} disabled={busy}>
+                {t(lang, "useOwnNumbers")}
+              </button>
+            )}
+            {saved && expired ? (
+              <button className="btn secondary" type="button" onClick={() => void useOwnNumbers()} disabled={busy}>
+                {replaceAsk ? t(lang, "replaceAccountConfirm") : t(lang, "useOwnNumbers")}
+              </button>
+            ) : null}
+            {replaceAsk ? <p className="warn">{t(lang, "replaceAccount")}</p> : null}
+            {expired ? <p className="warn">{t(lang, saved ? "sessionExpiredSaved" : "sessionExpired")}</p> : null}
             {error ? <p className="warn">{error}</p> : null}
-          </div>
-        </div>
+      </section>
+      <div className="start-bars" aria-hidden="true">
+        {[100, 98, 96, 68, 66, 65, 64, 62, 61, 60].map((height, index) => (
+          <i key={height} className={index > 2 ? "striped" : ""} style={{ height: `${height}%` }} />
+        ))}
       </div>
-    </>
+    </div>
   );
 }

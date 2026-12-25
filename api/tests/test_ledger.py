@@ -41,6 +41,9 @@ def test_live_ledger():
                 profile.balance_as_of + timedelta(minutes=9, seconds=59)
             ).isoformat(),
         }
+        history = {
+            t["id"] for t in client.get("/transactions", headers=a).json()["items"]
+        }
         first = client.post("/captures/manual", json=body, headers=a)
         tx = m.CaptureResult.model_validate(first.json()).transaction
         assert (
@@ -57,15 +60,21 @@ def test_live_ledger():
         )
         assert after.pool_paise == initial.pool_paise - 74000
         url = f"/transactions/{tx.id}"
+
+        def own():
+            # Without the invented payments every demo starts with.
+            items = client.get("/transactions", headers=a).json()["items"]
+            return [t["id"] for t in items if t["id"] not in history]
+
         assert client.get(url, headers=b).status_code == 404
         assert client.get(url, headers=a).json()["transaction"]["amount_paise"] == 74000
-        assert len(client.get("/transactions", headers=a).json()["items"]) == 1
+        assert own() == [str(tx.id)]
         undo = client.post(
             url + "/undo",
             headers={**a, "Idempotency-Key": str(uuid4()), "If-Match": str(tx.version)},
         )
         assert m.TransactionDetail.model_validate(undo.json()).transaction.deleted_at
-        assert client.get("/transactions", headers=a).json()["items"] == []
+        assert own() == []
         assert (
             client.get("/safe-to-spend", headers=a).json()["safe_today_paise"] == 190000
         )

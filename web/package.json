@@ -12,7 +12,15 @@
     "lint": "next lint",
     "test:retry": "node --experimental-strip-types scripts/retry-key.test.mjs",
     "test:ist": "node --experimental-strip-types scripts/ist-time.test.mjs",
-    "test:strip": "node --experimental-strip-types scripts/calendar-strip.test.mjs"
+    "test:strip": "node --experimental-strip-types scripts/calendar-strip.test.mjs",
+    "test:bridge": "node --experimental-strip-types scripts/native-bridge.test.mjs",
+    "test:chart": "node --experimental-strip-types scripts/forecast-chart.test.mjs",
+    "test:amount": "node --experimental-strip-types scripts/amount-parse.test.mjs",
+    "test:guard": "node --experimental-strip-types scripts/session-guard.test.mjs",
+    "test:reload": "node --experimental-strip-types scripts/session-reload.test.mjs",
+    "test:voice": "node --experimental-strip-types scripts/voice-record.test.mjs",
+    "test:voice-session": "node --experimental-strip-types scripts/voice-session.test.mjs",
+    "test:sentence": "node --experimental-strip-types scripts/sentence-case.test.mjs"
   },
   "dependencies": {
     "next": "15.5.9",

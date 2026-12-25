@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import io
 import json
+import os
+import sys
 from types import SimpleNamespace
 from uuid import uuid4
+import wave
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -13,6 +17,21 @@ import pytest
 from api.errors import ApiError, register_errors
 from api.session import Tenant, current_tenant
 from api.voice import VOICE_MAX_BYTES, voice_router
+
+
+def _make_wav(duration_s: float = 1.0, sample_rate: int = 1000) -> bytes:
+    buf = io.BytesIO()
+    frames = max(1, int(duration_s * sample_rate))
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(b"\x00\x00" * frames)
+    return buf.getvalue()
+
+
+_WAV_1S = _make_wav(1.0)
+_WAV_1S_ALT = _make_wav(1.2)
 
 
 class _FakeResult:
@@ -24,20 +43,53 @@ class _FakeResult:
 
 
 class _FakeDB:
-    """Minimal in-memory tenant-scoped DB matching api.voice SQL queries."""
-
     def __init__(self) -> None:
         self.consents: dict[tuple[str, str], bool] = {}
         self.requests: dict[tuple[str, str], tuple[bytes, int, dict]] = {}
-        self.captures: dict[str, tuple[str, dict]] = {}  # capture_id -> (owner_id, payload)
+        self.captures: dict[str, tuple[str, dict]] = {}
         self.drafts: list[dict] = []
         self.quotas: dict[str, int] = {}
+        self.snapshots: dict[str, dict] = {}
+        self.committed = 0
+
+    def commit(self) -> None:
+        self.committed += 1
+
+    def cursor(self, row_factory=None):
+        class _Cur:
+            def execute(self, sql, params=()):
+                return _FakeResult({
+                    "language": "en-IN",
+                    "balance_paise": 3_000_000,
+                    "balance_as_of": datetime.now(timezone.utc),
+                    "next_income_date": None,
+                    "next_income_paise": None,
+                    "income_confirmed": False,
+                    "buffer_paise": 0,
+                    "daily_essentials_paise": 40_000,
+                })
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        return _Cur()
 
     def execute(self, sql: str, params=()):
         s = " ".join(sql.split())
-        if "pg_advisory_xact_lock" in s:
+        if "pg_advisory_xact_lock" in s or "set_config('app.user_id'" in s:
             return _FakeResult((1,))
-        if s.startswith("SELECT id FROM users") or "FROM users" in s:
+        if s.startswith("DELETE FROM requests"):
+            self.requests.pop((str(params[0]), str(params[1])), None)
+            return _FakeResult()
+        if s.startswith("SELECT ledger_snapshot FROM accounts"):
+            return _FakeResult((self.snapshots.get(str(params[0]), {}),))
+        if s.startswith("UPDATE accounts SET ledger_snapshot="):
+            self.snapshots[str(params[1])] = params[0].obj if hasattr(params[0], "obj") else params[0]
+            return _FakeResult()
+        if "FROM users" in s:
             return _FakeResult((1,))
         if "FROM accounts" in s:
             return _FakeResult((str(params[0]),))
@@ -45,8 +97,7 @@ class _FakeDB:
             uid = str(params[0])
             return _FakeResult((self.consents.get((uid, "sarvam_voice"), False),))
         if s.startswith("SELECT request_hash, status_code, response FROM requests"):
-            row = self.requests.get((str(params[0]), str(params[1])))
-            return _FakeResult(row)
+            return _FakeResult(self.requests.get((str(params[0]), str(params[1]))))
         if s.startswith("INSERT INTO quota"):
             scope, limit = str(params[0]), int(params[1])
             used = self.quotas.get(scope, 0)
@@ -84,9 +135,7 @@ class _FakeDB:
         if s.startswith("SELECT result FROM captures"):
             cid, uid = str(params[0]), str(params[1])
             rec = self.captures.get(cid)
-            if rec is None or rec[0] != uid:
-                return _FakeResult(None)
-            return _FakeResult((rec[1],))
+            return _FakeResult((rec[1],) if (rec and rec[0] == uid) else None)
         return _FakeResult()
 
     def __enter__(self):
@@ -109,15 +158,11 @@ def _build_app(db: _FakeDB, active_user: dict[str, str], processor=None) -> Test
     if processor is not None:
         app.state.voice_processor = processor
     app.include_router(voice_router)
-
-    def _override_tenant():
-        return Tenant(db=db, user_id=active_user["id"])
-
-    app.dependency_overrides[current_tenant] = _override_tenant
+    app.dependency_overrides[current_tenant] = lambda: Tenant(db=db, user_id=active_user["id"])
     return TestClient(app)
 
 
-def _meta(duration_ms: int = 4000) -> str:
+def _meta(duration_ms: int = 1000) -> str:
     return json.dumps({
         "duration_ms": duration_ms,
         "language_hint": "en-IN",
@@ -129,82 +174,107 @@ def _meta(duration_ms: int = 4000) -> str:
 def test_voice_requires_consent_even_for_demo(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
     db = _FakeDB()
-    user = {"id": str(uuid4())}
-    client = _build_app(db, user, processor=lambda *a: [])
+    client = _build_app(db, {"id": str(uuid4())}, processor=lambda *a: [])
     res = client.post(
         "/captures/voice",
         headers={"Idempotency-Key": str(uuid4())},
         data={"meta": _meta()},
-        files={"file": ("clip.webm", b"fake-audio", "audio/webm")},
+        files={"file": ("clip.wav", _WAV_1S, "audio/wav")},
     )
     assert res.status_code == 403
     assert res.json()["error"]["code"] == "CONSENT_REQUIRED"
 
 
-def test_voice_rejects_too_long_wrong_type_empty_url_and_oversize(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_voice_rejects_too_long_wrong_type_empty_url_oversize_and_unverifiable_webm(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
     db = _FakeDB()
     uid = str(uuid4())
     db.consents[(uid, "sarvam_voice")] = True
     client = _build_app(db, {"id": uid}, processor=lambda *a: [])
 
-    # Too long (>30s)
-    r_long = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta(31_000)}, files={"file": ("a.webm", b"abc", "audio/webm")})
-    assert r_long.status_code == 422
+    # Meta too long (>30s)
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta(31_000)}, files={"file": ("a.wav", _WAV_1S, "audio/wav")}).status_code == 422
 
     # Wrong MIME type
-    r_mime = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.mp4", b"abc", "video/mp4")})
-    assert r_mime.status_code == 415
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.mp4", b"abc", "video/mp4")}).status_code == 415
 
     # Empty file
-    r_empty = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.webm", b"", "audio/webm")})
-    assert r_empty.status_code == 422
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.wav", b"", "audio/wav")}).status_code == 422
 
     # URL disguised as audio
-    r_url = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.webm", b"https://evil.example/a.wav", "audio/webm")})
-    assert r_url.status_code == 422
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.wav", b"https://evil.example/a.wav", "audio/wav")}).status_code == 422
 
-    # Real WAV header claiming 35s even though client meta claims 4s -> rejected server-side
-    import io, wave
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(1000)
-        wf.writeframes(b"\x00\x00" * 35_000)
-    r_wav_long = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta(4_000)}, files={"file": ("long.wav", buf.getvalue(), "audio/wav")})
-    assert r_wav_long.status_code == 422
+    # Real WAV 35s with lying meta=4s -> rejected server-side
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta(4_000)}, files={"file": ("long.wav", _make_wav(35.0), "audio/wav")}).status_code == 422
+
+    # Missing decoder (`av` absent) for WebM -> fails closed (503), never accepts unknown duration
+    monkeypatch.setitem(sys.modules, "av", None)
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("u.webm", b"webm-no-dur", "audio/webm")}).status_code == 503
+
+    # Unknown-duration WebM (mock `av` yields 0 frames) -> rejected (422)
+    class _EmptyContainer:
+        streams = [SimpleNamespace(type="audio", sample_rate=48000)]
+
+        def decode(self, stream):
+            return []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    fake_av = SimpleNamespace(open=lambda buf: _EmptyContainer())
+    monkeypatch.setitem(sys.modules, "av", fake_av)
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("u.webm", b"webm-empty", "audio/webm")}).status_code == 422
 
     # Oversize (>10MB)
-    r_big = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.webm", b"x" * (VOICE_MAX_BYTES + 1), "audio/webm")})
-    assert r_big.status_code == 413
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.wav", b"x" * (VOICE_MAX_BYTES + 1), "audio/wav")}).status_code == 413
 
 
-def test_voice_cap_zero_and_provider_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_voice_cap_zero_rate_limits_and_provider_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "0")
     db = _FakeDB()
     uid = str(uuid4())
     db.consents[(uid, "sarvam_voice")] = True
     client = _build_app(db, {"id": uid}, processor=lambda *a: [])
 
-    r_cap = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.webm", b"abc", "audio/webm")})
+    r_cap = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.wav", _WAV_1S, "audio/wav")})
     assert r_cap.status_code == 429
     assert r_cap.json()["error"]["code"] == "SPEND_CAP_REACHED"
     assert "unavailable" in r_cap.json()["error"]["message"].lower()
 
+    # Per-user hourly limit
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("VOICE_PER_USER_PER_HOUR", "1")
+    monkeypatch.setenv("VOICE_PER_IP_PER_HOUR", "10")
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.wav", _WAV_1S, "audio/wav")}).status_code == 202
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a2.wav", _WAV_1S_ALT, "audio/wav")}).status_code == 429
+
+    # Per-IP hourly limit (second user on same IP)
+    uid2 = str(uuid4())
+    db.consents[(uid2, "sarvam_voice")] = True
+    monkeypatch.setenv("VOICE_PER_USER_PER_HOUR", "10")
+    monkeypatch.setenv("VOICE_PER_IP_PER_HOUR", "1")
+    c2 = _build_app(db, {"id": uid2}, processor=lambda *a: [])
+    assert c2.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("b.wav", _WAV_1S, "audio/wav")}).status_code == 429
+
+    # Provider error
+    monkeypatch.setenv("VOICE_PER_IP_PER_HOUR", "50")
 
     def boom(*args):
         raise ApiError(429, "RATE_LIMITED", "provider busy", retry_after=10)
 
     c_err = _build_app(db, {"id": uid}, processor=boom)
-    r_err = c_err.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.webm", b"abc", "audio/webm")})
+    r_err = c_err.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("c.wav", _WAV_1S, "audio/wav")})
     assert r_err.status_code == 429
     assert r_err.json()["error"]["code"] == "RATE_LIMITED"
 
 
 def test_voice_two_spends_drafts_only_idempotency_silence_and_cross_user_404(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("VOICE_PER_USER_PER_HOUR", "20")
+    monkeypatch.setenv("VOICE_PER_IP_PER_HOUR", "50")
     db = _FakeDB()
     user_a = str(uuid4())
     user_b = str(uuid4())
@@ -218,15 +288,15 @@ def test_voice_two_spends_drafts_only_idempotency_silence_and_cross_user_404(mon
         nonlocal calls
         calls += 1
         return [
-            {"amount_paise": 2500, "direction": "debit", "merchant": "Chai", "category": "food", "confidence": 0.9, "reason": "voice_draft"},
-            {"amount_paise": 12000, "direction": "debit", "merchant": "Auto", "category": "travel", "confidence": 0.85, "reason": "voice_draft"},
+            {"amount_paise": 2500, "direction": "debit", "merchant": "Chai", "category": "food", "confidence": 0.9, "reason": "low_confidence"},
+            {"amount_paise": 12000, "direction": "debit", "merchant": "Auto", "category": "travel", "confidence": 0.85, "reason": "low_confidence"},
         ]
 
     client = _build_app(db, active, processor=two_spends)
     idem = str(uuid4())
     meta = _meta()
 
-    r1 = client.post("/captures/voice", headers={"Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("a.webm", b"audio-1", "audio/webm")})
+    r1 = client.post("/captures/voice", headers={"Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("a.wav", _WAV_1S, "audio/wav")})
     assert r1.status_code == 202
     body1 = r1.json()
     assert body1["state"] == "done"
@@ -235,25 +305,98 @@ def test_voice_two_spends_drafts_only_idempotency_silence_and_cross_user_404(mon
     assert len(db.drafts) == 2
 
     # Repeat exact idempotency key -> returns saved result without calling provider again
-    r2 = client.post("/captures/voice", headers={"Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("a.webm", b"audio-1", "audio/webm")})
+    r2 = client.post("/captures/voice", headers={"Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("a.wav", _WAV_1S, "audio/wav")})
     assert r2.status_code == 202
     assert r2.json() == body1
     assert calls == 1
 
     # Same key with different payload -> 409
-    r_conflict = client.post("/captures/voice", headers={"Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("a.webm", b"different", "audio/webm")})
-    assert r_conflict.status_code == 409
+    assert client.post("/captures/voice", headers={"Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("a2.wav", _WAV_1S_ALT, "audio/wav")}).status_code == 409
 
-    # Owner can GET /captures/{id}
+    # Owner can GET /captures/{id}; another user gets 404
     cid = body1["capture_id"]
     assert client.get(f"/captures/{cid}").status_code == 200
-
-    # Another user gets 404
     active["id"] = user_b
     assert client.get(f"/captures/{cid}").status_code == 404
 
     # Silence / no spend -> 202 done with empty results
     c_sil = _build_app(db, active, processor=lambda *a: [])
-    r_sil = c_sil.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("s.webm", b"silence", "audio/webm")})
+    r_sil = c_sil.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("s.wav", _WAV_1S, "audio/wav")})
     assert r_sil.status_code == 202
     assert r_sil.json()["results"] == []
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not set")
+def test_voice_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("VOICE_PER_USER_PER_HOUR", "20")
+    monkeypatch.setenv("VOICE_PER_IP_PER_HOUR", "50")
+    from api.db import Settings
+    from api.main import create_app
+
+    settings = Settings.from_env()
+    app = create_app(settings)
+    calls = 0
+
+    def flaky_voice(audio_bytes, mime, meta, cap):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise ApiError(503, "SARVAM_UNAVAILABLE", "temporary failure")
+        if calls == 2:
+            return [{"amount_paise": 25000, "direction": "debit", "merchant": "Chai", "category": "food", "confidence": 0.8, "reason": "low_confidence"}]
+        return [{"amount_paise": None, "direction": "debit", "merchant": "Shop", "category": "other", "confidence": 0.4, "reason": "missing_field"}]
+
+    app.state.voice_processor = flaky_voice
+    with TestClient(app) as client:
+        sess = client.post("/demo/session")
+        assert sess.status_code == 200
+        auth = {"Authorization": f"Bearer {sess.json()['token']}"}
+        idem = str(uuid4())
+        meta = _meta()
+
+        # Without consent -> 403
+        assert client.post("/captures/voice", headers={**auth, "Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("v.wav", _WAV_1S, "audio/wav")}).status_code == 403
+
+        # Grant sarvam_voice consent
+        assert client.post("/consents", headers={**auth, "Idempotency-Key": str(uuid4())}, json={"purpose": "sarvam_voice", "granted": True, "policy_version": "1", "language": "en-IN"}).status_code == 204
+
+        # First upload fails -> 503 and row cleaned up so same key retries cleanly
+        assert client.post("/captures/voice", headers={**auth, "Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("v.wav", _WAV_1S, "audio/wav")}).status_code == 503
+
+        before = client.get("/safe-to-spend", headers=auth).json()["safe_today_paise"]
+
+        # Retry succeeds -> draft appears in GET /drafts
+        r2 = client.post("/captures/voice", headers={**auth, "Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("v.wav", _WAV_1S, "audio/wav")})
+        assert r2.status_code == 202
+        draft = r2.json()["results"][0]["draft"]
+        dr = client.get("/drafts", headers=auth)
+        assert dr.status_code == 200
+        assert any(d["id"] == draft["id"] for d in dr.json()["items"])
+
+        # Confirming lowers safe-to-spend
+        rc = client.post(
+            f"/drafts/{draft['id']}/confirm",
+            headers={**auth, "Idempotency-Key": str(uuid4()), "If-Match": "1"},
+            json={
+                "final": {
+                    "txn_type": "spend",
+                    "direction": "debit",
+                    "amount_paise": 25000,
+                    "merchant": "Chai",
+                    "category": "food",
+                    "essential": False,
+                    "account_last4": None,
+                    "event_time": draft["proposed"]["event_time"],
+                },
+                "merge_into": None,
+            },
+        )
+        assert rc.status_code == 200
+        after = client.get("/safe-to-spend", headers=auth).json()["safe_today_paise"]
+        assert after < before
+
+        # Unclear/blank amount draft leaves /safe-to-spend at 200
+        r3 = client.post("/captures/voice", headers={**auth, "Idempotency-Key": str(uuid4())}, data={"meta": meta}, files={"file": ("v2.wav", _WAV_1S_ALT, "audio/wav")})
+        assert r3.status_code == 202
+        assert client.get("/safe-to-spend", headers=auth).status_code == 200

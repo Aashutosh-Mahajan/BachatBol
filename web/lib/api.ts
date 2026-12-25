@@ -1,12 +1,16 @@
 import type { Lang } from "./copy";
 import { joinApiUrl } from "./apiUrl";
 import { mockFetch } from "./mock";
+import { nativeLogout } from "./native";
 import { clearSession, getToken } from "./session";
 
 const EXPIRED_KEY = "bachatbol.sessionExpired";
+let expiring = false;
 
 function expireSession() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || expiring) return;
+  expiring = true;
+  nativeLogout();
   clearSession();
   sessionStorage.setItem(EXPIRED_KEY, "1");
   if (window.location.pathname !== "/") window.location.replace("/");
@@ -41,12 +45,13 @@ export async function api<T>(
     idempotent?: boolean;
     idempotencyKey?: string;
     version?: number;
+    token?: string | null;
   },
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
   };
-  const token = getToken();
+  const token = options.token === undefined ? getToken() : options.token;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
@@ -55,20 +60,18 @@ export async function api<T>(
   }
   if (options.version != null) headers["If-Match"] = String(options.version);
 
-  if (typeof navigator !== "undefined" && navigator.onLine === false && usingMock()) {
-    return mockFetch(
-      path,
-      { method: options.method, headers, body: options.body ? JSON.stringify(options.body) : undefined },
-      options.lang,
-    ) as Promise<T>;
-  }
-
   if (usingMock()) {
-    return mockFetch(
-      path,
-      { method: options.method, headers, body: options.body ? JSON.stringify(options.body) : undefined },
-      options.lang,
-    ) as Promise<T>;
+    try {
+      return (await mockFetch(
+        path,
+        { method: options.method, headers, body: options.body ? JSON.stringify(options.body) : undefined },
+        options.lang,
+      )) as T;
+    } catch (err) {
+      const status = typeof err === "object" && err && "status" in err ? Number(err.status) : 0;
+      if (status === 401 && path !== "/demo/session") expireSession();
+      throw err;
+    }
   }
 
   const response = await fetch(joinApiUrl(apiBase() ?? "", path), {
@@ -82,6 +85,48 @@ export async function api<T>(
   if (!response.ok) {
     if (response.status === 401 && path !== "/demo/session") expireSession();
     const message = data?.error?.message ?? `HTTP ${response.status}`;
+    throw new ApiError(message, response.status);
+  }
+  return data as T;
+}
+
+export async function apiForm<T>(
+  path: string,
+  options: {
+    form: FormData;
+    lang: Lang;
+    idempotencyKey: string;
+    token?: string | null;
+  },
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  const token = options.token === undefined ? getToken() : options.token;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  headers["Idempotency-Key"] = options.idempotencyKey;
+
+  if (usingMock()) {
+    try {
+      return (await mockFetch(path, { method: "POST", headers, body: options.form }, options.lang)) as T;
+    } catch (err) {
+      const status = typeof err === "object" && err && "status" in err ? Number(err.status) : 0;
+      if (status === 401 && path !== "/demo/session") expireSession();
+      throw err;
+    }
+  }
+
+  const response = await fetch(joinApiUrl(apiBase() ?? "", path), {
+    method: "POST",
+    headers,
+    body: options.form,
+  });
+
+  if (response.status === 204) return null as T;
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 401 && path !== "/demo/session") expireSession();
+    const message = data?.error?.code ?? data?.error?.message ?? `HTTP ${response.status}`;
     throw new ApiError(message, response.status);
   }
   return data as T;

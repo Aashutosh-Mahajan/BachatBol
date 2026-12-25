@@ -61,7 +61,8 @@ def account(request: Request, response: Response) -> m.AccountSession:
 def delete_account(t: Session):
     Store(t).lock()
     t.db.execute("DELETE FROM users WHERE id=%s", (t.user_id,))
-    t.db.execute("DELETE FROM quota WHERE scope=%s", ("speech:user:" + str(t.user_id),))
+    scopes = [f"{name}:user:{t.user_id}" for name in ("speech", "agents")]
+    t.db.execute("DELETE FROM quota WHERE scope=ANY(%s)", (scopes,))
     return Response(status_code=204)
 
 

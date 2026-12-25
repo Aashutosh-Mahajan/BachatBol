@@ -350,18 +350,19 @@ def reject(ledger, draft_id, version, now):
 def confirm(ledger, draft_id, version, body: DraftConfirm, now):
     draft = _open(ledger, draft_id, version)
     cid = ledger.draft_captures[draft_id]
-    a = ledger.alerts[cid]
+    a = ledger.alerts.get(cid)
     target = _lookup(ledger.transactions, body.merge_into) if body.merge_into else None
     if body.final.event_time > now or (
-        a.status in ("failed", "reversed") and not target
+        a is not None and a.status in ("failed", "reversed") and not target
     ):
         raise LedgerError()
     if target and (
         target.amount_paise != body.final.amount_paise
         or target.direction != body.final.direction
-        or (target.ref_id and a.ref_id and target.ref_id != a.ref_id)
+        or (a is not None and target.ref_id and a.ref_id and target.ref_id != a.ref_id)
         or (
-            target.account_last4
+            a is not None
+            and target.account_last4
             and a.account_last4
             and target.account_last4 != a.account_last4
         )
