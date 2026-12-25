@@ -32,7 +32,7 @@ export const PRIVACY: Pair = {
       {
         title: "Your network address",
         body: [
-          "To stop misuse, we count requests from each network by the hour. We store a one-way code made from your network address with that count, not the address itself. This count is not linked to your account and is not removed when you delete it.",
+          "To stop misuse, we count requests from each network by the hour, and spoken answers also by the day. We store a one-way code made from your network address with that count, not the address itself. This count is not linked to your account and is not removed when you delete it.",
           "The companies that host BachatBol may keep their own technical logs, which can include your network address.",
         ],
       },
@@ -42,7 +42,7 @@ export const PRIVACY: Pair = {
           "If you ask to hear an answer, its text goes to Sarvam AI, an Indian company, which turns it into speech. The text contains amounts and dates. If you typed your own item name, we send “This item” instead of the name.",
           "If you type a question to BachatBol, the question may go to Sarvam exactly as you wrote it, with any names and amounts in it. A spoken answer about repeated spending can include shop names from your payments. Do not type passwords, OTPs or card numbers.",
           "In a private account, nothing goes to Sarvam until you allow it. You can turn it off in Settings. The demo does not ask before it speaks an answer about a purchase, because it uses sample data. It does ask before a typed question or an answer with shop names is sent.",
-          "The sound of a spoken reply is saved with your account, so that a repeated request does not have to be made again. It is removed after 24 hours, or a little later when the app is not in use. The text stays until you delete the account.",
+          "The sound of a spoken reply is saved with your account, so that a repeated request does not have to be made again. Once it is 24 hours old, it is cleared automatically while BachatBol is in use, so it can stay somewhat longer. The text stays until you delete the account.",
         ],
       },
       {
@@ -56,7 +56,7 @@ export const PRIVACY: Pair = {
         title: "How long we keep it",
         body: [
           "We keep a private account until you delete it. A deleted account can stay in our database’s recovery history for a few hours before it is gone from there too.",
-          "A demo closes after 24 hours. Its data is then deleted automatically, which can take a little longer when the app is not in use.",
+          "A demo closes after 24 hours. Its data is then deleted automatically while BachatBol is in use, so it can stay somewhat longer.",
         ],
       },
       {
@@ -84,7 +84,7 @@ export const PRIVACY: Pair = {
       {
         title: "आपका नेटवर्क पता",
         body: [
-          "गलत इस्तेमाल रोकने के लिए हम हर नेटवर्क से आए अनुरोध घंटे के हिसाब से गिनते हैं। गिनती के साथ पता नहीं, उससे बना एक कोड रखते हैं। यह गिनती आपके खाते से नहीं जुड़ी है और खाता हटाने पर नहीं हटती।",
+          "गलत इस्तेमाल रोकने के लिए हम हर नेटवर्क से आए अनुरोध घंटे के हिसाब से, और बोले गए जवाब दिन के हिसाब से भी गिनते हैं। गिनती के साथ पता नहीं, उससे बना एक कोड रखते हैं। यह गिनती आपके खाते से नहीं जुड़ी है और खाता हटाने पर नहीं हटती।",
           "जिन कंपनियों के सर्वर पर BachatBol चलता है, वे अपने तकनीकी रिकॉर्ड रख सकती हैं, जिनमें आपका नेटवर्क पता हो सकता है।",
         ],
       },
@@ -94,7 +94,7 @@ export const PRIVACY: Pair = {
           "जब आप जवाब सुनना चाहते हैं, तो उसका टेक्स्ट भारतीय कंपनी Sarvam AI को जाता है, जो उसे आवाज़ में बदलती है। उसमें रकम और तारीखें होती हैं। चीज़ का नाम आपने खुद लिखा हो, तो नाम की जगह “इस चीज़” भेजा जाता है।",
           "BachatBol से लिखकर सवाल पूछने पर आपका सवाल, उसमें लिखे नाम और रकम के साथ, ज्यों का त्यों Sarvam को जा सकता है। बार-बार होने वाले खर्च के बारे में बोले गए जवाब में आपके भुगतानों से दुकानों के नाम हो सकते हैं। पासवर्ड, OTP या कार्ड नंबर न लिखें।",
           "निजी खाते से आपकी अनुमति के बिना Sarvam को कुछ नहीं जाता। इसे सेटिंग में बंद कर सकते हैं। डेमो में नमूना डेटा है, इसलिए खरीदारी का जवाब सुनाने से पहले नहीं पूछा जाता। लिखा हुआ सवाल या दुकानों के नाम वाला जवाब भेजने से पहले डेमो में भी पूछा जाता है।",
-          "बोले गए जवाब की आवाज़ आपके खाते के साथ सहेजी जाती है, ताकि वही अनुरोध दोबारा न भेजना पड़े। वह 24 घंटे बाद हट जाती है। ऐप इस्तेमाल में न हो, तो थोड़ी देर और लग सकती है। टेक्स्ट खाता हटाने तक रहता है।",
+          "बोले गए जवाब की आवाज़ आपके खाते के साथ सहेजी जाती है, ताकि वही अनुरोध दोबारा न भेजना पड़े। 24 घंटे पुरानी होने पर वह अपने आप हटती है, पर यह काम तभी होता है जब BachatBol इस्तेमाल में हो। इसलिए वह कुछ और देर रह सकती है। टेक्स्ट खाता हटाने तक रहता है।",
         ],
       },
       {
@@ -108,7 +108,7 @@ export const PRIVACY: Pair = {
         title: "डेटा कब तक रहता है",
         body: [
           "निजी खाता तब तक रहता है, जब तक आप उसे न हटाएँ। हटाया गया खाता डेटाबेस के रिकवरी रिकॉर्ड में कुछ घंटे रह सकता है, फिर वहाँ से भी हट जाता है।",
-          "डेमो 24 घंटे बाद बंद हो जाता है। फिर उसका डेटा अपने आप हट जाता है। ऐप इस्तेमाल में न हो, तो थोड़ी देर और लग सकती है।",
+          "डेमो 24 घंटे बाद बंद हो जाता है। फिर उसका डेटा अपने आप हटता है, पर तभी जब BachatBol इस्तेमाल में हो। इसलिए वह कुछ और देर रह सकता है।",
         ],
       },
       {
@@ -134,7 +134,7 @@ export const DELETE_ACCOUNT: Pair = {
       },
       {
         title: "What is not deleted",
-        body: ["Hourly counts of requests per network stay. They are not linked to your account. If text from your account went to Sarvam, Sarvam handles it under its own privacy policy."],
+        body: ["Counts of requests per network stay for a while. They are not linked to your account. If text from your account went to Sarvam, Sarvam handles it under its own privacy policy."],
       },
       {
         title: "If you only remove the app",
@@ -160,7 +160,7 @@ export const DELETE_ACCOUNT: Pair = {
       },
       {
         title: "क्या नहीं हटता",
-        body: ["हर नेटवर्क से आए अनुरोधों की घंटे वाली गिनती रहती है। वह आपके खाते से नहीं जुड़ी है। अगर आपके खाते से कोई टेक्स्ट Sarvam को गया था, तो वह उसकी अपनी निजता नीति के हिसाब से रहता है।"],
+        body: ["हर नेटवर्क से आए अनुरोधों की गिनती कुछ समय रहती है। वह आपके खाते से नहीं जुड़ी है। अगर आपके खाते से कोई टेक्स्ट Sarvam को गया था, तो वह उसकी अपनी निजता नीति के हिसाब से रहता है।"],
       },
       {
         title: "अगर सिर्फ़ ऐप हटाया",
