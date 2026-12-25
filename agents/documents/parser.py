@@ -23,6 +23,12 @@ _REF_ID_RE = re.compile(
     r"(?:upi\s*ref(?:erence)?(?:\s*no\.?)?|utr|txn\s*id|transaction\s*id|ref(?:\s*no\.?)?)\s*[:#\-]?\s*([A-Za-z0-9]{6,32})",
     re.IGNORECASE,
 )
+_UPI_SLASH_REF_RE = re.compile(r"\b(?:upi|imps|neft|rtgs)/(\d{6,32})\b", re.IGNORECASE)
+_BARE_LONG_ID_RE = re.compile(r"(?<![₹\d.,])\b\d{9,}\b(?![.,]\d)")
+_EXPLICIT_GRAND_TOTAL_RE = re.compile(
+    r"\b(?:grand\s+total|total\s+payable|net\s+total|net\s+payable|amount\s+paid|total\s+amount)\b",
+    re.IGNORECASE,
+)
 _DATE_DMY_RE = re.compile(r"\b(\d{1,2})[/\-](\d{1,2})[/\-](\d{2,4})\b")
 _DATE_ISO_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 
@@ -80,16 +86,40 @@ def _to_paise(raw: str) -> Optional[int]:
     return paise
 
 
+def _to_paise_allow_zero(raw: str) -> Optional[int]:
+    try:
+        val = Decimal(raw.replace(",", ""))
+        paise = int((val * 100).quantize(Decimal("1")))
+    except (InvalidOperation, OverflowError, ValueError):
+        return None
+    if paise < 0 or paise > MAX_PAISE:
+        return None
+    return paise
+
+
+def _extract_ref_id(text: str) -> Optional[str]:
+    m = _REF_ID_RE.search(text)
+    if m:
+        return m.group(1)
+    m2 = _UPI_SLASH_REF_RE.search(text)
+    if m2:
+        return m2.group(1)
+    return None
+
+
 def _strip_date_and_ref(line: str) -> str:
-    """Remove ISO/DMY dates and reference IDs before scanning for money amounts."""
+    """Remove ISO/DMY dates, UPI/IMPS slash refs, labeled refs, and bare long IDs."""
     cleaned = _DATE_ISO_RE.sub(" ", line)
     cleaned = _DATE_DMY_RE.sub(" ", cleaned)
     cleaned = _REF_ID_RE.sub(" ", cleaned)
+    cleaned = _UPI_SLASH_REF_RE.sub(" ", cleaned)
+    cleaned = _BARE_LONG_ID_RE.sub(" ", cleaned)
     return cleaned
 
 
 def _last_amount_in_line(line: str) -> Optional[int]:
-    matches = [_to_paise(m.group(1)) for m in _AMOUNT_RE.finditer(line)]
+    cleaned = _strip_date_and_ref(line)
+    matches = [_to_paise(m.group(1)) for m in _AMOUNT_RE.finditer(cleaned)]
     valid = [p for p in matches if p is not None]
     return valid[-1] if valid else None
 
@@ -173,10 +203,13 @@ def parse_receipt_text(text: str, *, file_fingerprint: str = "") -> DocumentPars
             continue
         if _SUBTOTAL_RE.search(ln):
             subtotal_paise = amt
-        elif _TAX_RE.search(ln) and not _GRAND_TOTAL_RE.search(ln):
+        elif _EXPLICIT_GRAND_TOTAL_RE.search(ln):
+            grand_total_paise = amt
+            total_line_raw = ln
+        elif _TAX_RE.search(ln):
             tax_paise += amt
             saw_tax = True
-        elif _GRAND_TOTAL_RE.search(ln):
+        elif _GRAND_TOTAL_RE.search(ln) and grand_total_paise is None:
             grand_total_paise = amt
             total_line_raw = ln
 
@@ -208,8 +241,7 @@ def parse_receipt_text(text: str, *, file_fingerprint: str = "") -> DocumentPars
 
     merchant = _first_merchant_line(lines)
     event_date = _parse_date(normalized)
-    ref_match = _REF_ID_RE.search(normalized)
-    ref_id = ref_match.group(1) if ref_match else None
+    ref_id = _extract_ref_id(normalized)
     category = _infer_category(merchant or normalized)
 
     draft = DocumentDraft(
@@ -266,8 +298,7 @@ def parse_screenshot_text(text: str, *, file_fingerprint: str = "") -> DocumentP
             file_fingerprint=file_fingerprint,
         )
 
-    ref_match = _REF_ID_RE.search(normalized)
-    ref_id = ref_match.group(1) if ref_match else None
+    ref_id = _extract_ref_id(normalized)
     event_date = _parse_date(normalized)
 
     merchant_match = re.search(r"(?:paid\s+to|sent\s+to|received\s+from)\s+([^\n₹]+)", normalized, re.IGNORECASE)
@@ -340,14 +371,18 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
         if event_date is None:
             continue
         row_without_meta = _strip_date_and_ref(row)
-        amounts = [p for m in _AMOUNT_RE.finditer(row_without_meta) if (p := _to_paise(m.group(1))) is not None]
-        if not amounts:
+        raw_amounts = [
+            p for m in _AMOUNT_RE.finditer(row_without_meta)
+            if (p := _to_paise_allow_zero(m.group(1))) is not None
+        ]
+        if not raw_amounts:
             continue
         # When running balance is appended at the end (2+ amounts), pick the transaction amount.
-        amount_paise = amounts[0] if len(amounts) >= 2 else amounts[-1]
+        amount_paise = raw_amounts[0] if len(raw_amounts) >= 2 else raw_amounts[-1]
+        if amount_paise <= 0:
+            continue
         direction = "credit" if (_CREDIT_RE.search(row) and not _DEBIT_RE.search(row)) else "debit"
-        ref_match = _REF_ID_RE.search(row)
-        ref_id = ref_match.group(1) if ref_match else None
+        ref_id = _extract_ref_id(row)
 
         desc = _AMOUNT_RE.sub(" ", row_without_meta)
         desc = re.sub(r"\b(?:dr|cr|debit|credit|upi|imps|neft)\b", " ", desc, flags=re.IGNORECASE)
@@ -387,30 +422,47 @@ def filter_overlapping_drafts(
     drafts: list[DocumentDraft],
     existing_txns: Optional[list[dict[str, Any]]],
 ) -> tuple[list[DocumentDraft], int]:
-    """Exclude drafts overlapping already-captured alerts (by ref_id or amount+dir+date)."""
-    if not existing_txns:
-        return drafts, 0
+    """Exclude duplicates within batch or overlapping already-captured alerts.
 
+    - Exact `ref_id` duplicates within the same batch are deduplicated.
+    - Exact `ref_id` matching an existing transaction is skipped.
+    - Distinct `ref_id`s on the same date/amount/direction are NEVER suppressed
+      (two real identical payments both survive).
+    - Fallback `(amount_paise, direction, date)` matching runs only when either
+      the draft or the existing transaction lacks a `ref_id`.
+    """
     existing_refs: set[str] = {
         str(t["ref_id"]).strip().lower()
-        for t in existing_txns
+        for t in (existing_txns or [])
         if t.get("ref_id")
     }
-    existing_keys: set[tuple[int, str, str]] = set()
-    for t in existing_txns:
+    existing_keys_no_ref: set[tuple[int, str, str]] = set()
+    existing_keys_any: set[tuple[int, str, str]] = set()
+    for t in (existing_txns or []):
         amt = t.get("amount_paise")
         direction = t.get("direction")
         ev = str(t.get("event_time") or "")[:10]
         if isinstance(amt, int) and direction in ("debit", "credit") and len(ev) == 10:
-            existing_keys.add((amt, direction, ev))
+            existing_keys_any.add((amt, direction, ev))
+            if not t.get("ref_id"):
+                existing_keys_no_ref.add((amt, direction, ev))
 
+    seen_batch_refs: set[str] = set()
     kept: list[DocumentDraft] = []
     skipped = 0
     for draft in drafts:
-        if draft.ref_id and draft.ref_id.strip().lower() in existing_refs:
-            skipped += 1
+        dref = draft.ref_id.strip().lower() if draft.ref_id else None
+        if dref:
+            if dref in seen_batch_refs or dref in existing_refs:
+                skipped += 1
+                continue
+            seen_batch_refs.add(dref)
+            if draft.event_time and (draft.amount_paise, draft.direction, draft.event_time[:10]) in existing_keys_no_ref:
+                skipped += 1
+                continue
+            kept.append(draft)
             continue
-        if draft.event_time and (draft.amount_paise, draft.direction, draft.event_time[:10]) in existing_keys:
+        if draft.event_time and (draft.amount_paise, draft.direction, draft.event_time[:10]) in existing_keys_any:
             skipped += 1
             continue
         kept.append(draft)

@@ -148,3 +148,71 @@ def test_locked_huge_duplicate_and_bad_mime_rejected_before_provider() -> None:
     assert res_dup.reason == "duplicate_file"
 
     assert provider.calls == 0
+
+
+def test_codex_regressions_grand_total_utr_slash_zero_and_dedup() -> None:
+    # 1) "Grand Total Rs 236" followed by "Total GST Rs 36" -> Rs 236, not Rs 36
+    receipt_gst = """
+    Demo Cafe
+    Subtotal Rs 200.00
+    Grand Total Rs 236.00
+    Total GST Rs 36.00
+    """
+    r1 = process_document(b"img1", "image/png", "receipt", FakeDocAI(receipt_gst), secret_key=KEY)
+    assert r1.status == "ok"
+    assert r1.total_paise == 23_600
+    assert r1.drafts[0].amount_paise == 23_600
+
+    # 2) Same-line trailing UTR must never become the total
+    receipt_utr = """
+    Demo Store
+    Grand Total Rs 450.00 UTR 998877665544
+    """
+    r2 = process_document(b"img2", "image/png", "receipt", FakeDocAI(receipt_utr), secret_key=KEY)
+    assert r2.status == "ok"
+    assert r2.total_paise == 45_000
+    assert r2.drafts[0].ref_id == "998877665544"
+
+    # 3) Screenshot with only status, date, and UPI ref -> rejected, NOT Rs 2026
+    shot_no_amt = """
+    Payment successful
+    25/12/2026
+    UPI Ref 123456789012
+    """
+    r3 = process_document(b"img3", "image/png", "screenshot", FakeDocAI(shot_no_amt), secret_key=KEY)
+    assert r3.status == "rejected"
+    assert r3.drafts == []
+
+    # 4) Statement: UPI/<ref>/Cafe picks 120.00 (not ref), Dr 0.00 980.00 skipped (not 980.00)
+    stmt = """
+    Date Description Amount Balance
+    24/12/2026 UPI/123456789012/Cafe Dr 120.00 980.00
+    25/12/2026 UPI/222333444555/Zero Dr 0.00 980.00
+    """
+    r4 = process_document(b"%PDF-1.4", "application/pdf", "statement", FakeDocAI(stmt), secret_key=KEY)
+    assert r4.status == "ok"
+    assert len(r4.drafts) == 1
+    assert r4.drafts[0].amount_paise == 12_000
+    assert r4.drafts[0].ref_id == "123456789012"
+
+    # 5) Repeated ref ABC123 within one statement dedups; distinct ABC123 survives XYZ789
+    stmt_refs = """
+    Date Description Amount Balance
+    24/12/2026 Swiggy Ref ABC123 Dr 300.00 9,700.00
+    24/12/2026 Swiggy Ref ABC123 Dr 300.00 9,400.00
+    """
+    existing = [
+        {"ref_id": "XYZ789", "amount_paise": 30_000, "direction": "debit", "event_time": "2026-12-24T12:00:00+05:30"},
+    ]
+    r5 = process_document(
+        b"%PDF-1.4",
+        "application/pdf",
+        "statement",
+        FakeDocAI(stmt_refs),
+        secret_key=KEY,
+        existing_txns=existing,
+    )
+    assert r5.status == "ok"
+    assert len(r5.drafts) == 1
+    assert r5.skipped_duplicates == 1
+    assert r5.drafts[0].ref_id == "ABC123"
