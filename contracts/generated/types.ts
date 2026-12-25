@@ -33,6 +33,7 @@ export interface Contracts {
   ForecastRequest?: ForecastRequest;
   Forecast?: Forecast;
   LeakList?: LeakList;
+  Spending?: Spending;
   AgentAskRequest?: AgentAskRequest;
   AgentStep?: AgentStep;
   AgentAnswer?: AgentAnswer;
@@ -634,6 +635,7 @@ export interface Forecast {
 }
 /**
  * Consecutive days, today first. lowest is the first day with the smallest balance.
+ * runs_out_on is the first day that ends below zero, or null.
  *
  * This interface was referenced by `Contracts`'s JSON-Schema
  * via the `definition` "ForecastSeries".
@@ -641,6 +643,7 @@ export interface Forecast {
 export interface ForecastSeries {
   days: ForecastDay[];
   lowest: ForecastPoint;
+  runs_out_on: string | null;
 }
 /**
  * safe_paise: safe to spend that day if only essentials are spent before it. Null: not known.
@@ -715,6 +718,47 @@ export interface LeakPayment {
   event_time: string;
   merchant: string | null;
   amount_paise: number;
+}
+/**
+ * GET /spending?language=. This month so far, and last month up to the same day.
+ *
+ * not_enough_data: no payments from last month, so every last_month field is null.
+ * Largest this month first. Code writes finding_text.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "Spending".
+ */
+export interface Spending {
+  status: "ok" | "not_enough_data";
+  this_month_from: string;
+  this_month_to: string;
+  last_month_from: string | null;
+  last_month_to: string | null;
+  items: SpendingCategory[];
+  this_month_total_paise: number;
+  last_month_total_paise: number | null;
+  finding_text: string;
+  ledger_version: number;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "SpendingCategory".
+ */
+export interface SpendingCategory {
+  category:
+    | "food"
+    | "groceries"
+    | "travel"
+    | "bills"
+    | "rent"
+    | "shopping"
+    | "health"
+    | "education"
+    | "entertainment"
+    | "transfer"
+    | "other";
+  this_month_paise: number;
+  last_month_paise: number | null;
 }
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema

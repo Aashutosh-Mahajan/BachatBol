@@ -77,6 +77,19 @@ def test_forecast_days_and_lowest_point():
     short["with_purchase"]["days"].pop()
     for case in (gap, low, short):
         rejects(models.Forecast, case)
+    for wrong in (None, "2026-12-27"):
+        out = load("Forecast.runs_out")
+        out["base"]["runs_out_on"] = wrong
+        rejects(models.Forecast, out)
+
+
+def test_spending_totals_and_categories():
+    raw = load("Spending.more_on_food")
+    for field in ("this_month_total_paise", "last_month_total_paise"):
+        rejects(models.Spending, {**raw, field: raw[field] + 1})
+    twice = json.loads(json.dumps(raw))
+    twice["items"][1]["category"] = "rent"
+    rejects(models.Spending, twice)
 
 
 def test_leak_total_and_evidence_used_once():

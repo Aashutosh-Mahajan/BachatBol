@@ -226,7 +226,8 @@
     "lowest": {
       "date": "2027-01-04",
       "balance_paise": 1800000
-    }
+    },
+    "runs_out_on": null
   },
   "purchase": null,
   "with_purchase": null,
