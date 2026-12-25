@@ -374,12 +374,17 @@ def _process_upload(
             seen_fingerprints=seen_fps,
             existing_txns=existing_txns,
         )
-    except ApiError:
-        budget.release(reservation)
+    except ApiError as exc:
+        # Refund only when we know nothing was charged (4xx / 429). On 5xx or uncertain failures, keep the full estimate.
+        if 400 <= exc.status < 500:
+            budget.release(reservation)
+        else:
+            budget.settle(reservation, est_cost_paise)
         _cleanup_failed_request()
         raise
     except Exception as exc:
-        budget.release(reservation)
+        # Timeout, broken connection, unreadable reply, or unknown error: keep the full estimate.
+        budget.settle(reservation, est_cost_paise)
         _cleanup_failed_request()
         raise ApiError(
             503,

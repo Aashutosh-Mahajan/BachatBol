@@ -331,12 +331,41 @@ def test_docs_spend_reservation_and_failed_read_can_be_retried(monkeypatch: pyte
     r1 = client.post("/captures/image", headers={"Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
     assert r1.status_code == 503
     assert (uid, idem) not in db.requests  # Cleaned up so retry works!
-    assert cap.spent_today_paise() == 0  # Released on failed upload
+    assert cap.spent_today_paise() == 50  # 503 is uncertain: keep full estimate
 
     r2 = client.post("/captures/image", headers={"Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
     assert r2.status_code == 202
     assert r2.json()["results"][0]["outcome"] == "review"
-    assert cap.spent_today_paise() == 50  # Only the successful call is charged
+    assert cap.spent_today_paise() == 100  # 50 uncertain retained + 50 settled
+
+
+def test_docs_timeout_keeps_estimate_and_refusal_refunds(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "500")
+    db = _FakeDocDB()
+    uid = str(uuid4())
+    db.consents[(uid, "sarvam_image")] = True
+
+    class _TimeoutProvider:
+        def extract_text(self, file_bytes: bytes, mime_type: str, *, password=None) -> str:
+            raise TimeoutError("Sarvam timed out")
+
+    cap_to = InMemorySpendCapStore(daily_cap_paise=500)
+    c_to = _build_client(db, {"id": uid}, provider=_TimeoutProvider(), cap_store=cap_to)
+    r_to = c_to.post("/captures/image", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _img_meta()}, files={"file": ("t.png", _FAKE_PNG, "image/png")})
+    assert r_to.status_code == 503
+    assert r_to.json()["error"]["code"] == "SARVAM_UNAVAILABLE"
+    assert cap_to.spent_today_paise() == 50  # Timeout may still be billed: keep full estimate
+
+    class _RefusalProvider:
+        def extract_text(self, file_bytes: bytes, mime_type: str, *, password=None) -> str:
+            raise ApiError(422, "VALIDATION", "wrong password")
+
+    cap_ref = InMemorySpendCapStore(daily_cap_paise=500)
+    c_ref = _build_client(db, {"id": uid}, provider=_RefusalProvider(), cap_store=cap_ref)
+    r_ref = c_ref.post("/captures/image", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG + b"2", "image/png")})
+    assert r_ref.status_code == 422
+    assert cap_ref.spent_today_paise() == 0  # Certain 4xx refusal: refund
 
 
 @pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not set")
