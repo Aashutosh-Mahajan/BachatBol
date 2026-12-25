@@ -161,7 +161,10 @@ export function ForecastTile({
       {!forecast ? (
         state.failed ? <TileState state={state} lang={lang} /> : null
       ) : forecast.base ? (
-        <ForecastChart forecast={forecast} today={today} lang={lang} />
+        <div className="forecast-foot">
+          <ForecastChart forecast={forecast} today={today} lang={lang} />
+          <p className="note forecast-counts">{t(lang, "forecastCounts")}</p>
+        </div>
       ) : (
         <Link className="btn" href="/settings/">
           {t(lang, "settings")}

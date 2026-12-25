@@ -11,7 +11,7 @@ import { api, usingMock } from "@/lib/api";
 import { missingLabel, t, type Lang } from "@/lib/copy";
 import type { SafeToSpend } from "@/lib/contracts";
 import { formatAge, formatPaise } from "@/lib/format";
-import { loadGoals, loadLeaks, loadSpending, type Insight } from "@/lib/insights";
+import { billsStillUncounted, loadBills, loadGoals, loadLeaks, loadSpending, type Insight } from "@/lib/insights";
 import { setHomeCase, type HomeCase } from "@/lib/mock";
 import { useInsight, type Loaded } from "@/lib/useInsight";
 import { useSession } from "@/lib/useSession";
@@ -66,10 +66,11 @@ function Dashboard({ lang, demo, version }: { lang: Lang; demo: boolean; version
   const leaks = useInsight(() => loadLeaks(lang), key);
   const spending = useInsight(() => loadSpending(lang), key);
   const goals = useInsight(() => loadGoals(lang), key);
+  const bills = useInsight(() => loadBills(lang), key);
 
   return (
     <div className="dash">
-      <SafeTile state={safe} lang={lang} privateAccount={!demo} />
+      <SafeTile state={safe} lang={lang} privateAccount={!demo} billsNote={!demo && billsStillUncounted(bills.row)} />
       <Link href="/buy/" className="tile coral ask">
         <strong>{t(lang, "askOrBuy")}</strong>
         <span className="round" aria-hidden="true">
@@ -123,15 +124,17 @@ function Dashboard({ lang, demo, version }: { lang: Lang; demo: boolean; version
         )}
       </section>
 
-      <section className="tile pale goals">
-        {!goals.row ? (
-          <TileState state={goals} lang={lang} />
-        ) : goals.row.data.items.length === 0 ? (
-          <p>{t(lang, "noGoals")}</p>
-        ) : (
-          <GoalBar goal={goals.row.data.items[0]} lang={lang} />
-        )}
-      </section>
+      {goals.row?.missing ? null : (
+        <section className="tile pale goals">
+          {!goals.row ? (
+            <TileState state={goals} lang={lang} />
+          ) : goals.row.data.items.length === 0 ? (
+            <p>{t(lang, "noGoals")}</p>
+          ) : (
+            <GoalBar goal={goals.row.data.items[0]} lang={lang} />
+          )}
+        </section>
+      )}
 
       <section className="tile recent">
         <div className="row">
@@ -144,7 +147,17 @@ function Dashboard({ lang, demo, version }: { lang: Lang; demo: boolean; version
   );
 }
 
-function SafeTile({ state, lang, privateAccount }: { state: Loaded<SafeToSpend>; lang: Lang; privateAccount: boolean }) {
+function SafeTile({
+  state,
+  lang,
+  privateAccount,
+  billsNote,
+}: {
+  state: Loaded<SafeToSpend>;
+  lang: Lang;
+  privateAccount: boolean;
+  billsNote: boolean;
+}) {
   const safe = state.row?.data;
   if (!safe) {
     return (
@@ -181,7 +194,7 @@ function SafeTile({ state, lang, privateAccount }: { state: Loaded<SafeToSpend>;
           </Link>
         </>
       ) : null}
-      {privateAccount ? <p className="note">{t(lang, "billsNotCounted")}</p> : null}
+      {privateAccount && billsNote ? <p className="note">{t(lang, "billsNotCounted")}</p> : null}
       {safe.is_stale && !unknown ? (
         <p className="note">
           {t(lang, "staleWarn")} {formatAge(safe.balance_age_minutes, lang)}

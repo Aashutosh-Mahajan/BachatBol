@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ProfileForm } from "@/components/ProfileForm";
 import { Shell, useLang } from "@/components/Shell";
+import { BillsScreen } from "@/app/bills/screen";
+import { GoalsScreen } from "@/app/goals/screen";
 import { api } from "@/lib/api";
 import { PAYMENT_APPS, appLabel } from "@/lib/apps";
 import { t } from "@/lib/copy";
@@ -307,6 +309,8 @@ function Settings() {
         <p className="muted">{t(lang, "loading")}</p>
       )}
       {saved ? <p className="muted">{t(lang, "saved")}</p> : null}
+      <BillsScreen compact />
+      <GoalsScreen compact />
 
       {!demo ? (
         <div className="tile">

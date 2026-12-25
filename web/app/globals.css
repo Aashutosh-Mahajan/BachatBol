@@ -58,6 +58,9 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
   padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: var(--bg);
 }
 .nav .pill { flex: 1; min-height: 48px; padding: 0 6px; min-width: 0; }
+@media (max-width: 1023px) {
+  .nav .pill { flex: 1 1 auto; min-width: max-content; padding: 0 8px; font-size: 14px; }
+}
 .back { margin: 0 0 var(--gap); }
 .offline { padding: 10px 16px; margin-bottom: var(--gap); border-radius: 20px; background: var(--pill); }
 
@@ -107,6 +110,28 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .ask strong { font-size: 18px; line-height: 1.15; }
 .round { flex: none; width: 48px; height: 48px; align-self: flex-end; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: #fff; }
 .forecast { grid-area: days; display: flex; flex-direction: column; }
+.forecast-foot { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.forecast-counts { margin-top: 8px; font-size: 13px; line-height: 1.3; }
+@media (min-width: 1024px) {
+  .forecast-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .forecast-foot .chart { display: contents; }
+  .forecast-foot .plot,
+  .forecast-foot .days,
+  .forecast-foot .sr { grid-column: 1 / -1; }
+  .forecast-foot .legend { grid-column: 1; }
+  .forecast-counts {
+    grid-column: 2;
+    justify-self: end;
+    margin: 10px 0 0 12px;
+    text-align: right;
+    width: 280px;
+    max-width: 100%;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+}
 .forecast-top { display: flex; flex-direction: column; gap: 12px; }
 .answer { padding: 11px 18px 9px; border-radius: 22px; background: var(--white); color: var(--ink); }
 .answer strong { display: block; font-size: 19px; line-height: 1.25; }
@@ -180,6 +205,10 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .pale .btn.secondary, .pale .quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .start .btn.secondary { width: 100%; }
 .btn.danger { margin-top: 12px; background: var(--coral); color: var(--ink); }
+form .btn[type="submit"] { margin-top: 16px; }
+form.tile:not(.pale) .btn[type="submit"] { background: var(--coral); color: var(--ink); }
+form .btn.secondary { margin-top: 8px; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .btn:disabled, .pick:disabled { opacity: 0.55; cursor: not-allowed; }
 label { display: block; margin: 14px 0 6px; font-weight: 500; }
 form > label:first-child { margin-top: 0; }
@@ -238,8 +267,8 @@ input, select {
   .top h1 { font-size: 16px; margin-left: 4px; }
   .tools { gap: 4px; }
   .tools .pill:not(.icon) { padding: 0 12px; }
-  .nav { gap: 4px; padding-inline: 6px; }
-  .nav .pill { font-size: 15px; padding: 0 2px; }
+  .nav { gap: 4px; padding-inline: 4px; }
+  .nav .pill { font-size: 13px; padding: 0 5px; min-height: 44px; }
   .bars li { grid-template-columns: 92px 1fr 62px; gap: 8px; }
   .dash .leaks .sum { font-size: 26px; }
   .tagline { font-size: 34px; }

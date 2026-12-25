@@ -15,6 +15,7 @@ import {
   setLang,
 } from "@/lib/session";
 import { nativeSetSession } from "@/lib/native";
+import { billsMenuVisible } from "@/lib/insights";
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -23,12 +24,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [offline, setOffline] = useState(false);
   const [demo, setDemo] = useState(false);
   const [canReturn, setCanReturn] = useState(false);
+  const [showBills, setShowBills] = useState(false);
 
   useEffect(() => {
     setLangState(getLang());
     const syncSession = () => {
       setDemo(isDemo());
       setCanReturn(isDemo() && hasPrivateAccount());
+      if (getToken()) void billsMenuVisible(getLang()).then(setShowBills);
     };
     syncSession();
     window.addEventListener("bachatbol:session", syncSession);
@@ -37,6 +40,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
     window.addEventListener("online", sync);
     window.addEventListener("offline", sync);
     if (!getToken() && pathname !== "/") router.replace("/");
+    if (getToken()) {
+      void billsMenuVisible(getLang()).then(setShowBills);
+    }
     return () => {
       window.removeEventListener("online", sync);
       window.removeEventListener("offline", sync);
@@ -64,7 +70,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <h1>{inside ? <Link href="/home/">{t(lang, "appName")}</Link> : t(lang, "appName")}</h1>
         {inside ? (
           <nav className="nav" aria-label={t(lang, "mainMenu")}>
-            {["overview", "spending", "leaks", "goals"].map((key) => {
+            {["overview", "spending", "leaks", "goals", ...(showBills ? ["bills"] : [])].map((key) => {
               const href = key === "overview" ? "/home/" : `/${key}/`;
               return (
                 <Link key={key} href={href} className="pill" aria-current={current(href)}>

@@ -1,6 +1,6 @@
 import { api, ApiError, usingMock } from "./api";
 import type { Lang } from "./copy";
-import { isDemo } from "./session";
+import { getAccountId, isDemo } from "./session";
 
 export type ForecastDay = {
   date: string;
@@ -49,15 +49,47 @@ export type LeakList = {
 export type GoalList = {
   items: {
     id: string;
+    version: number;
     name: string;
     target_paise: number;
     target_date: string | null;
+    set_aside_per_cycle_paise: number;
     saved_paise: number;
     status: string;
+    needed_per_cycle_paise: number | null;
   }[];
 };
 
-export type Insight<T> = { data: T; sample: boolean };
+export type Bill = {
+  id: string;
+  version: number;
+  name: string;
+  amount_paise: number;
+  due_date: string;
+  repeats: "once" | "monthly";
+  status: "upcoming" | "due_today" | "overdue" | "paid";
+  paid_at: string | null;
+  transaction_id: string | null;
+};
+
+export type BillList = { items: Bill[] };
+
+export type BillInput = {
+  name: string;
+  amount_paise: number;
+  due_date: string;
+  repeats: "once" | "monthly";
+};
+
+export type GoalInput = {
+  name: string;
+  target_paise: number;
+  target_date: string | null;
+  set_aside_per_cycle_paise: number;
+  saved_paise: number;
+};
+
+export type Insight<T> = { data: T; sample: boolean; missing?: boolean };
 
 export type DemoItem = "phone" | "headphones" | "scooter";
 export type Purchase = { sample: DemoItem; when: "today" | "payday"; item: string; price_paise: number; buy_on: string };
@@ -85,7 +117,10 @@ async function load<T>(
     if (!valid(data)) throw new ApiError("BAD_REPLY", 0);
     return { data, sample: false };
   } catch (err) {
-    if (isDemo() && err instanceof ApiError && err.status === 404) return { data: await sample(), sample: true };
+    // A missing route is 404 on GET and 405 on POST. Demo may use the sample; a private account may not.
+    if (isDemo() && err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+      return { data: await sample(), sample: true };
+    }
     throw err;
   }
 }
@@ -116,5 +151,220 @@ export function loadLeaks(lang: Lang) {
 }
 
 export function loadGoals(lang: Lang) {
-  return load<GoalList>("/goals", lang, (v) => list(v, "items"), async () => (await samples()).goals);
+  return loadPrivateList<GoalList>("/goals", lang, async () => (await samples()).goals as GoalList);
+}
+
+export function loadBills(lang: Lang) {
+  return loadPrivateList<BillList>("/bills", lang, async () => ({ items: [] }));
+}
+
+/** Private 404 means the route is not there yet: hide it. Any other failure stays an error. */
+async function loadPrivateList<T extends { items: unknown[] }>(
+  path: string,
+  lang: Lang,
+  sample: () => Promise<T>,
+): Promise<Insight<T>> {
+  if (usingMock()) return { data: fakeList(path) as T, sample: false };
+  try {
+    return await load<T>(path, lang, (v) => list(v, "items"), sample);
+  } catch (err) {
+    if (!isDemo() && err instanceof ApiError && err.status === 404) {
+      return { data: { items: [] } as unknown as T, sample: false, missing: true };
+    }
+    throw err;
+  }
+}
+
+const NO_BILLS_KEY = "bachatbol.noBills";
+
+function noBillsKey() {
+  const id = getAccountId();
+  return id ? `${NO_BILLS_KEY}.${id}` : null;
+}
+
+export function saidNoBills(): boolean {
+  const key = noBillsKey();
+  return !!key && typeof window !== "undefined" && localStorage.getItem(key) === "1";
+}
+
+export function rememberNoBills() {
+  const key = noBillsKey();
+  if (key) localStorage.setItem(key, "1");
+}
+
+export function forgetNoBills() {
+  const key = noBillsKey();
+  if (key) localStorage.removeItem(key);
+}
+
+/** Private Home and setup keep the bills warning until the route exists and the person has entered bills or said there are none. */
+export function billsStillUncounted(row: Insight<BillList> | null): boolean {
+  if (!row) return true;
+  if (row.missing) return true;
+  if (row.data.items.length > 0) return false;
+  return !saidNoBills();
+}
+
+export async function billsMenuVisible(lang: Lang): Promise<boolean> {
+  if (usingMock()) return true;
+  try {
+    const data = await api<unknown>("/bills", { lang });
+    return list(data, "items");
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return false;
+    return true;
+  }
+}
+
+type FakeStore = { bills: Bill[]; goals: GoalList["items"] };
+
+const FAKE_KEY = "bachatbol.fakeBillsGoals";
+
+function fakeStore(): FakeStore {
+  if (typeof window === "undefined") return { bills: [], goals: [] };
+  const raw = localStorage.getItem(FAKE_KEY);
+  if (raw) return JSON.parse(raw) as FakeStore;
+  const seeded: FakeStore = {
+    bills: [],
+    goals: [
+      {
+        id: "00000000-0000-4000-8000-000000000081",
+        version: 0,
+        name: "Emergency fund",
+        target_paise: 2400000,
+        target_date: "2027-12-26",
+        set_aside_per_cycle_paise: 200000,
+        saved_paise: 0,
+        status: "on_track",
+        needed_per_cycle_paise: 200000,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000082",
+        version: 0,
+        name: "Trip",
+        target_paise: 2400000,
+        target_date: null,
+        set_aside_per_cycle_paise: 200000,
+        saved_paise: 0,
+        status: "no_date",
+        needed_per_cycle_paise: null,
+      },
+    ],
+  };
+  localStorage.setItem(FAKE_KEY, JSON.stringify(seeded));
+  return seeded;
+}
+
+function saveFake(store: FakeStore) {
+  localStorage.setItem(FAKE_KEY, JSON.stringify(store));
+}
+
+function fakeList(path: string) {
+  const store = fakeStore();
+  return path === "/bills" ? { items: store.bills } : { items: store.goals };
+}
+
+function nextId(prefix: string) {
+  return `${prefix}-${crypto.randomUUID()}`;
+}
+
+export async function saveBill(lang: Lang, body: BillInput, bill?: Bill, idempotencyKey?: string) {
+  if (usingMock()) {
+    const store = fakeStore();
+    if (bill) {
+      store.bills = store.bills.map((row) =>
+        row.id === bill.id ? { ...row, ...body, version: row.version + 1 } : row,
+      );
+    } else {
+      store.bills.push({
+        id: nextId("bill"),
+        version: 0,
+        ...body,
+        status: "upcoming",
+        paid_at: null,
+        transaction_id: null,
+      });
+    }
+    saveFake(store);
+    forgetNoBills();
+    return;
+  }
+  if (bill) {
+    await api(`/bills/${bill.id}`, { method: "PUT", lang, version: bill.version, body });
+    return;
+  }
+  await api("/bills", { method: "POST", lang, idempotent: true, idempotencyKey, body });
+  forgetNoBills();
+}
+
+export async function deleteBill(lang: Lang, bill: Bill) {
+  if (usingMock()) {
+    const store = fakeStore();
+    store.bills = store.bills.filter((row) => row.id !== bill.id);
+    saveFake(store);
+    return;
+  }
+  await api(`/bills/${bill.id}`, { method: "DELETE", lang, version: bill.version });
+}
+
+export async function payBill(lang: Lang, bill: Bill, paid: boolean) {
+  if (usingMock()) {
+    const store = fakeStore();
+    store.bills = store.bills.map((row) =>
+      row.id === bill.id
+        ? {
+            ...row,
+            version: row.version + 1,
+            status: paid ? "paid" : "upcoming",
+            paid_at: paid ? new Date().toISOString() : null,
+            transaction_id: null,
+          }
+        : row,
+    );
+    saveFake(store);
+    return;
+  }
+  await api(`/bills/${bill.id}/paid`, {
+    method: "POST",
+    lang,
+    version: bill.version,
+    body: { paid, transaction_id: null },
+  });
+}
+
+export async function saveGoal(lang: Lang, body: GoalInput, goal?: GoalList["items"][number], idempotencyKey?: string) {
+  if (usingMock()) {
+    const store = fakeStore();
+    const status = body.target_date ? "on_track" : "no_date";
+    if (goal) {
+      store.goals = store.goals.map((row) =>
+        row.id === goal.id ? { ...row, ...body, version: row.version + 1, status, needed_per_cycle_paise: row.needed_per_cycle_paise } : row,
+      );
+    } else {
+      store.goals.push({
+        id: nextId("goal"),
+        version: 0,
+        ...body,
+        status,
+        needed_per_cycle_paise: null,
+      });
+    }
+    saveFake(store);
+    return;
+  }
+  if (goal) {
+    await api(`/goals/${goal.id}`, { method: "PUT", lang, version: goal.version, body });
+    return;
+  }
+  await api("/goals", { method: "POST", lang, idempotent: true, idempotencyKey, body });
+}
+
+export async function deleteGoal(lang: Lang, goal: GoalList["items"][number]) {
+  if (usingMock()) {
+    const store = fakeStore();
+    store.goals = store.goals.filter((row) => row.id !== goal.id);
+    saveFake(store);
+    return;
+  }
+  await api(`/goals/${goal.id}`, { method: "DELETE", lang, version: goal.version });
 }
