@@ -164,6 +164,17 @@ def test_voice_rejects_too_long_wrong_type_empty_url_and_oversize(monkeypatch: p
     r_url = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.webm", b"https://evil.example/a.wav", "audio/webm")})
     assert r_url.status_code == 422
 
+    # Real WAV header claiming 35s even though client meta claims 4s -> rejected server-side
+    import io, wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(1000)
+        wf.writeframes(b"\x00\x00" * 35_000)
+    r_wav_long = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta(4_000)}, files={"file": ("long.wav", buf.getvalue(), "audio/wav")})
+    assert r_wav_long.status_code == 422
+
     # Oversize (>10MB)
     r_big = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.webm", b"x" * (VOICE_MAX_BYTES + 1), "audio/webm")})
     assert r_big.status_code == 413
@@ -177,7 +188,8 @@ def test_voice_cap_zero_and_provider_errors(monkeypatch: pytest.MonkeyPatch) -> 
     client = _build_app(db, {"id": uid}, processor=lambda *a: [])
 
     r_cap = client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("a.webm", b"abc", "audio/webm")})
-    assert r_cap.status_code == 503
+    assert r_cap.status_code == 429
+    assert r_cap.json()["error"]["code"] == "SPEND_CAP_REACHED"
     assert "unavailable" in r_cap.json()["error"]["message"].lower()
 
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")

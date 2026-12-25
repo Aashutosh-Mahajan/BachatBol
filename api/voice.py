@@ -17,10 +17,12 @@ Security & privacy invariants:
 from __future__ import annotations
 
 from hashlib import sha256
+import io
 import json
 import os
 from typing import Annotated, Any, Callable, Optional
 from uuid import UUID, uuid4
+import wave
 
 from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
 from psycopg.types.json import Jsonb
@@ -66,6 +68,46 @@ ALLOWED_VOICE_MIMES: frozenset[str] = frozenset({
 VoiceProcessor = Callable[[bytes, str, m.CaptureVoiceMeta, int], list[dict[str, Any]]]
 
 
+def _probe_audio_duration_s(audio_bytes: bytes, base_mime: str) -> Optional[float]:
+    """Server-side bounded duration check.
+
+    Uses WAV header inspection natively (zero extra deps) and PyAV (`av`) when
+    available for container formats (webm, mp4, ogg, mp3). Rejects multi-stream
+    containers and audio exceeding 30 seconds even if client `meta` claims less.
+    """
+    if base_mime in ("audio/wav", "audio/x-wav") and audio_bytes.startswith(b"RIFF"):
+        try:
+            with wave.open(io.BytesIO(audio_bytes), "rb") as wf:
+                rate = wf.getframerate()
+                frames = wf.getnframes()
+                if rate <= 0:
+                    raise ApiError(422, "VALIDATION", "Invalid audio sample rate")
+                return frames / float(rate)
+        except wave.Error as exc:
+            raise ApiError(422, "VALIDATION", "Corrupt WAV audio file") from exc
+
+    try:
+        import av  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+
+    try:
+        with av.open(io.BytesIO(audio_bytes)) as container:
+            audio_streams = [s for s in container.streams if s.type == "audio"]
+            if len(audio_streams) != 1:
+                raise ApiError(422, "VALIDATION", "Audio must contain exactly one audio stream")
+            if container.duration is not None:
+                return float(container.duration) / 1_000_000.0
+            stream = audio_streams[0]
+            if stream.duration is not None and stream.time_base is not None:
+                return float(stream.duration * stream.time_base)
+    except ApiError:
+        raise
+    except Exception as exc:
+        raise ApiError(422, "VALIDATION", "Could not decode audio container") from exc
+    return None
+
+
 def _validate_audio_header(audio_bytes: bytes, mime_type: str) -> str:
     if not audio_bytes:
         raise ApiError(422, "VALIDATION", "Audio file is empty")
@@ -78,6 +120,9 @@ def _validate_audio_header(audio_bytes: bytes, mime_type: str) -> str:
     head = audio_bytes[:64].lstrip().lower()
     if head.startswith((b"http://", b"https://", b"file://", b"#extm3u")):
         raise ApiError(422, "VALIDATION", "Audio URLs and playlists are not allowed")
+    probed_s = _probe_audio_duration_s(audio_bytes, base_mime)
+    if probed_s is not None and probed_s > (VOICE_MAX_MS / 1000.0):
+        raise ApiError(422, "VALIDATION", "Audio duration exceeds 30 seconds")
     return base_mime
 
 
@@ -211,11 +256,11 @@ async def capture_voice(
             details={"purpose": "sarvam_voice"},
         )
 
-    # 5. Daily spend cap check: cap 0 -> clear "voice unavailable" (manual entry still works).
+    # 5. Daily spend cap check: cap 0 -> 429 SPEND_CAP_REACHED (matches contracts/models.py HTTP_STATUS).
     cap_paise = int(os.getenv("SARVAM_DAILY_CAP_PAISE", "0"))
     if cap_paise <= 0:
         raise ApiError(
-            503,
+            429,
             "SPEND_CAP_REACHED",
             "Voice is unavailable right now. Please use manual entry.",
         )
@@ -231,17 +276,19 @@ async def capture_voice(
         ):
             raise ApiError(429, "RATE_LIMITED", "Voice rate limit exceeded", retry_after=3600)
 
-    # 7. Process audio via injected handler or fail-closed default (never stores/logs audio).
-    processor: VoiceProcessor = getattr(request.app.state, "voice_processor", _default_voice_processor)
-    proposals = processor(audio_bytes, base_mime, meta_obj, cap_paise)
-
-    # 8. Persist idempotent request, capture row, and Review Drafts ONLY (never auto-save).
-    capture_id = uuid4()
-    results: list[dict[str, Any]] = []
+    # 7. Reserve idempotency row BEFORE calling provider so concurrent retries never double-bill.
     t.db.execute(
         "INSERT INTO requests(user_id, key, request_hash) VALUES (%s, %s, %s)",
         (t.user_id, key, req_hash),
     )
+
+    # 8. Process audio via injected handler or fail-closed default (never stores/logs audio).
+    processor: VoiceProcessor = getattr(request.app.state, "voice_processor", _default_voice_processor)
+    proposals = processor(audio_bytes, base_mime, meta_obj, cap_paise)
+
+    # 9. Persist capture row and Review Drafts ONLY (never auto-save).
+    capture_id = uuid4()
+    results: list[dict[str, Any]] = []
     t.db.execute(
         "INSERT INTO captures(id, user_id, idempotency_key, fingerprint, result) VALUES (%s, %s, %s, %s, %s)",
         (capture_id, t.user_id, key, sha256(audio_bytes).hexdigest(), Jsonb({"state": "processing"})),
@@ -252,11 +299,11 @@ async def capture_voice(
         if not isinstance(amount, int) or amount <= 0:
             continue
         draft_id = uuid4()
-        reason = str(prop.get("reason") or "voice_draft")[:60]
         result_item = _draft_result(draft_id, capture_id, prop, meta_obj)
+        draft_reason = result_item["draft"]["reason"]
         t.db.execute(
             "INSERT INTO drafts(id, user_id, capture_id, proposed, reason, state, version) VALUES (%s, %s, %s, %s, %s, 'open', 1)",
-            (draft_id, t.user_id, capture_id, Jsonb(result_item["draft"]["proposed"]), reason),
+            (draft_id, t.user_id, capture_id, Jsonb(result_item["draft"]["proposed"]), draft_reason),
         )
         results.append(result_item)
 
