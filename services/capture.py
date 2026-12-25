@@ -162,7 +162,12 @@ def _record(ledger, cid, fields, now, target=None, alert=None):
         outcome, reason = "created", "high_confidence" if alert else "user_entered"
         ledger.transactions.append(txn)
     else:
-        target.event_time = min(target.event_time, txn.event_time)
+        # A failed attempt can precede a retry across a balance snapshot.
+        # A late pending alert must not backdate the successful payment.
+        if status == "success" and target.status in ("pending", "failed"):
+            target.event_time = txn.event_time
+        elif target.status != "success" or status != "pending":
+            target.event_time = min(target.event_time, txn.event_time)
         target.account_last4 = target.account_last4 or txn.account_last4
         txn = target
         outcome = "merged"
@@ -172,6 +177,7 @@ def _record(ledger, cid, fields, now, target=None, alert=None):
         txn.evidence_count += 1
         if status != txn.status and (
             txn.status == "pending"
+            or (txn.status == "failed" and status == "success")
             or (txn.status == "success" and status == "reversed")
         ):
             txn.status = status
@@ -222,7 +228,10 @@ def capture(
             payload.ref_id
             and payload.ref_id == old.ref_id
             and old.status in ("failed", "reversed")
-            and payload.status == "pending"
+            and (
+                payload.status == "pending"
+                or (old.status == "reversed" and payload.status == "success")
+            )
             and old.confidence >= 0.9
             and old.amount_paise == payload.amount_paise
             and old.event_time >= payload.event_time
@@ -256,8 +265,21 @@ def capture(
         reason = "foreign_currency"
     elif a.confidence < 0.9 or a.txn_type == "unknown":
         reason = "low_confidence"
-    elif target and target.status == "success" and a.status == "failed":
-        reason = "conflict"
+    elif target and not reason and {target.status, a.status} == {"failed", "success"}:
+        # Use the status evidence, not the earliest timestamp on the merged row.
+        previous = max(
+            (
+                old.event_time
+                for e in _evidence(ledger, target)
+                if (old := ledger.alerts.get(e.capture_id))
+                and old.status == target.status
+            ),
+            default=target.event_time,
+        )
+        if a.status == "failed" and payload.event_time < previous:
+            return _result(capture_id, "ignored", "not_a_payment", now)
+        if a.status == "failed" or payload.event_time <= previous:
+            reason = "conflict"
     ledger.alerts[capture_id] = payload
     ledger.version += 1
     if reason:
