@@ -209,10 +209,14 @@ def test_docs_pre_provider_rejections_locked_huge_bad_magic_and_pages(monkeypatc
     r_zero = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("z.pdf", zero_page_pdf, "application/pdf")})
     assert r_zero.status_code == 422
 
-    # Too many pages (>50)
-    many_pages = b"%PDF-1.4\n" + (b"/Type /Page\n" * 51)
+    # Too many pages (>20) — matches Sarvam Document AI Parse limit
+    many_pages = b"%PDF-1.4\n" + (b"/Type /Page\n" * 21)
     r_pages = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("s.pdf", many_pages, "application/pdf")})
     assert r_pages.status_code == 422
+
+    # WEBP is not accepted by Sarvam Document AI Parse
+    r_webp = client.post("/captures/image", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _img_meta()}, files={"file": ("r.webp", b"RIFF1234WEBP", "image/webp")})
+    assert r_webp.status_code == 415
 
     assert prov.calls == 0
 

@@ -12,6 +12,7 @@ Privacy & safety invariants:
 """
 from __future__ import annotations
 
+from html.parser import HTMLParser
 import os
 import time
 from typing import Any, Callable, Optional
@@ -29,11 +30,54 @@ _EXT_BY_MIME = {
     "application/pdf": "pdf",
     "image/png": "png",
     "image/jpeg": "jpg",
-    "image/webp": "webp",
+    "image/jpg": "jpg",
 }
 
 _TERMINAL_OK = {"completed", "partially_completed"}
 _TERMINAL_FAIL = {"failed", "rejected"}
+
+
+class _HtmlTableToLinesParser(HTMLParser):
+    """Turn an HTML <table> block from Document AI into space-separated text lines."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.rows: list[str] = []
+        self._in_cell = False
+        self._cells: list[str] = []
+        self._buf: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+        t = tag.lower()
+        if t == "tr":
+            self._cells = []
+        elif t in ("td", "th"):
+            self._in_cell = True
+            self._buf = []
+
+    def handle_data(self, data: str) -> None:
+        if self._in_cell:
+            self._buf.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in ("td", "th") and self._in_cell:
+            cell = " ".join("".join(self._buf).split())
+            self._cells.append(cell)
+            self._in_cell = False
+            self._buf = []
+        elif t == "tr" and self._cells:
+            row = " | ".join(c for c in self._cells if c)
+            if row:
+                self.rows.append(row)
+            self._cells = []
+
+
+def _html_table_to_lines(raw_html: str) -> list[str]:
+    parser = _HtmlTableToLinesParser()
+    parser.feed(raw_html)
+    parser.close()
+    return parser.rows
 
 
 def _extract_text_from_results(payload: dict[str, Any]) -> str:
@@ -47,7 +91,10 @@ def _extract_text_from_results(payload: dict[str, Any]) -> str:
             pages = doc.get("pages")
             if not isinstance(pages, list):
                 continue
-            for page in sorted(pages, key=lambda p: p.get("page_number", 0) if isinstance(p, dict) else 0):
+            for page in sorted(
+                pages,
+                key=lambda p: p.get("page_num", p.get("page_number", 0)) if isinstance(p, dict) else 0,
+            ):
                 if not isinstance(page, dict):
                     continue
                 blocks = page.get("blocks")
@@ -59,8 +106,15 @@ def _extract_text_from_results(payload: dict[str, Any]) -> str:
                         if not isinstance(block, dict):
                             continue
                         text = block.get("text")
-                        if isinstance(text, str) and text.strip():
-                            lines.append(text.strip())
+                        if not isinstance(text, str) or not text.strip():
+                            continue
+                        tag = str(block.get("layout_tag") or "").lower()
+                        if tag == "table" or "<table" in text.lower():
+                            table_lines = _html_table_to_lines(text)
+                            if table_lines:
+                                lines.extend(table_lines)
+                                continue
+                        lines.append(text.strip())
                 elif isinstance(page.get("markdown"), str) and page["markdown"].strip():
                     lines.append(page["markdown"].strip())
                 elif isinstance(page.get("text"), str) and page["text"].strip():
@@ -136,11 +190,22 @@ class SarvamDocumentProvider:
                 "Document reading is unavailable right now. Please use manual entry.",
             )
 
-        deadline = self._clock() + self._timeout_s
-        ext = _EXT_BY_MIME.get(mime_type, "bin")
-        data: dict[str, str] = {"output_format": "json"}
+        if mime_type not in _EXT_BY_MIME:
+            raise ApiError(
+                415,
+                "VALIDATION",
+                "Unsupported document type. Upload a PDF, PNG, or JPEG file.",
+            )
         if password:
-            data["password"] = password
+            raise ApiError(
+                422,
+                "VALIDATION",
+                "Password-protected PDFs are not supported yet. Please upload an unlocked PDF.",
+            )
+
+        deadline = self._clock() + self._timeout_s
+        ext = _EXT_BY_MIME[mime_type]
+        data: dict[str, str] = {"output_format": "json"}
 
         with httpx.Client(
             base_url=self._base_url,
@@ -170,6 +235,12 @@ class SarvamDocumentProvider:
                     "Document reading is unavailable right now. Please try again or use manual entry.",
                 ) from None
 
+            if resp.status_code == 402:
+                raise ApiError(
+                    503,
+                    "SARVAM_UNAVAILABLE",
+                    "Document reading is unavailable right now. Please use manual entry.",
+                )
             if resp.status_code == 429:
                 raise ApiError(
                     429,

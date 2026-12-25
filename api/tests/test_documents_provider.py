@@ -18,14 +18,14 @@ def _fake_results() -> dict:
             {
                 "pages": [
                     {
-                        "page_number": 2,
+                        "page_num": 2,
                         "blocks": [
                             {"text": "25/12/2026", "reading_order": 2},
                             {"text": "Grand Total Rs 250.00", "reading_order": 1},
                         ],
                     },
                     {
-                        "page_number": 1,
+                        "page_num": 1,
                         "blocks": [
                             {"text": "Asha Cafe", "reading_order": 1},
                         ],
@@ -168,3 +168,74 @@ def test_doc_provider_unreadable_json_raises_503_without_leaking_body() -> None:
         p.extract_text(b"png", "image/png")
     assert exc.value.status == 503
     assert "SECRET_RECEIPT" not in str(exc.value)
+
+
+def test_doc_provider_html_table_parses_statement_and_402_webp_password() -> None:
+    from agents.documents.parser import parse_statement_text
+
+    table_html = (
+        "<table>"
+        "<tr><th>Date</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr>"
+        "<tr><td>24/12/2026</td><td>UPI Swiggy</td><td>300.00</td><td></td><td>9700.00</td></tr>"
+        "<tr><td>25/12/2026</td><td>UPI Metro</td><td>50.00</td><td></td><td>9650.00</td></tr>"
+        "</table>"
+    )
+    payload = {
+        "job_id": "job-tbl",
+        "type": "digitise",
+        "status": "completed",
+        "documents": [
+            {
+                "pages": [
+                    {
+                        "page_num": 1,
+                        "blocks": [
+                            {"text": table_html, "layout_tag": "table", "reading_order": 1},
+                        ],
+                    }
+                ]
+            }
+        ],
+    }
+
+    def h_tbl(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/doc-ai/v1/job/parse":
+            return httpx.Response(200, json={"job_id": "job-tbl", "status": "completed"})
+        return httpx.Response(200, json=payload)
+
+    prov = SarvamDocumentProvider(api_key="k", poll_interval_s=0.0, transport=httpx.MockTransport(h_tbl))
+    text = prov.extract_text(b"%PDF-1.4...", "application/pdf")
+    assert "24/12/2026 | UPI Swiggy | 300.00 | 9700.00" in text
+    assert "25/12/2026 | UPI Metro | 50.00 | 9650.00" in text
+    result = parse_statement_text(text)
+    assert len(result.drafts) >= 1
+
+    # 402 (our side / credits exhausted) -> 503 SARVAM_UNAVAILABLE, not 422.
+    def h402(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(402, json={"error": "insufficient credits"})
+
+    p402 = SarvamDocumentProvider(api_key="k", transport=httpx.MockTransport(h402))
+    with pytest.raises(ApiError) as e402:
+        p402.extract_text(b"png", "image/png")
+    assert e402.value.status == 503
+
+    # WEBP rejected 415 before outbound call.
+    called = False
+
+    def h_never(_: httpx.Request) -> httpx.Response:
+        nonlocal called
+        called = True
+        return httpx.Response(200)
+
+    p_never = SarvamDocumentProvider(api_key="k", transport=httpx.MockTransport(h_never))
+    with pytest.raises(ApiError) as e_webp:
+        p_never.extract_text(b"RIFF1234WEBP", "image/webp")
+    assert e_webp.value.status == 415
+    assert called is False
+
+    # Password rejected 422 asking for an unlocked PDF (never sent).
+    with pytest.raises(ApiError) as e_pw:
+        p_never.extract_text(b"%PDF-1.4...", "application/pdf", password="secret")
+    assert e_pw.value.status == 422
+    assert "unlocked PDF" in str(e_pw.value)
+    assert called is False

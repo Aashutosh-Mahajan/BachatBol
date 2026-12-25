@@ -48,13 +48,13 @@ documents_router = APIRouter()
 Session = Annotated[Tenant, Depends(current_tenant, scope="function")]
 Key = Annotated[UUID, Header(alias="Idempotency-Key")]
 
-MAX_PDF_PAGES = 50
+MAX_PDF_PAGES = 20
 DOC_USER_LIMIT_DEFAULT = 10
 DOC_IP_LIMIT_DEFAULT = 60
 DOC_ESTIMATED_COST_PAISE_PER_PAGE = 50
 _PDF_PAGE_RE = re.compile(rb"/Type\s*/Page\b")
 
-_ALLOWED_IMAGE_MIMES: frozenset[str] = frozenset({"image/png", "image/jpeg", "image/jpg", "image/webp"})
+_ALLOWED_IMAGE_MIMES: frozenset[str] = frozenset({"image/png", "image/jpeg", "image/jpg"})
 _ALLOWED_PDF_MIMES: frozenset[str] = frozenset({"application/pdf"})
 
 
@@ -99,9 +99,8 @@ def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> None:
             raise ApiError(415, "VALIDATION", f"Unsupported image type: {mime or 'unknown'}")
         is_png = data.startswith(b"\x89PNG\r\n\x1a\n")
         is_jpeg = data.startswith(b"\xff\xd8\xff")
-        is_webp = len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
-        if not (is_png or is_jpeg or is_webp):
-            raise ApiError(422, "VALIDATION", "File content does not match an image format")
+        if not (is_png or is_jpeg):
+            raise ApiError(422, "VALIDATION", "File content does not match a PNG or JPEG image")
 
 
 def _request_hash(route: str, meta_raw: str, file_bytes: bytes) -> bytes:
@@ -400,7 +399,7 @@ def _process_upload(
     if parsed.reason == "password_required":
         budget.release(reservation)
         _cleanup_failed_request()
-        raise ApiError(422, "VALIDATION", "This PDF is password protected. Please enter the password.")
+        raise ApiError(422, "VALIDATION", "This PDF is password protected. Please upload an unlocked PDF.")
     if parsed.reason == "file_too_large":
         budget.release(reservation)
         _cleanup_failed_request()
