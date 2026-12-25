@@ -65,21 +65,37 @@ CASES: list[tuple[str, str, list[int]]] = [
     # --- Counts, times, dates, units, identifiers ---
     ("2 coffees for 300", "en-IN", [30000]),
     ("3 samosas 45 rupees", "en-IN", [4500]),
+    ("4 plates momos 160", "en-IN", [16000]),
+    ("met at 7:30 pay 250", "en-IN", [25000]),
+    ("iphone 15 cover 299", "en-IN", [29900]),
+    ("two pizzas for five hundred", "en-IN", [50000]),
+    ("size 42", "en-IN", []),
     ("9 baje chai 20", "en-IN", [2000]),
     ("2 pm", "en-IN", []),
     ("2 kg", "en-IN", []),
     ("24 december", "en-IN", []),
     ("bus number 335", "en-IN", []),
+    # --- Extra spelling variants & outgoing salary/return ---
+    ("sattasi rupees", "en-IN", [8700]),
+    ("ek hazaar do sau unnasi", "en-IN", [127900]),
+    ("pachees sau", "en-IN", [250000]),
+    ("paid salary to maid 3000", "en-IN", [300000]),
+    ("returned 200 to Rahul", "en-IN", [20000]),
     # --- Self-corrections ---
     ("no, 300 not 200", "en-IN", [30000]),
     ("lunch 200, no 300", "en-IN", [30000]),
     ("spent 200 on lunch, sorry, 300", "en-IN", [30000]),
+    ("paid 150 actually 180 for cab", "en-IN", [18000]),
     ("200 nahi, 300 auto", "en-IN", [30000]),
     ("auto 150, sorry 180", "en-IN", [18000]),
     ("nahi 400 nahi 350", "en-IN", [35000]),
     ("ऑटो 200, नहीं 150", "hi-IN", [15000]),
     # --- Money received (NOT spend) -> [] ---
     ("received 5000 from papa", "en-IN", []),
+    ("got 500 from mom", "en-IN", []),
+    ("mummy ne 1000 bheje", "en-IN", []),
+    ("refund 300 aaya", "en-IN", []),
+    ("पापा ने 500 दिए", "hi-IN", []),
     ("salary 50000 aayi", "en-IN", []),
     ("papa ne 500 diye", "en-IN", []),
     ("Rahul returned 200", "en-IN", []),
@@ -92,6 +108,10 @@ CASES: list[tuple[str, str, list[int]]] = [
     ("can I buy a phone for 25000", "en-IN", []),
     ("I want a phone for 25000", "en-IN", []),
     ("I will buy shoes for 2000 tomorrow", "en-IN", []),
+    ("I was going to spend 500", "en-IN", []),
+    ("need to pay 500 tomorrow", "en-IN", []),
+    ("kal 500 dene hain", "en-IN", []),
+    ("mujhe 2000 ka phone chahiye", "en-IN", []),
     ("should we buy shoes for 2000", "en-IN", []),
     ("kya mujhe 2000 ka phone lena chahiye", "en-IN", []),
     ("agar main 500 kharch karu", "en-IN", []),
@@ -133,3 +153,12 @@ def test_whole_word_matching_and_huge_amount_cap() -> None:
     assert swiggy.merchant == "Swiggy"
     assert swiggy.category == "food"
     assert swiggy.confidence >= 0.8
+
+    # Rule A/B: unknown word or multiple numbers cap confidence at 0.60
+    unknown = parse_spoken_expenses("paid 250 to blarghstore")[0]
+    assert unknown.amount_paise == 25000
+    assert unknown.confidence <= 0.60
+
+    multi_num = parse_spoken_expenses("4 plates momos 160")[0]
+    assert multi_num.amount_paise == 16000
+    assert multi_num.confidence <= 0.60
