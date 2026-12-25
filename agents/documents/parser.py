@@ -68,8 +68,9 @@ _INR_MARK_AMOUNT_RE = re.compile(
     re.IGNORECASE,
 )
 _DECIMAL_AMOUNT_RE = re.compile(
-    r"(?<![A-Za-z0-9.])(\d{1,3}(?:,\d{2,3})+(?:\.\d{2})|\d+\.\d{2})(?!\d)"
+    r"(?<![A-Za-z0-9.])(-?(?:\d{1,3}(?:,\d{2,3})+(?:\.\d{2})|\d+\.\d{2}))(?!\d)"
 )
+_MULTI_DOT_NUM_RE = re.compile(r"\b\d+\.\d+\.\d+\b")
 _GENERIC_AMOUNT_RE = re.compile(
     r"(?:₹|\brs\.?\s*|\binr\s*)?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)",
     re.IGNORECASE,
@@ -80,7 +81,15 @@ _DR_CR_TOKEN_RE = re.compile(r"\b(dr|cr|debit|credit)\b", re.IGNORECASE)
 _CREDIT_CARD_RE = re.compile(r"\bcredit\s+card\b", re.IGNORECASE)
 _CREDIT_WORDS_RE = re.compile(r"\b(?:cr|credit|credited|refund|reversal|cashback|received|salary|payroll)\b", re.IGNORECASE)
 _DEBIT_WORDS_RE = re.compile(r"\b(?:dr|debit|debited|paid|spent|purchase)\b", re.IGNORECASE)
-_STMT_COLUMNS_RE = re.compile(r"\bdebit\b.*\bcredit\b.*\bbalance\b", re.IGNORECASE)
+_STMT_COLUMNS_RE = re.compile(
+    r"\b(?:debit|withdrawal)\b.*\b(?:credit|deposit)\b.*\bbalance\b|"
+    r"\b(?:credit|deposit)\b.*\b(?:debit|withdrawal)\b.*\bbalance\b",
+    re.IGNORECASE,
+)
+_STMT_CREDIT_FIRST_RE = re.compile(
+    r"\b(?:credit|deposit)\b.*\b(?:debit|withdrawal)\b.*\bbalance\b",
+    re.IGNORECASE,
+)
 _OPENING_BAL_RE = re.compile(r"\bopening\s+balance\b", re.IGNORECASE)
 _SKIP_STMT_LINE_RE = re.compile(
     r"\b(?:opening\s+balance|closing\s+balance|brought\s+forward|carried\s+forward|"
@@ -104,8 +113,16 @@ _RECEIPT_NOISE_LABEL_RE = re.compile(
 _RECEIPT_REFUND_RE = re.compile(r"\b(?:refund\s+receipt|credit\s+note|refunded)\b", re.IGNORECASE)
 _CHANGE_LABEL_RE = re.compile(r"\b(?:change(?:\s+due|\s+returned)?)\b", re.IGNORECASE)
 _AMOUNT_PAID_LABEL_RE = re.compile(r"\b(?:amount\s+paid|cash\s+paid|paid\s+amount)\b", re.IGNORECASE)
+_NON_COMPLETED_WORDS_RE = re.compile(
+    r"\b(?:unpaid|not\s+successful|not\s+paid|failed|declined|reversed|unsuccessful|"
+    r"cancelled|canceled|pending|scheduled|autopay\s+set\s+up|request(?:ed|ing)?|"
+    r"returned|quotation|quote|estimate|proforma|amount\s+due|minimum\s+amount\s+due|"
+    r"balance\s+due|part\s+paid|partial|advance\s+paid|loan|offer(?:s)?|claim|congratulations)\b|"
+    r"(?:अवैतनिक|बाकी|बकाया|असफल|अनुरोध|वापस|लोन|कर्ज़|कर्ज|ऑफ़र|ऑफर|क्लेम|कोटेशन|लंबित)",
+    re.IGNORECASE,
+)
 _GRAND_TOTAL_LABEL_RE = re.compile(
-    r"\b(?:grand\s+total|total\s+payable|net\s+total|net\s+payable|net\s+amount|total\s+amount)\b",
+    r"\b(?:amount\s+charged|grand\s+total|total\s+payable|net\s+total|net\s+payable|net\s+amount|total\s+amount)\b",
     re.IGNORECASE,
 )
 _GENERIC_TOTAL_LABEL_RE = re.compile(r"(?:\btotal\b|कुल)", re.IGNORECASE)
@@ -124,7 +141,7 @@ _SCREENSHOT_REQUEST_RE = re.compile(
     re.IGNORECASE,
 )
 _SCREENSHOT_NOISE_LINE_RE = re.compile(
-    r"\b(?:cashback|won\b|reward|scratch|offer|discount|saved|will\s+be\s+refunded)\b",
+    r"\b(?:cashback|won\b|reward|scratch|offer|discount|saved|savings?|gst|cgst|sgst|igst|tax|vat|will\s+be\s+refunded)\b",
     re.IGNORECASE,
 )
 _BALANCE_CLAUSE_RE = re.compile(
@@ -159,13 +176,13 @@ def _normalize(text: str) -> str:
     return "".join(out)
 
 
-def _to_paise(raw: str, *, allow_zero: bool = False) -> Optional[int]:
+def _to_paise(raw: str, *, allow_zero: bool = False, allow_negative: bool = False) -> Optional[int]:
     try:
         val = Decimal(raw.replace(",", ""))
         paise = int((val * 100).quantize(Decimal("1")))
     except (InvalidOperation, OverflowError, ValueError):
         return None
-    if paise < 0 or (paise == 0 and not allow_zero) or paise > MAX_PAISE:
+    if (paise < 0 and not allow_negative) or (paise == 0 and not allow_zero) or abs(paise) > MAX_PAISE:
         return None
     return paise
 
@@ -306,6 +323,26 @@ def parse_receipt_text(text: str, *, file_fingerprint: str = "") -> DocumentPars
     lines = [ln.strip() for ln in normalized.splitlines() if ln.strip()]
     has_cue = bool(_RECEIPT_CUE_RE.search(normalized))
 
+    # Lead rule: non-completed / non-payment words -> review with EMPTY amount.
+    if _NON_COMPLETED_WORDS_RE.search(normalized):
+        return DocumentParseResult(
+            status="review",
+            kind="receipt",
+            reason="not_completed_payment",
+            file_fingerprint=file_fingerprint,
+            warnings=["not_completed_payment"],
+        )
+
+    # Reject malformed multi-dot OCR numbers like "1.200.00".
+    if _MULTI_DOT_NUM_RE.search(normalized):
+        return DocumentParseResult(
+            status="review",
+            kind="receipt",
+            reason="malformed_amount",
+            file_fingerprint=file_fingerprint,
+            warnings=["malformed_amount"],
+        )
+
     # Reject documents whose only amounts are foreign currency.
     if _FOREIGN_SYMBOL_RE.search(normalized) and not _INR_MARK_AMOUNT_RE.search(normalized):
         if not any(_DECIMAL_AMOUNT_RE.search(_strip_metadata(ln)) for ln in lines):
@@ -389,8 +426,15 @@ def parse_receipt_text(text: str, *, file_fingerprint: str = "") -> DocumentPars
             file_fingerprint=file_fingerprint,
         )
 
-    # Prefer explicit grand/net totals; if there's a discount between generic Total and Net Amount, grand_totals wins.
-    primary_candidates = grand_totals if grand_totals else (generic_totals if generic_totals else amount_paid_lines)
+    # Prefer explicit grand/net totals; if generic Total - Discount == Amount Paid, pick Amount Paid.
+    if grand_totals:
+        primary_candidates = grand_totals
+    elif generic_totals and discount_paise > 0 and amount_paid_lines and any(
+        gt - discount_paise == ap for gt, _ in generic_totals for ap, _ in amount_paid_lines
+    ):
+        primary_candidates = amount_paid_lines
+    else:
+        primary_candidates = generic_totals if generic_totals else amount_paid_lines
     # Remove tender line if Grand Total + Change == Amount Paid (already excluded because primary_candidates is grand_totals).
     distinct_vals = {p for p, _ in primary_candidates}
     chosen_paise: Optional[int] = None
@@ -450,15 +494,15 @@ def parse_receipt_text(text: str, *, file_fingerprint: str = "") -> DocumentPars
         raw_line=chosen_raw[:160],
     )
     return DocumentParseResult(
-        status="review" if warnings else "ok",
+        status="review",
         kind="receipt",
-        reason="subtotal_tax_mismatch" if warnings else None,
+        reason="subtotal_tax_mismatch" if warnings else "confirm_amount",
         drafts=[draft],
         total_paise=chosen_paise,
         subtotal_paise=subtotal_paise,
         tax_paise=tax_paise if saw_tax else None,
         file_fingerprint=file_fingerprint,
-        warnings=warnings,
+        warnings=warnings or ["confirm_amount"],
     )
 
 
@@ -468,8 +512,14 @@ def parse_screenshot_text(text: str, *, file_fingerprint: str = "") -> DocumentP
     if _is_blurry(normalized):
         return DocumentParseResult(status="rejected", kind="screenshot", reason="blurry_or_unreadable", file_fingerprint=file_fingerprint)
 
-    if _SCREENSHOT_REQUEST_RE.search(normalized):
-        return DocumentParseResult(status="rejected", kind="screenshot", reason="payment_request", file_fingerprint=file_fingerprint)
+    if _SCREENSHOT_REQUEST_RE.search(normalized) or _NON_COMPLETED_WORDS_RE.search(normalized):
+        return DocumentParseResult(
+            status="review",
+            kind="screenshot",
+            reason="not_completed_payment",
+            file_fingerprint=file_fingerprint,
+            warnings=["not_completed_payment"],
+        )
 
     is_failed = bool(_FAILED_STATUS_RE.search(normalized))
     is_pending = bool(_PENDING_STATUS_RE.search(normalized))
@@ -534,21 +584,22 @@ def parse_screenshot_text(text: str, *, file_fingerprint: str = "") -> DocumentP
         status=tx_status,  # type: ignore[arg-type]
     )
     return DocumentParseResult(
-        status=doc_status,  # type: ignore[arg-type]
+        status="review",
         kind="screenshot",
-        reason=None if doc_status == "ok" else reason,
+        reason=reason if (is_failed or is_pending) else "confirm_amount",
         drafts=[draft],
         total_paise=amt if tx_status == "success" else None,
         file_fingerprint=file_fingerprint,
+        warnings=["confirm_amount"] if doc_status == "ok" else [reason],
     )
 
 
 def _extract_statement_money_tokens(row: str) -> list[tuple[int, int, int, Optional[str]]]:
-    """Return list of (paise, start, end, suffix_drcr) for decimal/INR money figures in a row."""
+    """Return list of (paise, start, end, suffix_drcr) for decimal money figures in a row."""
     cleaned = _strip_metadata(row, strip_chq_ac=True)
     tokens: list[tuple[int, int, int, Optional[str]]] = []
     for m in _DECIMAL_AMOUNT_RE.finditer(cleaned):
-        p = _to_paise(m.group(1), allow_zero=True)
+        p = _to_paise(m.group(1), allow_zero=True, allow_negative=True)
         if p is None:
             continue
         after = cleaned[m.end() :]
@@ -576,17 +627,19 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
 
     raw_lines = [ln.strip() for ln in normalized.splitlines() if ln.strip()]
     has_dcb_columns = False
-    prev_balance: Optional[int] = None
+    credit_first_cols = False
+    opening_balance: Optional[int] = None
     merged_rows: list[str] = []
 
     for ln in raw_lines:
         if _STMT_COLUMNS_RE.search(ln):
             has_dcb_columns = True
+            credit_first_cols = bool(_STMT_CREDIT_FIRST_RE.search(ln))
             continue
         if _OPENING_BAL_RE.search(ln):
             toks = _extract_statement_money_tokens(ln)
             if toks:
-                prev_balance = toks[-1][0]
+                opening_balance = toks[-1][0]
             continue
         if _SKIP_STMT_LINE_RE.search(ln):
             continue
@@ -595,88 +648,87 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
         elif merged_rows and not _extract_statement_money_tokens(merged_rows[-1]):
             merged_rows[-1] = f"{merged_rows[-1]} {ln}"
 
-    drafts: list[DocumentDraft] = []
-    warnings: list[str] = []
-    for row in merged_rows:
-        event_date = _parse_date(row)
-        if event_date is None:
-            continue
-        toks = _extract_statement_money_tokens(row)
-        if not toks:
-            continue
-
-        amount_paise: Optional[int] = None
-        direction: Optional[str] = None
-        new_balance: Optional[int] = None
-        confidence = 0.78
-
-        # Case 1: Explicit Debit / Credit / Balance column table (3 amounts: dr, cr, bal)
-        if has_dcb_columns and len(toks) >= 3:
-            dr_amt, cr_amt, bal_amt = toks[-3][0], toks[-2][0], toks[-1][0]
-            if dr_amt > 0 and cr_amt == 0:
-                amount_paise, direction, new_balance = dr_amt, "debit", bal_amt
-                confidence = 0.94
-            elif cr_amt > 0 and dr_amt == 0:
-                amount_paise, direction, new_balance = cr_amt, "credit", bal_amt
-                confidence = 0.94
-        # Case 2: Running-balance arithmetic proof (when previous balance is known)
-        elif prev_balance is not None and len(toks) >= 2:
-            cand_bal = toks[-1][0]
-            for amt, _, _, _ in toks[:-1]:
-                if amt <= 0:
-                    continue
-                if prev_balance - amt == cand_bal:
-                    amount_paise, direction, new_balance = amt, "debit", cand_bal
-                    confidence = 0.96
-                    break
-                if prev_balance + amt == cand_bal:
-                    amount_paise, direction, new_balance = amt, "credit", cand_bal
-                    confidence = 0.96
-                    break
-
-        # Case 3: First row without opening balance (2 money figures: txn + running balance)
-        if amount_paise is None and len(toks) == 2:
-            cand_amt, _, _, amt_dr = toks[0]
-            cand_bal = toks[1][0]
-            if cand_amt <= 0:
-                prev_balance = cand_bal
+    def _solve_rows(rows: list[str], init_bal: Optional[int]) -> tuple[list[DocumentDraft], list[str]]:
+        prev_bal = init_bal
+        out_drafts: list[DocumentDraft] = []
+        out_warnings: list[str] = []
+        for row in rows:
+            event_date = _parse_date(row)
+            if event_date is None:
                 continue
-            inferred_dir = (
-                ("credit" if amt_dr == "cr" else "debit")
-                if amt_dr
-                else _row_direction_from_text(row)
-            )
-            if inferred_dir is None:
-                # Default only for a clean single-row two-column balance entry without conflicting signals
-                inferred_dir = "debit"
-            amount_paise, direction, new_balance = cand_amt, inferred_dir, cand_bal
-            confidence = 0.85 if amt_dr else 0.72
+            toks = _extract_statement_money_tokens(row)
+            if not toks:
+                out_warnings.append("unproven_statement_row")
+                continue
 
-        if amount_paise is None or direction is None or amount_paise <= 0:
-            warnings.append("unproven_statement_row")
-            continue
+            amount_paise: Optional[int] = None
+            direction: Optional[str] = None
+            new_balance: Optional[int] = None
+            confidence = 0.0
 
-        if new_balance is not None:
-            prev_balance = new_balance
+            # Proof 1: Explicit Debit/Credit/Balance or Withdrawal/Deposit/Balance 3-column table
+            # Must ALSO reconcile with prev_bal when prev_bal is known.
+            if has_dcb_columns and len(toks) >= 3:
+                c1, c2, bal_amt = toks[-3][0], toks[-2][0], toks[-1][0]
+                dr_amt, cr_amt = (c2, c1) if credit_first_cols else (c1, c2)
+                if dr_amt > 0 and cr_amt == 0 and (prev_bal is None or prev_bal - dr_amt == bal_amt):
+                    amount_paise, direction, new_balance, confidence = dr_amt, "debit", bal_amt, 0.94
+                elif cr_amt > 0 and dr_amt == 0 and (prev_bal is None or prev_bal + cr_amt == bal_amt):
+                    amount_paise, direction, new_balance, confidence = cr_amt, "credit", bal_amt, 0.94
+            # Proof 2: Running-balance arithmetic proof (prev_bal -/+ amt == bal)
+            elif prev_bal is not None and len(toks) >= 2:
+                cand_bal = toks[-1][0]
+                for amt, _, _, _ in toks[:-1]:
+                    if amt <= 0:
+                        continue
+                    if prev_bal - amt == cand_bal:
+                        amount_paise, direction, new_balance, confidence = amt, "debit", cand_bal, 0.96
+                        break
+                    if prev_bal + amt == cand_bal:
+                        amount_paise, direction, new_balance, confidence = amt, "credit", cand_bal, 0.96
+                        break
+            # Seed running balance from a row ONLY if it hasn't been proven yet (row itself stays unproven/review)
+            if amount_paise is None and len(toks) >= 2:
+                if prev_bal is None:
+                    prev_bal = toks[-1][0]
+                out_warnings.append("unproven_statement_row")
+                continue
+            if amount_paise is None or direction is None or amount_paise <= 0:
+                out_warnings.append("unproven_statement_row")
+                continue
 
-        ref_id = _extract_ref_id(row)
-        desc = _strip_metadata(row, strip_chq_ac=True)
-        desc = _DECIMAL_AMOUNT_RE.sub(" ", desc)
-        desc = re.sub(r"\b(?:dr|cr|debit|credit|upi|imps|neft|rtgs)\b", " ", desc, flags=re.IGNORECASE)
-        desc = re.sub(r"\s+", " ", desc).strip(" -|/,")
-        merchant = desc[:60] if desc else None
+            if new_balance is not None:
+                prev_bal = new_balance
 
-        drafts.append(DocumentDraft(
-            amount_paise=amount_paise,
-            direction=direction,  # type: ignore[arg-type]
-            merchant=merchant,
-            category=_infer_category(merchant or row),
-            ref_id=ref_id,
-            event_time=event_date,
-            confidence=confidence,
-            reason="statement_row",
-            raw_line=row[:180],
-        ))
+            ref_id = _extract_ref_id(row)
+            desc = _strip_metadata(row, strip_chq_ac=True)
+            desc = _DECIMAL_AMOUNT_RE.sub(" ", desc)
+            desc = re.sub(r"\b(?:dr|cr|debit|credit|upi|imps|neft|rtgs)\b", " ", desc, flags=re.IGNORECASE)
+            desc = re.sub(r"\s+", " ", desc).strip(" -|/,")
+            merchant = desc[:60] if desc else None
+
+            out_drafts.append(DocumentDraft(
+                amount_paise=amount_paise,
+                direction=direction,  # type: ignore[arg-type]
+                merchant=merchant,
+                category=_infer_category(merchant or row),
+                ref_id=ref_id,
+                event_time=event_date,
+                confidence=confidence,
+                reason="statement_row",
+                raw_line=row[:180],
+            ))
+        return out_drafts, out_warnings
+
+    drafts_fwd, warn_fwd = _solve_rows(merged_rows, opening_balance)
+    if opening_balance is None and len(merged_rows) >= 2:
+        drafts_rev, warn_rev = _solve_rows(list(reversed(merged_rows)), None)
+        if len(drafts_rev) > len(drafts_fwd):
+            drafts, warnings = drafts_rev, warn_rev
+        else:
+            drafts, warnings = drafts_fwd, warn_fwd
+    else:
+        drafts, warnings = drafts_fwd, warn_fwd
 
     if not drafts:
         return DocumentParseResult(
@@ -688,9 +740,9 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
         )
 
     return DocumentParseResult(
-        status="ok",
+        status="review" if warnings else "ok",
         kind="statement",
-        reason=None,
+        reason="unproven_statement_row" if warnings else None,
         drafts=drafts,
         file_fingerprint=file_fingerprint,
         warnings=warnings,
