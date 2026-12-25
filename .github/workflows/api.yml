@@ -1,0 +1,49 @@
+name: API
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ephemeral-ci-only
+          POSTGRES_DB: bachatbol
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bachatbol"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python -m pip install '.[test]'
+      - name: Create unprivileged test role
+        env:
+          PGPASSWORD: ephemeral-ci-only
+        run: |
+          export APP_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$APP_PASSWORD"
+          psql -h 127.0.0.1 -U postgres -d bachatbol -f api/init.sql
+          echo "TEST_DATABASE_URL=postgresql://bachatbol_api:$APP_PASSWORD@127.0.0.1:5432/bachatbol" >> "$GITHUB_ENV"
+      - run: python -m pytest api/tests contracts -q
+      - run: npm ci && npm test && npm run typecheck
+        working-directory: contracts
+      - run: python -m contracts.export --check
+      - run: docker build -t bachatbol-api .
+      - name: Start API and check database readiness
+        run: |
+          export DATABASE_URL="$TEST_DATABASE_URL"
+          docker run -d --name api --network host -e DATABASE_URL bachatbol-api
+          curl -fsS --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:8000/health || {
+            docker logs api
+            exit 1
+          }

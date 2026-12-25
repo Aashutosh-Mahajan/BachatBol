@@ -1,0 +1,90 @@
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from secrets import token_urlsafe
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
+
+import psycopg
+from fastapi import Request
+
+from .db import set_owner
+from .errors import ApiError
+
+
+@dataclass(frozen=True)
+class Tenant:
+    db: psycopg.Connection
+    user_id: UUID
+
+
+def issue_demo(db, client_ip: str, limit: int, now: datetime | None = None):
+    now = now or datetime.now(UTC)
+    bucket = now.replace(minute=0, second=0, microsecond=0)
+    scope = "demo:" + sha256(client_ip.encode()).hexdigest()
+    used = db.execute(
+        """INSERT INTO quota(scope,bucket,used) VALUES (%s,%s,1)
+        ON CONFLICT(scope,bucket) DO UPDATE SET used=quota.used+1 RETURNING used""",
+        (scope, bucket),
+    ).fetchone()[0]
+    if used > limit:
+        raise ApiError(
+            429,
+            "RATE_LIMITED",
+            "Too many demo sessions",
+            retry_after=max(
+                1, int((bucket + timedelta(hours=1) - now).total_seconds())
+            ),
+        )
+    owner, token = uuid4(), token_urlsafe(32)
+    expires = now + timedelta(hours=24)
+    today = now.astimezone(ZoneInfo("Asia/Kolkata")).date()
+    set_owner(db, owner)
+    db.execute(
+        "INSERT INTO users(id,is_demo,expires_at) VALUES (%s,true,%s)", (owner, expires)
+    )
+    db.execute(
+        "INSERT INTO sessions(user_id,token_hash,expires_at) VALUES (%s,%s,%s)",
+        (owner, sha256(token.encode()).digest(), expires),
+    )
+    db.execute(
+        """INSERT INTO accounts(user_id,balance_paise,as_of,next_income_date,
+               income_confirmed,next_income_paise,buffer_paise,daily_essentials_paise)
+               VALUES (%s,3000000,%s,%s,true,6000000,100000,40000)""",
+        (owner, now, today + timedelta(days=10)),
+    )
+    db.execute(
+        "INSERT INTO bills(user_id,amount_paise,due_date) VALUES (%s,800000,%s)",
+        (owner, today + timedelta(days=3)),
+    )
+    db.execute(
+        "INSERT INTO goals(user_id,allocation_per_cycle_paise) VALUES (%s,200000)",
+        (owner,),
+    )
+    return token, expires
+
+
+def current_tenant(request: Request):
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    unauthorized = ApiError(
+        401, "UNAUTHENTICATED", "A valid bearer session is required"
+    )
+    if scheme.lower() != "bearer" or not token:
+        raise unauthorized
+    digest = sha256(token.encode()).digest()
+    with request.app.state.settings.connect() as db:
+        db.execute("SELECT set_config('app.token_hash',%s,true)", (digest.hex(),))
+        row = db.execute(
+            """SELECT user_id FROM sessions WHERE token_hash=%s
+            AND revoked_at IS NULL AND expires_at > now()""",
+            (digest,),
+        ).fetchone()
+        if not row:
+            raise unauthorized
+        set_owner(db, row[0])
+        if not db.execute(
+            "SELECT 1 FROM users WHERE id=%s AND (expires_at IS NULL OR expires_at > now())",
+            row,
+        ).fetchone():
+            raise unauthorized
+        yield Tenant(db, row[0])

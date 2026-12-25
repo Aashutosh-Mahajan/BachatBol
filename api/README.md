@@ -1,0 +1,43 @@
+# BachatBol API
+
+Use Python 3.12, PostgreSQL 17 and Node 22 for the shared contract checks.
+Run commands from the repository root.
+
+## Start with Docker Compose
+
+Set DB_ADMIN_PASSWORD and APP_PASSWORD to two different random hex strings in the current shell. On Bash with OpenSSL use
+
+```sh
+export DB_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+export APP_PASSWORD="$(openssl rand -hex 24)"
+docker compose up --build -d
+curl -fsS http://127.0.0.1:8000/health
+curl -fsS -X POST http://127.0.0.1:8000/demo/session
+```
+
+Keep the same credentials when reusing the volume. The database init script runs once for a fresh volume. The API binds to loopback on the host. Only the API needs the restricted database role. Treat the demo token as private.
+
+## Local Python and tests
+
+Use a fresh disposable database for tests. With PostgreSQL listening on localhost, run the following in an environment where the administrator can authenticate to psql. Set APP_PASSWORD as above. The bootstrap creates the login once per cluster. Grant it USAGE and CREATE on the public schema of each additional database.
+
+```sh
+createdb -h 127.0.0.1 -U postgres bachatbol_test
+psql -h 127.0.0.1 -U postgres -d bachatbol_test -f api/init.sql
+export TEST_DATABASE_URL="postgresql://bachatbol_api:$APP_PASSWORD@127.0.0.1:5432/bachatbol_test"
+python -m pip install '.[test]'
+python -m pytest -q api/tests contracts
+(cd contracts && npm ci && npm test && npm run typecheck)
+python -m contracts.export --check
+DATABASE_URL="$TEST_DATABASE_URL" python -m uvicorn api.main:create_app --factory
+```
+
+Set STATIC_DIR to the exported web directory to serve it on the same origin. The API registers its routes first. DEMO_SESSIONS_PER_HOUR defaults to 20 per client IP. Only trust forwarded IPs from a configured reverse proxy.
+
+Startup applies ordered SQL migrations in one transaction under an advisory lock. Add a new migration for schema changes. Existing migration checksums must match. The application rejects superusers and roles with BYPASSRLS. All tenant queries run in a transaction with a local owner ID. The server derives this ID from a hashed Bearer token. Demo sessions expire after 24 hours.
+
+## Integration boundary
+
+The API uses the task 2 services package for capture, draft decisions, undo, split and money calculations. The user account row serializes changes. Its ledger_snapshot JSON is authoritative for transactions, evidence and draft state. The normalized ledger tables are reserved for later projections. Each mutation and its idempotency response commit together. Client retries must reuse the same UUID key and request.
+
+The database, auth, static pages and request replay tests run independently. Route boundary tests substitute the ledger call. The live ledger test runs when services is in the checkout. Without services, ledger operations return an explicit error. Speech, media and web packaging belong to later integration work. No provider key or spending is needed here.
