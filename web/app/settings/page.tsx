@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ProfileForm } from "@/components/ProfileForm";
 import { LegalLinks } from "@/components/Legal";
+import { RecoverySettingsSection } from "@/components/RecoverySettingsSection";
 import { Shell, useLang } from "@/components/Shell";
 import { BillsScreen } from "@/app/bills/screen";
 import { GoalsScreen } from "@/app/goals/screen";
@@ -389,6 +390,8 @@ function Settings() {
           </button>
         </div>
       ) : null}
+
+      {!demo ? <RecoverySettingsSection lang={lang} /> : null}
 
       {!demo ? (
         <div className="tile">
