@@ -450,6 +450,8 @@ export interface SpeechRequest {
 /**
  * Always 200. When audio fails, text still arrives and audio_error says why.
  *
+ * CONSENT_REQUIRED: a real user has not allowed sarvam_text, so nothing was sent.
+ *
  * This interface was referenced by `Contracts`'s JSON-Schema
  * via the `definition` "SpeechResponse".
  */
@@ -457,7 +459,7 @@ export interface SpeechResponse {
   text: string;
   language: "en-IN" | "hi-IN" | "bn-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "pa-IN" | "od-IN";
   audio_url: string | null;
-  audio_error: ("SARVAM_UNAVAILABLE" | "SPEND_CAP_REACHED" | "RATE_LIMITED") | null;
+  audio_error: ("SARVAM_UNAVAILABLE" | "SPEND_CAP_REACHED" | "RATE_LIMITED" | "CONSENT_REQUIRED") | null;
   is_recorded: boolean;
   verify_status: "pass" | "retry_pass" | "fallback";
 }

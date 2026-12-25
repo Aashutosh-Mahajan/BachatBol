@@ -82,6 +82,11 @@
       "en-IN": "You are {short} short for essentials. Try to keep to about {guide} a day until payday.",
       "hi-IN": "ज़रूरी खर्च के लिए {short} कम पड़ रहे हैं। अगली आमदनी तक रोज़ लगभग {guide} में काम चलाने की कोशिश कीजिए।"
     },
+    "spoken_item": {
+      "fields": {},
+      "en-IN": "This item",
+      "hi-IN": "इस चीज़"
+    },
     "please_clarify": {
       "fields": {},
       "en-IN": "I did not understand that. Please say it again, with the item and the price.",

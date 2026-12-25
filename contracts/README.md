@@ -51,3 +51,4 @@ Any error is an ErrorResponse; `HTTP_STATUS` in `models.py` maps codes to status
 - A refund raises the balance. It lowers `spent_today_paise` only when linked to a payment made today.
 - The same fingerprint again is `ignored` (repost). A different alert for the same payment is `merged`. A later failure or reversal is `updated`.
 - In SafeToSpend, `pool` is F and `essentials_set_aside` is L from the plan. `shortfall_paise` is how far F is below zero; `essentials_shortfall_paise` is how far F is below L.
+- POST /speech always returns 200. Without `sarvam_text` consent a real user gets `audio_error: CONSENT_REQUIRED` and nothing is sent; demo sessions need no consent. The spoken line uses `spoken_item` from `sentences.json` in place of a typed item name, unless the item is one of our samples. The name stays in `reply_text` on screen.

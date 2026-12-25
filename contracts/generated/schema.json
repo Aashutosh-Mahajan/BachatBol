@@ -2114,7 +2114,7 @@
     },
     "SpeechResponse": {
       "additionalProperties": false,
-      "description": "Always 200. When audio fails, text still arrives and audio_error says why.",
+      "description": "Always 200. When audio fails, text still arrives and audio_error says why.\n\nCONSENT_REQUIRED: a real user has not allowed sarvam_text, so nothing was sent.",
       "else": {
         "properties": {
           "audio_error": {
@@ -2170,7 +2170,8 @@
               "enum": [
                 "SARVAM_UNAVAILABLE",
                 "SPEND_CAP_REACHED",
-                "RATE_LIMITED"
+                "RATE_LIMITED",
+                "CONSENT_REQUIRED"
               ],
               "type": "string"
             },

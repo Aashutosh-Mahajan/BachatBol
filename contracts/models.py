@@ -409,7 +409,10 @@ class SpeechRequest(Model):
 
 
 class SpeechResponse(Model):
-    """Always 200. When audio fails, text still arrives and audio_error says why."""
+    """Always 200. When audio fails, text still arrives and audio_error says why.
+
+    CONSENT_REQUIRED: a real user has not allowed sarvam_text, so nothing was sent.
+    """
     model_config = ConfigDict(extra="forbid", json_schema_extra={
         "if": {"properties": {"audio_url": {"type": "null"}}},
         "then": {"properties": {"audio_error": NOT_NULL, "is_recorded": {"const": False}}},
@@ -418,7 +421,7 @@ class SpeechResponse(Model):
     text: Annotated[str, Field(min_length=1, max_length=600)]
     language: Language
     audio_url: Optional[str]
-    audio_error: Optional[Literal["SARVAM_UNAVAILABLE", "SPEND_CAP_REACHED", "RATE_LIMITED"]]
+    audio_error: Optional[Literal["SARVAM_UNAVAILABLE", "SPEND_CAP_REACHED", "RATE_LIMITED", "CONSENT_REQUIRED"]]
     is_recorded: bool
     verify_status: VerifyStatus
 
