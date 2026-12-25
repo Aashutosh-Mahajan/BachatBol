@@ -369,6 +369,10 @@ input:focus, select:focus {
 .mic svg { width: 36px; height: 36px; }
 .mic.on { background: var(--ink); }
 .voice-timer { font-weight: 800; font-size: 22px; }
+.voice-panel .btn.secondary {
+  color: var(--ink);
+  border-color: var(--ink);
+}
 .voice-manual { display: inline-flex; width: 100%; margin-top: 4px; }
 .check input {
   width: 24px;

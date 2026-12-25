@@ -25,6 +25,8 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [amountById, setAmountById] = useState<Record<string, string>>({});
+  const [merchantById, setMerchantById] = useState<Record<string, string>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const stream = useRef<MediaStream | null>(null);
@@ -183,18 +185,19 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
 
   async function confirm(draft: Draft) {
     const typed = amountById[draft.id];
-    const amount_paise = draft.proposed.amount_paise ?? (typed ? parseRupeesToPaise(typed) : null);
+    const amount_paise = typed ? parseRupeesToPaise(typed) : draft.proposed.amount_paise;
     if (amount_paise == null) {
       setError(t(lang, "voiceNeedAmount"));
       return;
     }
+    const merchant = merchantById[draft.id] ?? draft.proposed.merchant;
     const body: DraftConfirm = {
       merge_into: null,
       final: {
         txn_type: draft.proposed.txn_type,
         direction: draft.proposed.direction,
         amount_paise,
-        merchant: draft.proposed.merchant,
+        merchant,
         category: draft.proposed.category,
         essential: draft.proposed.essential,
         account_last4: draft.proposed.account_last4,
@@ -213,7 +216,12 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
         version: draft.version,
       });
       finishWrite(scope);
-      setDrafts((prev) => prev.filter((item) => item.id !== draft.id));
+      setDrafts((prev) => {
+        const next = prev.filter((item) => item.id !== draft.id);
+        if (next.length === 0) setPhase("idle");
+        return next;
+      });
+      setEditingId(null);
       onSaved?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : t(lang, "errorTitle"));
@@ -232,7 +240,12 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
         version: draft.version,
       });
       finishWrite(scope);
-      setDrafts((prev) => prev.filter((item) => item.id !== draft.id));
+      setDrafts((prev) => {
+        const next = prev.filter((item) => item.id !== draft.id);
+        if (next.length === 0) setPhase("idle");
+        return next;
+      });
+      setEditingId(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : t(lang, "errorTitle"));
     }
@@ -292,19 +305,31 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
           <p>{t(lang, "voiceDrafts")}</p>
           {drafts.map((draft) => (
             <div className="review-tx" key={draft.id}>
-              <strong>{draft.proposed.merchant ?? "—"}</strong>
-              {draft.proposed.amount_paise != null ? (
-                <div className="amt">{formatPaise(draft.proposed.amount_paise, lang)}</div>
+              {editingId === draft.id || draft.proposed.amount_paise == null ? (
+                <>
+                  <input
+                    placeholder={t(lang, "merchant")}
+                    value={merchantById[draft.id] ?? draft.proposed.merchant ?? ""}
+                    onChange={(e) => setMerchantById((prev) => ({ ...prev, [draft.id]: e.target.value }))}
+                  />
+                  <input
+                    inputMode="decimal"
+                    placeholder={t(lang, "amount")}
+                    value={amountById[draft.id] ?? (draft.proposed.amount_paise != null ? String(draft.proposed.amount_paise / 100) : "")}
+                    onChange={(e) => setAmountById((prev) => ({ ...prev, [draft.id]: e.target.value }))}
+                  />
+                </>
               ) : (
-                <input
-                  inputMode="decimal"
-                  placeholder={t(lang, "amount")}
-                  value={amountById[draft.id] ?? ""}
-                  onChange={(e) => setAmountById((prev) => ({ ...prev, [draft.id]: e.target.value }))}
-                />
+                <>
+                  <strong>{draft.proposed.merchant ?? "—"}</strong>
+                  <div className="amt">{formatPaise(draft.proposed.amount_paise, lang)}</div>
+                </>
               )}
               <button className="btn" type="button" onClick={() => void confirm(draft)}>
                 {t(lang, "confirm")}
+              </button>
+              <button className="quiet" type="button" onClick={() => setEditingId(draft.id)}>
+                {t(lang, "voiceEdit")}
               </button>
               <button className="quiet" type="button" onClick={() => void reject(draft)}>
                 {t(lang, "reject")}
