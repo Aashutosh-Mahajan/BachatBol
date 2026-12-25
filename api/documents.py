@@ -340,12 +340,18 @@ def _process_upload(
         except Exception:
             pass
 
+    def _load_existing_txns_and_release() -> list[dict[str, Any]]:
+        _restore_owner()
+        txns = _load_existing_txns(t)
+        # Release FOR KEY SHARE lock BEFORE calling slow external Document AI so DELETE /account never blocks.
+        if hasattr(t.db, "commit"):
+            t.db.commit()
+        return txns
+
     # 6. Process via agents.documents (never stores/logs file bytes, password, or OCR text).
     provider = getattr(request.app.state, "document_provider", None) or _fail_closed_provider()
-    existing_txns: list[dict[str, Any]] = []
     try:
-        _restore_owner()
-        existing_txns = _load_existing_txns(t)
+        existing_txns = _load_existing_txns_and_release()
         parsed = process_document(
             file_bytes,
             base_mime,
@@ -361,9 +367,13 @@ def _process_upload(
             budget.release(reservation)
         _cleanup_failed_request()
         raise
-    except Exception:
+    except Exception as exc:
         _cleanup_failed_request()
-        raise
+        raise ApiError(
+            503,
+            "SARVAM_UNAVAILABLE",
+            "Document reading failed. Please try again or use manual entry.",
+        ) from exc
 
     if parsed.reason == "password_required":
         budget.release(reservation)
@@ -381,13 +391,50 @@ def _process_upload(
     budget.settle(reservation, est_cost_paise)
     _restore_owner()
 
-    # 7. Persist capture + Review Drafts only (never auto-save).
+    # 7. Persist capture + Review Drafts in BOTH accounts.ledger_snapshot (used by GET /drafts & confirm/reject)
+    # and the SQL drafts table (never auto-save).
     capture_id = uuid4()
     results: list[dict[str, Any]] = []
     t.db.execute(
         "INSERT INTO captures(id, user_id, idempotency_key, fingerprint, result) VALUES (%s, %s, %s, %s, %s)",
         (capture_id, t.user_id, key, fp, Jsonb({"state": "processing"})),
     )
+
+    draft_items_for_ledger: list[tuple[UUID, dict[str, Any], dict[str, Any]]] = []
+
+    def _alert_for_item(item: dict[str, Any]) -> dict[str, Any]:
+        prop = item["draft"]["proposed"]
+        ev_iso = prop.get("event_time") or datetime.now(UTC).isoformat()
+        ev_dt = datetime.fromisoformat(ev_iso.replace("Z", "+00:00"))
+        now_dt = datetime.now(UTC)
+        amt = prop.get("amount_paise")
+        fields = dict(
+            device_id=t.user_id,
+            source_app=f"doc.{kind}",
+            source_kind="bank_app" if kind == "statement" else "upi_app",
+            sender=None,
+            txn_type=prop["txn_type"],
+            direction=prop["direction"],
+            status="success",
+            amount_paise=amt,
+            currency="INR",
+            original_amount_minor=None,
+            original_currency=None,
+            merchant_raw=prop.get("merchant"),
+            ref_id=None,
+            account_last4=None,
+            balance_paise=None,
+            balance_as_of=None,
+            event_time=ev_dt,
+            posted_at=now_dt,
+            fingerprint=f"doc:{fp[:16]}:{item['draft']['id']}",
+            confidence=0.6,
+            parser_version="documents-1",
+        )
+        if amt is not None:
+            return m.CaptureNotification(**fields).model_dump(mode="json")
+        # Unproven/blank amount draft: construct without triggering non-null INR check.
+        return m.CaptureNotification.model_construct(**fields).model_dump(mode="json")
 
     if parsed.drafts:
         for d in parsed.drafts:
@@ -397,6 +444,7 @@ def _process_upload(
                 "INSERT INTO drafts(id, user_id, capture_id, proposed, reason, state, version) VALUES (%s, %s, %s, %s, %s, 'open', 1)",
                 (draft_id, t.user_id, capture_id, Jsonb(item["draft"]["proposed"]), item["draft"]["reason"]),
             )
+            draft_items_for_ledger.append((draft_id, item["draft"], _alert_for_item(item)))
             results.append(item)
     elif parsed.status == "review" and parsed.reason != "all_already_captured":
         # Unproven amount / non-completed payment: blank Review draft so user can type it.
@@ -406,6 +454,7 @@ def _process_upload(
             "INSERT INTO drafts(id, user_id, capture_id, proposed, reason, state, version) VALUES (%s, %s, %s, %s, %s, 'open', 1)",
             (draft_id, t.user_id, capture_id, Jsonb(item["draft"]["proposed"]), item["draft"]["reason"]),
         )
+        draft_items_for_ledger.append((draft_id, item["draft"], _alert_for_item(item)))
         results.append(item)
     elif parsed.status == "rejected":
         results.append(
@@ -417,6 +466,28 @@ def _process_upload(
                 draft=None,
                 undo_until=None,
             ).model_dump(mode="json")
+        )
+
+    if draft_items_for_ledger:
+        Store(t).lock()
+        snap_row = t.db.execute(
+            "SELECT ledger_snapshot FROM accounts WHERE user_id=%s",
+            (t.user_id,),
+        ).fetchone()
+        snapshot = dict(snap_row[0]) if (snap_row and isinstance(snap_row[0], dict)) else {}
+        ledger_drafts = list(snapshot.get("drafts") or [])
+        draft_captures = dict(snapshot.get("draft_captures") or {})
+        alerts = dict(snapshot.get("alerts") or {})
+        for draft_id, draft_dict, alert_dict in draft_items_for_ledger:
+            ledger_drafts.append(draft_dict)
+            draft_captures[str(draft_id)] = str(draft_id)
+            alerts[str(draft_id)] = alert_dict
+        snapshot["drafts"] = ledger_drafts
+        snapshot["draft_captures"] = draft_captures
+        snapshot["alerts"] = alerts
+        t.db.execute(
+            "UPDATE accounts SET ledger_snapshot=%s WHERE user_id=%s",
+            (Jsonb(snapshot), t.user_id),
         )
 
     payload = {

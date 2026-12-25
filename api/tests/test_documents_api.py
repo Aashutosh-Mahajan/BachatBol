@@ -41,6 +41,7 @@ class _FakeDocDB:
         self.drafts: list[dict] = []
         self.txns: list[tuple[str, int, str, str | None, datetime]] = []
         self.quotas: dict[str, int] = {}
+        self.snapshots: dict[str, dict] = {}
         self.committed = 0
         self.owner_resets = 0
 
@@ -56,6 +57,12 @@ class _FakeDocDB:
             return _FakeResult((str(params[0]),))
         if s.startswith("DELETE FROM requests"):
             self.requests.pop((str(params[0]), str(params[1])), None)
+            return _FakeResult()
+        if s.startswith("SELECT ledger_snapshot FROM accounts"):
+            return _FakeResult((self.snapshots.get(str(params[0]), {}),))
+        if s.startswith("UPDATE accounts SET ledger_snapshot="):
+            snap_obj = params[0].obj if hasattr(params[0], "obj") else params[0]
+            self.snapshots[str(params[1])] = snap_obj
             return _FakeResult()
         if "FROM accounts" in s:
             return _FakeResult((str(params[0]),))
@@ -299,7 +306,8 @@ def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
 
         # Without consent -> 403
         idem = str(uuid4())
-        r0 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+        meta = _img_meta()
+        r0 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
         assert r0.status_code == 403
 
         # Grant sarvam_image consent
@@ -307,17 +315,46 @@ def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
         assert rc.status_code == 204
 
         # First upload fails -> 503 and row cleaned up so same key can retry
-        r1 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+        r1 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
         assert r1.status_code == 503
 
-        # Retry with same key succeeds -> Review draft appears
-        r2 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+        # Retry with same key succeeds -> Review draft appears in GET /drafts
+        r2 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
         assert r2.status_code == 202
         body = r2.json()
         assert body["results"][0]["outcome"] == "review"
+        draft_id = body["results"][0]["draft"]["id"]
+
+        # GET /drafts must include the uploaded draft
+        dr = client.get("/drafts", headers=auth)
+        assert dr.status_code == 200
+        assert any(d["id"] == draft_id for d in dr.json()["items"])
+
+        # Confirming the draft creates a real transaction
+        rcf = client.post(
+            f"/drafts/{draft_id}/confirm",
+            headers={**auth, "Idempotency-Key": str(uuid4()), "If-Match": "1"},
+            json={
+                "final": {
+                    "txn_type": "spend",
+                    "direction": "debit",
+                    "amount_paise": 25000,
+                    "original_amount_minor": None,
+                    "original_currency": None,
+                    "merchant": "Asha Cafe",
+                    "category": "food",
+                    "essential": False,
+                    "account_last4": None,
+                    "event_time": body["results"][0]["draft"]["proposed"]["event_time"],
+                },
+                "merge_into": None,
+            },
+        )
+        assert rcf.status_code == 200
+        assert rcf.json()["transaction"] is not None
 
         # Same key again returns same answer without calling provider again
-        r3 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+        r3 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
         assert r3.status_code == 202
         assert r3.json() == body
         assert calls == 2
