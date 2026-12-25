@@ -7,8 +7,6 @@ import pytest
 
 from api.db import Settings, migrate
 
-pytest.importorskip("agents.sarvam.spend_cap")
-
 
 def test_persistent_cap():
     from api.spend_cap import PostgresSpendCapStore, SpendCapExceededError
