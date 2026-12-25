@@ -13,6 +13,7 @@ import unicodedata
 
 MAX_PAISE = 2**53 - 1
 HUGE_AMOUNT_PAISE = 10_000_000  # Rs 1,00,000 -> cap confidence for Review
+MAX_TRANSCRIPT_CHARS = 1000  # DoS / runaway-repetition guard
 
 
 @dataclass(frozen=True)
@@ -45,9 +46,11 @@ _NON_SPEND_RE = re.compile(
     r"want\s+(?:a|an|the|to\s+buy)|wanna\s+buy|will\s+buy|going\s+to\s+(?:buy|spend)|"
     r"was\s+going\s+to\s+(?:buy|spend)|need\s+to\s+pay|have\s+to\s+pay|"
     r"won't\s+buy|didn't\s+buy|did\s+not\s+buy|haven't\s+bought|not\s+bought|"
-    r"maybe\s+buy|agar\s+main|kya\s+(?:main|mujhe)|maan\s+lo|soch\s+raha|"
+    r"maybe\s+(?:i\s+will\s+)?(?:buy|pay|spend)|agar\s+main|kya\s+(?:main|mujhe)|maan\s+lo|soch\s+raha|"
     r"lena\s+chahiye|khareedna\s+chahiye|kharidna\s+chahiye|chahiye\b|nahi\s+kharida|"
-    r"dene\s+hain|dena\s+hai|"
+    r"dene\s+hain|dena\s+hai|wapas\s+mile|owes\s+me|my\s+balance\s+is|balance\s+is\b|"
+    r"budget\s+is\b|what\s+is\b.*?\bpercent\b|remind\s+me\s+to\s+pay|cancel\s+the\b|"
+    r"otp\s+is\b|call\s+me\s+on\b|"
     r"received|credited|deposited|returned|refunded|refund|cashback|salary|"
     r"got\s+(?:₹|rs\.?|inr|\d).*?\s+from\b|"
     r"papa\s+ne.*?(?:diye|bheje)|mummy\s+ne.*?(?:diye|bheje)|bhai\s+ne.*?(?:diye|bheje)|"
@@ -77,29 +80,29 @@ _UNIT_WORDS: dict[str, int] = {
     "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
     # Hinglish 1-99
     "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5,
-    "chhe": 6, "che": 6, "saat": 7, "aath": 8, "ath": 8, "nau": 9, "das": 10,
+    "chhe": 6, "che": 6, "chhah": 6, "saat": 7, "aath": 8, "ath": 8, "nau": 9, "das": 10,
     "gyarah": 11, "barah": 12, "terah": 13, "chaudah": 14, "pandrah": 15,
     "solah": 16, "satrah": 17, "atharah": 18, "unnees": 19, "unnis": 19,
     "bees": 20, "ikkis": 21, "ikkees": 21, "bais": 22, "baees": 22, "teis": 23, "teyis": 23,
-    "chaubis": 24, "chaubees": 24, "pachis": 25, "pachees": 25, "pachchees": 25, "chhabbis": 26, "chhabees": 26,
+    "chaubis": 24, "chaubees": 24, "pachis": 25, "pachees": 25, "pachchis": 25, "pachchees": 25, "chhabbis": 26, "chhabees": 26,
     "sattais": 27, "sattaees": 27, "atthais": 28, "atthaees": 28, "untis": 29, "untees": 29,
-    "tees": 30, "ikatis": 31, "iktees": 31, "battis": 32, "battees": 32, "taintis": 33, "taintees": 33,
+    "tees": 30, "ikatis": 31, "iktees": 31, "iktis": 31, "battis": 32, "battees": 32, "taintis": 33, "taintees": 33,
     "chauntis": 34, "chauntees": 34, "paintis": 35, "paintees": 35, "chhattis": 36, "chhattees": 36,
     "saintis": 37, "saintees": 37, "adtis": 38, "adtees": 38, "untalis": 39, "untalees": 39,
     "chalis": 40, "chalees": 40, "iktalis": 41, "iktalees": 41, "bayalis": 42, "bayalees": 42,
-    "taintalis": 43, "taintalees": 43, "chauwalis": 44, "chawalis": 44, "paintalis": 45, "paintalees": 45,
+    "taintalis": 43, "taintalees": 43, "chauwalis": 44, "chawalis": 44, "chauvalis": 44, "paintalis": 45, "paintalees": 45,
     "chhiyalis": 46, "chhiyalees": 46, "saintalis": 47, "saintalees": 47, "adtalis": 48, "adtalees": 48,
     "unchas": 49, "unchaas": 49, "pachas": 50, "pachaas": 50, "ikyavan": 51, "ikavan": 51,
     "bavan": 52, "baavan": 52, "tirpan": 53, "trepan": 53, "chauvan": 54, "chawan": 54,
     "pachpan": 55, "chhappan": 56, "sattavan": 57, "atthavan": 58, "unsath": 59,
     "saath": 60, "sath": 60, "iksath": 61, "basath": 62, "baasath": 62, "tirsath": 63,
-    "chausath": 64, "painsath": 65, "chhiyasath": 66, "sadsath": 67, "adsath": 68, "unhattar": 69,
+    "chausath": 64, "chaunsath": 64, "painsath": 65, "chhiyasath": 66, "sadsath": 67, "adsath": 68, "unhattar": 69,
     "sattar": 70, "ikhattar": 71, "bahattar": 72, "tihattar": 73, "chauhattar": 74,
-    "pachhattar": 75, "chhihattar": 76, "sathattar": 77, "athattar": 78, "unasi": 79, "unnasi": 79, "unaasi": 79,
+    "pachhattar": 75, "chhihattar": 76, "sathattar": 77, "satahattar": 77, "athattar": 78, "athhattar": 78, "unasi": 79, "unnasi": 79, "unaasi": 79,
     "assi": 80, "assee": 80, "ikyasi": 81, "bayasi": 82, "tirasi": 83, "chaurasi": 84,
-    "pachasi": 85, "chhiyasi": 86, "satasi": 87, "sattasi": 87, "sattasee": 87, "athasi": 88, "navasi": 89,
+    "pachasi": 85, "chhiyasi": 86, "satasi": 87, "sattasi": 87, "sattasee": 87, "athasi": 88, "atthasi": 88, "navasi": 89,
     "nabbe": 90, "ikyanve": 91, "banve": 92, "tiranve": 93, "chauranve": 94,
-    "panchanve": 95, "chhiyanve": 96, "sattanve": 97, "atthanve": 98, "ninyanve": 99,
+    "panchanve": 95, "pachanve": 95, "chhiyanve": 96, "sattanve": 97, "atthanve": 98, "ninyanve": 99,
     # Hindi Devanagari 1-99 (NFC normalized)
     "शून्य": 0, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "पांच": 5, "छह": 6, "छः": 6,
     "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "ग्यारह": 11, "बारह": 12, "तेरह": 13, "चौदह": 14,
@@ -107,7 +110,7 @@ _UNIT_WORDS: dict[str, int] = {
     "इक्कीस": 21, "बाईस": 22, "तेईस": 23, "चौबीस": 24, "पच्चीस": 25, "छब्बीस": 26,
     "सत्ताईस": 27, "अट्ठाईस": 28, "उनतीस": 29, "तीस": 30, "इकतीस": 31, "बत्तीस": 32,
     "तैंतीस": 33, "चौंतीस": 34, "पैंतीस": 35, "छत्तीस": 36, "सैंतीस": 37, "अड़तीस": 38,
-    "उनतालीस": 39, "चालीस": 40, "इकतालीस": 41, "बयालीस": 42, "तैंतालीस": 43, "चवालीस": 44,
+    "उनतालीस": 39, "चालीस": 40, "इकतालीस": 41, "बयालीस": 42, "तैंतालीस": 43, "चवालीस": 44, "चौवालीस": 44,
     "पैंतालीस": 45, "छियालीस": 46, "सैंतालीस": 47, "अड़तालीस": 48, "उनचास": 49, "पचास": 50,
     "इक्यावन": 51, "बावन": 52, "तिरेपन": 53, "तिरपन": 53, "चौवन": 54, "पचपन": 55,
     "छप्पन": 56, "सत्तावन": 57, "अट्ठावन": 58, "उनसठ": 59, "साठ": 60, "इकसठ": 61,
@@ -224,10 +227,20 @@ _NON_MONEY_BEFORE_RE = re.compile(
     r"#\s*)$",
     re.IGNORECASE,
 )
-_CLOCK_TIME_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
+_CLOCK_TIME_RE = re.compile(r"\b\d{1,2}[:\s]\d{2}\s*(?:am|pm|a\.m\.|p\.m\.)?\b|\b\d{1,2}:\d{2}\b", re.IGNORECASE)
+_PERCENT_OFF_RE = re.compile(r"\b\d+(?:\.\d+)?\s*(?:%|percent|pct)\s*(?:off|discount)?\b", re.IGNORECASE)
+_OUT_OF_RE = re.compile(r"\bout\s+of\s+(?:₹|rs\.?|inr)?\s*\d+(?:,\d{2,3})*(?:\.\d{1,2})?", re.IGNORECASE)
+_HALF_A_MULT_RE = re.compile(r"\bhalf\s+(?:a\s+)?(thousand|lakh|crore|hundred)\b", re.IGNORECASE)
+_UNSURE_WORDS_RE = re.compile(r"\b(around|about|approx|approximately|maybe|or|minus|plus)\b", re.IGNORECASE)
+_RUPEE_PAISE_PAIR_RE = re.compile(
+    r"(?:₹|\brs\.?\s*|\binr\s*)?(\d+)\s*(?:rs\.?|rupees?|rupaye|rupaya|रुपये|रुपया|रुपए)\s+(\d{1,2})\s*(?:paise|paisa|पैसे|पैसा)\b",
+    re.IGNORECASE,
+)
 
-# Normalize "a hundred" / "hundred and fifty" BEFORE segment splitting.
-_A_MULT_RE = re.compile(r"\ba\s+(hundred|thousand|lakh|crore)\b", re.IGNORECASE)
+# Normalize hyphens between letters ("twenty-one" -> "twenty one"),
+# "a hundred", and "hundred and fifty" BEFORE segment splitting.
+_HYPHEN_WORD_RE = re.compile(r"(?<=[A-Za-z])-(?=[A-Za-z])")
+_A_MULT_RE = re.compile(r"(?<!\bhalf\s)\ba\s+(hundred|thousand|lakh|crore)\b", re.IGNORECASE)
 _AND_INSIDE_NUM_RE = re.compile(
     r"\b(hundred|thousand|lakh|crore)\s+and\s+"
     r"(?=(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
@@ -273,6 +286,7 @@ def _normalize_text(text: str) -> str:
             except ValueError:
                 out.append(ch)
     cleaned = "".join(out)
+    cleaned = _HYPHEN_WORD_RE.sub(" ", cleaned)
     cleaned = _A_MULT_RE.sub(r"one \1", cleaned)
     cleaned = _AND_INSIDE_NUM_RE.sub(r"\1 ", cleaned)
     return cleaned
@@ -321,9 +335,12 @@ def _has_unknown_words(segment: str) -> bool:
 
 
 def _rupees_to_paise(rupees: Decimal) -> Optional[int]:
-    if rupees <= 0:
+    try:
+        if rupees <= 0:
+            return None
+        paise = int((rupees * 100).quantize(Decimal("1")))
+    except (InvalidOperation, OverflowError, ValueError):
         return None
-    paise = int((rupees * 100).quantize(Decimal("1")))
     if paise <= 0 or paise > MAX_PAISE:
         return None
     return paise
@@ -387,6 +404,32 @@ def _extract_word_amounts(segment: str) -> list[tuple[int, float, bool]]:
                     i = j + 1
                     continue
 
+        # "half a lakh" -> 50000, "half a thousand" -> 500
+        if tok == "half" and i + 1 < n:
+            nxt_idx = i + 2 if (tokens[i + 1] == "a" and i + 2 < n) else i + 1
+            if tokens[nxt_idx] in _MULTIPLIERS:
+                mult = _MULTIPLIERS[tokens[nxt_idx]]
+                paise = _rupees_to_paise(Decimal("0.5") * mult)
+                if paise:
+                    has_curr = (nxt_idx + 1 < n and tokens[nxt_idx + 1] in _CURRENCY_WORDS)
+                    results.append((paise, 0.88, has_curr))
+                i = nxt_idx + 1
+                continue
+
+        # Short spoken English: "two fifty" -> 250, "one twenty" -> 120
+        if tok in _UNIT_WORDS and 1 <= _UNIT_WORDS[tok] <= 9 and i + 1 < n:
+            nxt = tokens[i + 1]
+            if nxt in _UNIT_WORDS and 10 <= _UNIT_WORDS[nxt] <= 99:
+                has_mult_after = (i + 2 < n and tokens[i + 2] in _MULTIPLIERS)
+                if not has_mult_after:
+                    val = _UNIT_WORDS[tok] * 100 + _UNIT_WORDS[nxt]
+                    paise = _rupees_to_paise(Decimal(val))
+                    if paise:
+                        has_curr = (i + 2 < n and tokens[i + 2] in _CURRENCY_WORDS)
+                        results.append((paise, 0.84, has_curr))
+                    i += 2
+                    continue
+
         # Standard compound word numbers
         if tok in _UNIT_WORDS or tok in _MULTIPLIERS:
             total = 0
@@ -438,7 +481,18 @@ def _extract_word_amounts(segment: str) -> list[tuple[int, float, bool]]:
 
 def _extract_numeric_amounts(segment: str) -> tuple[list[tuple[int, float, bool]], bool]:
     """Return `([(amount_paise, confidence, has_currency)], had_multiple)`."""
-    scrubbed = _CLOCK_TIME_RE.sub(" ", segment)
+    # Combine "5 rupaye 50 paise" into a single amount before scanning.
+    pair_match = _RUPEE_PAISE_PAIR_RE.search(segment)
+    if pair_match:
+        rupees_part = int(pair_match.group(1))
+        paise_part = int(pair_match.group(2))
+        total_paise = rupees_part * 100 + paise_part
+        if 0 < total_paise <= MAX_PAISE:
+            return [(total_paise, 0.92, True)], False
+
+    scrubbed = _PERCENT_OFF_RE.sub(" ", segment)
+    scrubbed = _OUT_OF_RE.sub(" ", scrubbed)
+    scrubbed = _CLOCK_TIME_RE.sub(" ", scrubbed)
     candidates: list[tuple[int, float, bool, bool]] = []  # (paise, conf, has_curr, has_for_ka)
     for match in _NUMERIC_TOKEN_RE.finditer(scrubbed):
         prefix = match.group(1) or ""
@@ -575,9 +629,13 @@ def parse_spoken_expenses(transcript: str, language: str = "en-IN") -> list[Pars
     _ = language
     if not transcript or not transcript.strip():
         return []
+    if len(transcript) > MAX_TRANSCRIPT_CHARS:
+        return []
 
     normalized = _normalize_text(transcript).strip()
     if _is_non_spend(normalized):
+        return []
+    if _CLOCK_TIME_RE.search(normalized) and re.search(r"\b(?:flight|train|bus|meeting|class)\s+at\b", normalized, re.IGNORECASE):
         return []
 
     segments = [seg.strip() for seg in _SEGMENT_SPLIT_RE.split(normalized) if seg.strip()]
@@ -629,9 +687,14 @@ def parse_spoken_expenses(transcript: str, language: str = "en-IN") -> list[Pars
         merchant = _infer_merchant(cleaned_seg)
         has_unknown = _has_unknown_words(cleaned_seg)
 
+        # Skip bare repeated confirmation of the immediately preceding amount ("chai ke 15 rupaye, pandrah")
+        if spends and spends[-1].amount_paise == amount_paise and category == "other" and merchant is None and not had_multiple:
+            continue
+
         conf = base_conf
-        # Rule A: 0.8+ only when every word is understood, single amount, <= Rs 1 lakh.
-        if had_multiple or has_unknown or amount_paise > HUGE_AMOUNT_PAISE:
+        # Rule A: 0.8+ only when every word is understood, single amount, <= Rs 1 lakh, no unsure words.
+        has_unsure = bool(_UNSURE_WORDS_RE.search(cleaned_seg))
+        if had_multiple or has_unknown or has_unsure or amount_paise > HUGE_AMOUNT_PAISE:
             conf = min(conf, 0.60)
         elif merchant is None:
             conf = min(conf, 0.65)

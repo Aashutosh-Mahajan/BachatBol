@@ -60,6 +60,13 @@ CASES: list[tuple[str, str, list[int]]] = [
     ("chai 30 and auto 90", "en-IN", [3000, 9000]),
     ("chai 30, metro 60, lunch 180", "en-IN", [3000, 6000, 18000]),
     ("auto 80 aur breakfast 120", "en-IN", [8000, 12000]),
+    ("auto 80, chai 20 aur samosa 30", "en-IN", [8000, 2000, 3000]),
+    ("two fifty for the cab", "en-IN", [25000]),
+    ("one twenty for tea", "en-IN", [12000]),
+    ("half a lakh on furniture", "en-IN", [5000000]),
+    ("5 rupaye 50 paise", "en-IN", [550]),
+    ("paid 500 out of 1200", "en-IN", [50000]),
+    ("20 percent off, paid 800", "en-IN", [80000]),
     ("चाय 20 और ऑटो 80", "hi-IN", [2000, 8000]),
     ("दूध 60, सब्जी 140 और ब्रेड 45", "hi-IN", [6000, 14000, 4500]),
     # --- Counts, times, dates, units, identifiers ---
