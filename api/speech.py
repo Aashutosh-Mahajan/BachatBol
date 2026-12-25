@@ -1,21 +1,26 @@
 """Speak only a stored, owner-scoped solver line. Never send arbitrary input."""
 
-import json
 import os
 from datetime import UTC, datetime
-from pathlib import Path
 
 from agents.sarvam import SarvamClient
 from contracts import models as m
+from services.money import SAMPLES, label
 
 from .hosting import visitor
 from .spend_cap import PostgresSpendCapStore
 from .store import required
 
-ITEM = json.loads(
-    Path(m.__file__).with_name("sentences.json").read_text(encoding="utf8")
-)["sentences"]["spoken_item"]
-SAMPLES = {"headphones", "phone", "groceries", "scooter"}
+# Bulbul v4 Flash personas. Odia uses od-IN on REST but _or_ in the voice ID.
+# https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices
+VOICES = {
+    # Preserve the deployed client default for English and Hindi.
+    "bn-IN": "arnab_bn_conversation", "ta-IN": "gokul_ta_narration",
+    "te-IN": "kavitha_te_conversation", "kn-IN": "sahana_kn_customer",
+    "ml-IN": "sreejith_ml_customer", "mr-IN": "neha_mr_narration",
+    "gu-IN": "pooja_gu_customer", "pa-IN": "anand_pa_customer",
+    "od-IN": "ipsita_or_customer",
+}
 
 
 def render_verdict(store, body):
@@ -30,7 +35,7 @@ def render_verdict(store, body):
     if body.item in SAMPLES:
         return result, result.reply_text
     # Render with a fixed item instead of replacing substrings in formatted money.
-    generic = body.model_copy(update={"item": ITEM.get(body.language, ITEM["en-IN"])})
+    generic = body.model_copy(update={"item": label("spoken_item", body.language, "This item")})
     return result, render(generic).reply_text
 
 
@@ -101,7 +106,13 @@ def say(
             return reply("RATE_LIMITED")
     budget = PostgresSpendCapStore(settings, cap)
     with SarvamClient(spend_cap=budget) as client:
-        audio, error = client.synthesize_speech_safe(spoken, language)
+        speaker = None
+        if (
+            os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash") == "bulbul:v4-flash"
+            and not os.getenv("SARVAM_TTS_SPEAKER")
+        ):
+            speaker = VOICES.get(language)
+        audio, error = client.synthesize_speech_safe(spoken, language, speaker=speaker)
     if not audio:
         return reply(error or "SARVAM_UNAVAILABLE")
     mime = "audio/wav" if audio.audio_bytes.startswith(b"RIFF") else "audio/mpeg"

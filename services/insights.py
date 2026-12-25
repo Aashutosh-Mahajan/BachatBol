@@ -24,7 +24,6 @@ from .money import (
     _active,
     _allowance,
     _check,
-    _date,
     _money,
     _owed,
     _refunds,
@@ -153,18 +152,19 @@ def forecast(
             values = {
                 "item": purchase.item,
                 "price": _money(purchase.price_paise),
-                "purchase_date": _date(purchase.buy_on, language),
+                "purchase_date": purchase.buy_on,
             }
         shown, suffix = after or base, "_with_purchase" if purchase else ""
         if shown.runs_out_on:
-            day = _date(shown.runs_out_on, language)
-            text = _say("forecast_runs_out" + suffix, language, date=day, **values)
+            text = _say(
+                "forecast_runs_out" + suffix, language, date=shown.runs_out_on, **values
+            )
         else:
             text = _say(
                 "forecast_low" + suffix,
                 language,
                 low=_money(shown.lowest.balance_paise),
-                date=_date(shown.lowest.date, language),
+                date=shown.lowest.date,
                 **values,
             )
         if not _income_counted(p) and p.next_income_date <= last:
@@ -393,7 +393,7 @@ def spending(ledger: Ledger, now, language=None) -> Spending:
             text = _say(
                 "spending_more" if change[top] > 0 else "spending_less",
                 language,
-                category=_say("category_" + top, language),
+                category_key="category_" + top,
                 amount=_money(abs(change[top])),
             )
     elif total:
