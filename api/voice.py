@@ -16,7 +16,7 @@ Security & privacy invariants:
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import io
 import json
@@ -73,6 +73,9 @@ VoiceProcessor = Callable[[bytes, str, m.CaptureVoiceMeta, int], list[dict[str, 
 
 
 VOICE_DECODE_TIMEOUT_S = 5.0
+ABANDONED = timedelta(minutes=2)
+MIN_WAV_SAMPLE_RATE = 8_000
+MAX_WAV_SAMPLE_RATE = 48_000
 
 
 def _decode_with_pyav_bounded(audio_bytes: bytes, max_s: float = VOICE_MAX_MS / 1000.0) -> float:
@@ -136,8 +139,8 @@ def _probe_audio_duration_s(audio_bytes: bytes, base_mime: str) -> float:
                 frames = wf.getnframes()
                 channels = wf.getnchannels()
                 sampwidth = wf.getsampwidth()
-                if rate <= 0 or frames <= 0 or channels <= 0 or sampwidth <= 0:
-                    raise ApiError(422, "VALIDATION", "Invalid or empty WAV audio")
+                if rate < MIN_WAV_SAMPLE_RATE or rate > MAX_WAV_SAMPLE_RATE or frames <= 0 or channels <= 0 or sampwidth <= 0:
+                    raise ApiError(422, "VALIDATION", "Invalid WAV audio parameters")
                 header_s = frames / float(rate)
                 bytes_per_sec = float(rate * channels * sampwidth)
                 # Guard against lying WAV headers claiming 1 s while carrying 40 s of PCM payload.
@@ -283,9 +286,21 @@ def _process_voice_upload(
     if existing is not None:
         if bytes(existing[0]) != req_hash:
             raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Idempotency-Key reused with different payload")
-        if existing[2] is None:
-            raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Voice capture is still processing")
-        return existing[2]
+        saved_resp = existing[2]
+        if saved_resp is None or (isinstance(saved_resp, dict) and saved_resp.get("state") == "processing"):
+            started_raw = saved_resp.get("started_at") if isinstance(saved_resp, dict) else None
+            is_abandoned = False
+            if isinstance(started_raw, str):
+                try:
+                    started_dt = datetime.fromisoformat(started_raw.replace("Z", "+00:00"))
+                    is_abandoned = (datetime.now(UTC) - started_dt) >= ABANDONED
+                except ValueError:
+                    is_abandoned = False
+            if not is_abandoned:
+                raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Voice capture is still processing")
+            t.db.execute("DELETE FROM requests WHERE user_id=%s AND key=%s AND status_code IS NULL", (t.user_id, key))
+        else:
+            return saved_resp
 
     # 3. Require `sarvam_voice` consent for EVERYONE, demos included.
     if not _has_voice_consent(t):
@@ -316,10 +331,11 @@ def _process_voice_upload(
         ):
             raise ApiError(429, "RATE_LIMITED", "Voice rate limit exceeded", retry_after=3600)
 
-    # 6. Reserve idempotency row and RELEASE DB lock BEFORE calling external provider I/O.
+    # 6. Reserve idempotency row with started_at timestamp and RELEASE DB lock before provider I/O.
+    # If the server crashes mid-call, retries after ABANDONED (2 min) can recover safely.
     t.db.execute(
-        "INSERT INTO requests(user_id, key, request_hash) VALUES (%s, %s, %s)",
-        (t.user_id, key, req_hash),
+        "INSERT INTO requests(user_id, key, request_hash, response) VALUES (%s, %s, %s, %s)",
+        (t.user_id, key, req_hash, Jsonb({"state": "processing", "started_at": datetime.now(UTC).isoformat()})),
     )
     if hasattr(t.db, "commit"):
         t.db.commit()
@@ -332,7 +348,7 @@ def _process_voice_upload(
     def _cleanup_failed_request() -> None:
         try:
             set_owner(t.db, t.user_id)
-            t.db.execute("DELETE FROM requests WHERE user_id=%s AND key=%s AND response IS NULL", (t.user_id, key))
+            t.db.execute("DELETE FROM requests WHERE user_id=%s AND key=%s AND status_code IS NULL", (t.user_id, key))
             if hasattr(t.db, "commit"):
                 t.db.commit()
         except Exception:

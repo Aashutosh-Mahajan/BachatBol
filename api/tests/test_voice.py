@@ -19,7 +19,7 @@ from api.session import Tenant, current_tenant
 from api.voice import VOICE_MAX_BYTES, voice_router
 
 
-def _make_wav(duration_s: float = 1.0, sample_rate: int = 1000) -> bytes:
+def _make_wav(duration_s: float = 1.0, sample_rate: int = 8000) -> bytes:
     buf = io.BytesIO()
     frames = max(1, int(duration_s * sample_rate))
     with wave.open(buf, "wb") as wf:
@@ -107,7 +107,8 @@ class _FakeDB:
                 return _FakeResult((used + 1,))
             return _FakeResult(None)
         if s.startswith("INSERT INTO requests"):
-            self.requests[(str(params[0]), str(params[1]))] = (bytes(params[2]), 202, {})
+            resp_obj = params[3].obj if (len(params) > 3 and hasattr(params[3], "obj")) else (params[3] if len(params) > 3 else None)
+            self.requests[(str(params[0]), str(params[1]))] = (bytes(params[2]), None, resp_obj)
             return _FakeResult()
         if s.startswith("INSERT INTO captures"):
             cid, uid, _key, _fp, payload = params
@@ -216,8 +217,11 @@ def test_voice_rejects_too_long_wrong_type_empty_url_oversize_and_unverifiable_w
     assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta(4_000)}, files={"file": ("long.wav", _make_wav(35.0), "audio/wav")}).status_code == 422
 
     # Lying WAV header claiming 1 s while carrying 40 s of PCM payload -> rejected server-side
-    lying_wav = _make_wav(1.0, sample_rate=1000) + (b"\x00\x00" * 40_000)
+    lying_wav = _make_wav(1.0, sample_rate=8000) + (b"\x00\x00" * (40 * 8000))
     assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta(1_000)}, files={"file": ("lying.wav", lying_wav, "audio/wav")}).status_code == 422
+
+    # WAV with out-of-range sample rate (e.g. multiplied by 100) -> 422
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta(1_000)}, files={"file": ("badrate.wav", _make_wav(1.0, sample_rate=160_000), "audio/wav")}).status_code == 422
 
     # Plain text disguised as audio/wav -> 422 (NOT 503)
     assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("fake.wav", b"not a wav file", "audio/wav")}).status_code == 422
@@ -349,7 +353,7 @@ def test_voice_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
     from api.db import Settings
     from api.main import create_app
 
-    settings = Settings.from_env()
+    settings = Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100_000)
     app = create_app(settings)
     calls = 0
 
