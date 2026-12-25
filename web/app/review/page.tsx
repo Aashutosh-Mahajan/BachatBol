@@ -102,10 +102,10 @@ function Review() {
     }
   }
 
-  if (loading) return <p className="card">{t(lang, "loading")}</p>;
+  if (loading && !drafts) return <p className="q">{t(lang, "loading")}</p>;
   if (error && !drafts) {
     return (
-      <div className="card">
+      <div className="sheet">
         <p className="warn">{t(lang, "errorTitle")}</p>
         <button className="btn" type="button" onClick={() => void load()}>
           {t(lang, "retry")}
@@ -115,56 +115,52 @@ function Review() {
   }
 
   return (
-    <section className="card">
+    <section>
       {error ? <p className="warn">{error}</p> : null}
-      {drafts && drafts.length === 0 ? <p className="muted">{t(lang, "emptyReview")}</p> : null}
+      {drafts && drafts.length === 0 ? <p className="q">{t(lang, "emptyReview")}</p> : null}
       {drafts?.map((draft) => (
-        <div className="tx review-tx" key={draft.id}>
-          <div>
-            <strong>{draft.proposed.merchant ?? "—"}</strong>
-            <div className="muted">{t(lang, `reviewReason_${draft.reason}`)}</div>
-            <div className="muted">
-              {draft.missing.map((field) => t(lang, `missingField_${field}`)).join(", ")}
-            </div>
-            {draft.proposed.amount_paise != null ? (
-              <div>{formatPaise(draft.proposed.amount_paise, lang)}</div>
-            ) : (
-              <input
-                inputMode="decimal"
-                placeholder={t(lang, "amount")}
-                value={amountById[draft.id] ?? ""}
-                onChange={(e) => {
-                  finishWrite(`confirm:${draft.id}:new`);
-                  if (draft.possible_duplicate_of) finishWrite(`confirm:${draft.id}:${draft.possible_duplicate_of}`);
-                  setAmountById((prev) => ({ ...prev, [draft.id]: e.target.value }));
-                }}
-              />
-            )}
+        <div className="review-tx" key={draft.id}>
+          <strong>{draft.proposed.merchant ?? "—"}</strong>
+          <div className="muted">{t(lang, `reviewReason_${draft.reason}`)}</div>
+          <div className="muted">
+            {draft.missing.map((field) => t(lang, `missingField_${field}`)).join(", ")}
           </div>
-          <div>
-            {needsSameOrNew(draft) ? (
-              <>
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={!draft.possible_duplicate_of}
-                  onClick={() => void confirm(draft, draft.possible_duplicate_of)}
-                >
-                  {t(lang, "samePayment")}
-                </button>
-                <button className="btn" type="button" onClick={() => void confirm(draft, null)}>
-                  {t(lang, "newPayment")}
-                </button>
-              </>
-            ) : (
-              <button className="btn" type="button" onClick={() => void confirm(draft, null)}>
-                {t(lang, "confirm")}
+          {draft.proposed.amount_paise != null ? (
+            <div className="amt">{formatPaise(draft.proposed.amount_paise, lang)}</div>
+          ) : (
+            <input
+              inputMode="decimal"
+              placeholder={t(lang, "amount")}
+              value={amountById[draft.id] ?? ""}
+              onChange={(e) => {
+                finishWrite(`confirm:${draft.id}:new`);
+                if (draft.possible_duplicate_of) finishWrite(`confirm:${draft.id}:${draft.possible_duplicate_of}`);
+                setAmountById((prev) => ({ ...prev, [draft.id]: e.target.value }));
+              }}
+            />
+          )}
+          {needsSameOrNew(draft) ? (
+            <>
+              <button
+                className="pick"
+                type="button"
+                disabled={!draft.possible_duplicate_of}
+                onClick={() => void confirm(draft, draft.possible_duplicate_of)}
+              >
+                {t(lang, "samePayment")}
               </button>
-            )}
-            <button className="btn secondary" type="button" onClick={() => void reject(draft)}>
-              {t(lang, "reject")}
+              <button className="pick" type="button" onClick={() => void confirm(draft, null)}>
+                {t(lang, "newPayment")}
+              </button>
+            </>
+          ) : (
+            <button className="btn" type="button" onClick={() => void confirm(draft, null)}>
+              {t(lang, "confirm")}
             </button>
-          </div>
+          )}
+          <button className="quiet" type="button" onClick={() => void reject(draft)}>
+            {t(lang, "reject")}
+          </button>
         </div>
       ))}
     </section>

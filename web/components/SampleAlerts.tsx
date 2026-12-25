@@ -110,7 +110,7 @@ export function SampleAlerts({ lang, onDone }: { lang: Lang; onDone: () => void 
 
   return (
     <section className="card" aria-labelledby="samples-title">
-      <strong id="samples-title">{copy.title}</strong>
+      <h2 id="samples-title">{copy.title}</h2>
       <p className="muted">{copy.intro}</p>
       {SAMPLES.map((sample) => {
         const outcomes = progress.outcomes[sample.id];
