@@ -14,6 +14,7 @@ class Settings:
     demo_limit: int = 100
     speech_ip_limit: int = 300
     speech_user_limit: int = 5
+    account_limit: int = 5
 
     @classmethod
     def from_env(cls):
@@ -24,6 +25,7 @@ class Settings:
             int(os.getenv("DEMO_SESSIONS_PER_HOUR", cls.demo_limit)),
             int(os.getenv("SPEECH_PER_IP_PER_HOUR", cls.speech_ip_limit)),
             int(os.getenv("SPEECH_PER_USER_PER_HOUR", cls.speech_user_limit)),
+            int(os.getenv("ACCOUNTS_PER_HOUR", cls.account_limit)),
         )
 
     def connect(self):

@@ -18,10 +18,12 @@ class Tenant:
     user_id: UUID
 
 
-def issue_demo(db, client_ip: str, limit: int, now: datetime | None = None):
+def issue_session(
+    db, client_ip: str, limit: int, now: datetime | None = None, *, demo: bool
+):
     now = now or datetime.now(UTC)
     bucket = now.replace(minute=0, second=0, microsecond=0)
-    scope = "demo:" + sha256(client_ip.encode()).hexdigest()
+    scope = ("demo:" if demo else "account:") + sha256(client_ip.encode()).hexdigest()
     used = db.execute(
         """INSERT INTO quota(scope,bucket,used) VALUES (%s,%s,1)
         ON CONFLICT(scope,bucket) DO UPDATE SET used=quota.used+1 RETURNING used""",
@@ -31,22 +33,28 @@ def issue_demo(db, client_ip: str, limit: int, now: datetime | None = None):
         raise ApiError(
             429,
             "RATE_LIMITED",
-            "Too many demo sessions",
+            "Too many demo sessions" if demo else "Too many accounts",
             retry_after=max(
                 1, int((bucket + timedelta(hours=1) - now).total_seconds())
             ),
         )
     owner, token = uuid4(), token_urlsafe(32)
-    expires = now + timedelta(hours=24)
+    expires = now + timedelta(hours=24) if demo else None
     today = now.astimezone(ZoneInfo("Asia/Kolkata")).date()
     set_owner(db, owner)
     db.execute(
-        "INSERT INTO users(id,is_demo,expires_at) VALUES (%s,true,%s)", (owner, expires)
+        "INSERT INTO users(id,is_demo,expires_at) VALUES (%s,%s,%s)",
+        (owner, demo, expires),
     )
     db.execute(
-        "INSERT INTO sessions(user_id,token_hash,expires_at) VALUES (%s,%s,%s)",
+        "INSERT INTO sessions(user_id,token_hash,expires_at) VALUES (%s,%s,coalesce(%s::timestamptz,'infinity'))",
         (owner, sha256(token.encode()).digest(), expires),
     )
+    if not demo:
+        account_id = db.execute(
+            "INSERT INTO accounts(user_id) VALUES (%s) RETURNING id", (owner,)
+        ).fetchone()[0]
+        return token, account_id
     db.execute(
         """INSERT INTO accounts(user_id,balance_paise,as_of,next_income_date,
                income_confirmed,next_income_paise,buffer_paise,daily_essentials_paise)
@@ -62,6 +70,10 @@ def issue_demo(db, client_ip: str, limit: int, now: datetime | None = None):
         (owner,),
     )
     return token, expires
+
+
+def issue_demo(db, client_ip: str, limit: int, now: datetime | None = None):
+    return issue_session(db, client_ip, limit, now, demo=True)
 
 
 def current_tenant(request: Request):
@@ -82,8 +94,12 @@ def current_tenant(request: Request):
         if not row:
             raise unauthorized
         set_owner(db, row[0])
+        # Lock the parent before account rows or replay keys. Ordinary requests
+        # can coexist, but must recheck existence after a concurrent deletion.
+        lock = " FOR UPDATE" if request.method == "DELETE" else " FOR KEY SHARE"
         if not db.execute(
-            "SELECT 1 FROM users WHERE id=%s AND (expires_at IS NULL OR expires_at > now())",
+            "SELECT 1 FROM users WHERE id=%s AND (expires_at IS NULL OR expires_at > now())"
+            + lock,
             row,
         ).fetchone():
             raise unauthorized
