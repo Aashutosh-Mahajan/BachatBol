@@ -66,3 +66,9 @@ Set PORT (default 8000) and ALLOWED_ORIGINS to comma-separated exact browser ori
 Only enable DIRECT_CLOUD_RUN=1 for direct run.app traffic after verifying ingress. This requires K_SERVICE and assumes Google appends the visitor as the rightmost X-Forwarded-For address. Missing or malformed final entries share one fallback bucket. Otherwise the socket peer is used. Never use this mode behind Vercel rewrites or an external load balancer. Google documents a different two-address suffix for external load balancers (https://cloud.google.com/load-balancing/docs/https). The direct service suffix still needs confirmation on the target host.
 
 Before public launch use a private test revision with a low demo quota. Change a forged leading forwarded address between requests from one network and verify the limit still triggers. A second network must receive a separate allowance. Keep speech spending disabled.
+
+## Private accounts
+
+POST /account creates an empty private account. ACCOUNTS_PER_HOUR defaults to 5 per visitor network per UTC hour, separate from demo sessions. Use the random account_id as Android ownerId only. Authorization always uses the bearer token. DELETE also accepts a demo token and clears that demo only. Keep the returned bearer token in secure device storage. It has no scheduled expiry and its hash is the only stored credential. Losing the token means losing access. The profile and ledger are stored on the server.
+
+DELETE /account with that bearer token removes the account, sessions, ledger, consents, cached replies and user speech quota in one transaction. Shared network limits and global provider spending totals remain. No token is needed in a URL. These endpoints do not enable Android uploads or grant consent.

@@ -69,6 +69,13 @@ class DemoSession(Model):
     is_demo: Literal[True]
 
 
+class AccountSession(Model):
+    account_id: UUID
+    token: str = Field(min_length=43)
+    is_demo: Literal[False]
+    warning: str = Field(min_length=1)
+
+
 class Profile(Model):
     """What the user tells us. next_income_paise is an estimate, never cash in hand."""
     language: Language
@@ -792,7 +799,7 @@ HTTP_STATUS: dict[str, int] = {
 
 # Everything that crosses the wire on its own. Order is the order in types.ts.
 WIRE_MODELS: tuple[type[Model], ...] = (
-    DemoSession, Profile, ConsentRequest, CaptureNotification, CaptureManual,
+    DemoSession, AccountSession, Profile, ConsentRequest, CaptureNotification, CaptureManual,
     CaptureVoiceMeta, CaptureImageMeta, CaptureResult, CaptureStatus,
     TransactionDetail, TransactionList, DraftList, DraftConfirm, SafeToSpend,
     AffordabilityRequest, AffordabilityResponse, SpeechRequest, SpeechResponse,

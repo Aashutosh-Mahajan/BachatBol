@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Request, Response
 from psycopg.types.json import Jsonb
 
 from contracts import models as m
@@ -10,7 +10,7 @@ from contracts import models as m
 from .errors import ApiError
 from .hosting import visitor
 from .replay import once
-from .session import Tenant, current_tenant, issue_demo
+from .session import Tenant, current_tenant, issue_demo, issue_session
 from .store import Store
 
 router = APIRouter()
@@ -39,6 +39,30 @@ def session(request: Request) -> m.DemoSession:
             settings.demo_limit,
         )
         return m.DemoSession(token=token, expires_at=expires, is_demo=True)
+
+
+@router.post("/account")
+def account(request: Request, response: Response) -> m.AccountSession:
+    settings = request.app.state.settings
+    response.headers["Cache-Control"] = "no-store"
+    with settings.connect() as db:
+        token, account_id = issue_session(
+            db, visitor(request), settings.account_limit, demo=False
+        )
+        return m.AccountSession(
+            account_id=account_id,
+            token=token,
+            is_demo=False,
+            warning="If you lose this token, you cannot recover this account.",
+        )
+
+
+@router.delete("/account", status_code=204)
+def delete_account(t: Session):
+    Store(t).lock()
+    t.db.execute("DELETE FROM users WHERE id=%s", (t.user_id,))
+    t.db.execute("DELETE FROM quota WHERE scope=%s", ("speech:user:" + str(t.user_id),))
+    return Response(status_code=204)
 
 
 @router.get("/profile")
