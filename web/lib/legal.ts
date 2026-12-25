@@ -26,6 +26,7 @@ export const PRIVACY: Pair = {
         title: "Your account key",
         body: [
           "A private account has no login. A secret key is saved on your phone or in your browser. Our server keeps only a one-way code made from it, so we cannot read the key or send it to you again.",
+          "You can make a recovery code in Settings and keep it somewhere safe. It opens your account on a new phone if you lose the key. We keep only a one-way code made from it too.",
         ],
       },
       {
@@ -36,11 +37,12 @@ export const PRIVACY: Pair = {
         ],
       },
       {
-        title: "Spoken answers and Sarvam",
+        title: "Sarvam AI: spoken answers and typed questions",
         body: [
           "If you ask to hear an answer, its text goes to Sarvam AI, an Indian company, which turns it into speech. The text contains amounts and dates. If you typed your own item name, we send “This item” instead of the name.",
-          "In a private account this happens only after you allow it. You can turn it off in Settings. The demo uses sample data and does not ask first.",
-          "The spoken reply is saved with your account, so that a repeated request does not have to be made again.",
+          "If you type a question to BachatBol, the question may go to Sarvam exactly as you wrote it, with any names and amounts in it. A spoken answer about repeated spending can include shop names from your payments. Do not type passwords, OTPs or card numbers.",
+          "In a private account, nothing goes to Sarvam until you allow it. You can turn it off in Settings. The demo does not ask before it speaks an answer about a purchase, because it uses sample data. It does ask before a typed question or an answer with shop names is sent.",
+          "The sound of a spoken reply is saved with your account, so that a repeated request does not have to be made again. It is removed after 24 hours, or a little later when the app is not in use. The text stays until you delete the account.",
         ],
       },
       {
@@ -54,7 +56,7 @@ export const PRIVACY: Pair = {
         title: "How long we keep it",
         body: [
           "We keep a private account until you delete it. A deleted account can stay in our database’s recovery history for a few hours before it is gone from there too.",
-          "A demo closes after 24 hours. Its sample data may stay in our database after that.",
+          "A demo closes after 24 hours. Its data is then deleted automatically, which can take a little longer when the app is not in use.",
         ],
       },
       {
@@ -77,7 +79,7 @@ export const PRIVACY: Pair = {
       },
       {
         title: "आपके खाते की कुंजी",
-        body: ["निजी खाते में लॉगिन नहीं होता। एक गुप्त कुंजी आपके फ़ोन या ब्राउज़र में रहती है। हमारे सर्वर पर उससे बना सिर्फ़ एक कोड रहता है, जिससे कुंजी वापस नहीं निकल सकती। इसलिए हम कुंजी न पढ़ सकते हैं, न दोबारा भेज सकते हैं।"],
+        body: ["निजी खाते में लॉगिन नहीं होता। एक गुप्त कुंजी आपके फ़ोन या ब्राउज़र में रहती है। हमारे सर्वर पर उससे बना सिर्फ़ एक कोड रहता है, जिससे कुंजी वापस नहीं निकल सकती। इसलिए हम कुंजी न पढ़ सकते हैं, न दोबारा भेज सकते हैं।", "सेटिंग में रिकवरी कोड बनाकर उसे सुरक्षित जगह रखें। कुंजी खो जाए, तो उससे नए फ़ोन पर आपका खाता खुलता है। उससे बना भी सिर्फ़ एक कोड हमारे पास रहता है।"],
       },
       {
         title: "आपका नेटवर्क पता",
@@ -87,11 +89,12 @@ export const PRIVACY: Pair = {
         ],
       },
       {
-        title: "बोले गए जवाब और Sarvam",
+        title: "Sarvam AI: बोले गए जवाब और लिखे हुए सवाल",
         body: [
           "जब आप जवाब सुनना चाहते हैं, तो उसका टेक्स्ट भारतीय कंपनी Sarvam AI को जाता है, जो उसे आवाज़ में बदलती है। उसमें रकम और तारीखें होती हैं। चीज़ का नाम आपने खुद लिखा हो, तो नाम की जगह “इस चीज़” भेजा जाता है।",
-          "निजी खाते में यह आपकी अनुमति के बाद ही होता है। इसे सेटिंग में बंद कर सकते हैं। डेमो में नमूना डेटा है, इसलिए वहाँ पहले नहीं पूछा जाता।",
-          "बोला गया जवाब आपके खाते के साथ सहेजा जाता है, ताकि वही अनुरोध दोबारा न भेजना पड़े।",
+          "BachatBol से लिखकर सवाल पूछने पर आपका सवाल, उसमें लिखे नाम और रकम के साथ, ज्यों का त्यों Sarvam को जा सकता है। बार-बार होने वाले खर्च के बारे में बोले गए जवाब में आपके भुगतानों से दुकानों के नाम हो सकते हैं। पासवर्ड, OTP या कार्ड नंबर न लिखें।",
+          "निजी खाते से आपकी अनुमति के बिना Sarvam को कुछ नहीं जाता। इसे सेटिंग में बंद कर सकते हैं। डेमो में नमूना डेटा है, इसलिए खरीदारी का जवाब सुनाने से पहले नहीं पूछा जाता। लिखा हुआ सवाल या दुकानों के नाम वाला जवाब भेजने से पहले डेमो में भी पूछा जाता है।",
+          "बोले गए जवाब की आवाज़ आपके खाते के साथ सहेजी जाती है, ताकि वही अनुरोध दोबारा न भेजना पड़े। वह 24 घंटे बाद हट जाती है। ऐप इस्तेमाल में न हो, तो थोड़ी देर और लग सकती है। टेक्स्ट खाता हटाने तक रहता है।",
         ],
       },
       {
@@ -105,7 +108,7 @@ export const PRIVACY: Pair = {
         title: "डेटा कब तक रहता है",
         body: [
           "निजी खाता तब तक रहता है, जब तक आप उसे न हटाएँ। हटाया गया खाता डेटाबेस के रिकवरी रिकॉर्ड में कुछ घंटे रह सकता है, फिर वहाँ से भी हट जाता है।",
-          "डेमो 24 घंटे बाद बंद हो जाता है। उसका नमूना डेटा उसके बाद भी डेटाबेस में रह सकता है।",
+          "डेमो 24 घंटे बाद बंद हो जाता है। फिर उसका डेटा अपने आप हट जाता है। ऐप इस्तेमाल में न हो, तो थोड़ी देर और लग सकती है।",
         ],
       },
       {
@@ -131,7 +134,7 @@ export const DELETE_ACCOUNT: Pair = {
       },
       {
         title: "What is not deleted",
-        body: ["Hourly counts of requests per network stay. They are not linked to your account. If you used spoken answers, Sarvam handles the text it received under its own privacy policy."],
+        body: ["Hourly counts of requests per network stay. They are not linked to your account. If text from your account went to Sarvam, Sarvam handles it under its own privacy policy."],
       },
       {
         title: "If you only remove the app",
@@ -139,7 +142,7 @@ export const DELETE_ACCOUNT: Pair = {
       },
       {
         title: "If you lost your phone or key",
-        body: ["We do not know your name, phone number or email address, so we cannot tell which account is yours. Without the key, neither you nor we can open or delete that one account."],
+        body: ["If you saved a recovery code, use it to open your account on another phone or browser, then delete it in Settings.", "We do not know your name, phone number or email address, so we cannot tell which account is yours. Without the key or the recovery code, neither you nor we can open or delete that one account."],
       },
     ],
   },
@@ -157,7 +160,7 @@ export const DELETE_ACCOUNT: Pair = {
       },
       {
         title: "क्या नहीं हटता",
-        body: ["हर नेटवर्क से आए अनुरोधों की घंटे वाली गिनती रहती है। वह आपके खाते से नहीं जुड़ी है। अगर आपने जवाब सुने थे, तो Sarvam को मिला टेक्स्ट उसकी अपनी निजता नीति के हिसाब से रहता है।"],
+        body: ["हर नेटवर्क से आए अनुरोधों की घंटे वाली गिनती रहती है। वह आपके खाते से नहीं जुड़ी है। अगर आपके खाते से कोई टेक्स्ट Sarvam को गया था, तो वह उसकी अपनी निजता नीति के हिसाब से रहता है।"],
       },
       {
         title: "अगर सिर्फ़ ऐप हटाया",
@@ -165,7 +168,7 @@ export const DELETE_ACCOUNT: Pair = {
       },
       {
         title: "अगर फ़ोन या कुंजी खो गई",
-        body: ["हमारे पास आपका नाम, फ़ोन नंबर या ईमेल नहीं है, इसलिए हम नहीं पहचान सकते कि कौन सा खाता आपका है। कुंजी के बिना उस खाते को न आप खोल या हटा सकते हैं, न हम।"],
+        body: ["रिकवरी कोड सहेजा हो, तो उससे दूसरे फ़ोन या ब्राउज़र पर खाता खोलें और सेटिंग में उसे हटा दें।", "हमारे पास आपका नाम, फ़ोन नंबर या ईमेल नहीं है, इसलिए हम नहीं पहचान सकते कि कौन सा खाता आपका है। कुंजी या रिकवरी कोड के बिना उस खाते को न आप खोल या हटा सकते हैं, न हम।"],
       },
     ],
   },
