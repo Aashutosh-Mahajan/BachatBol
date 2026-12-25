@@ -1,7 +1,7 @@
 """Integration test enabled when the task 2 package is present."""
 
 import os
-from datetime import UTC, datetime
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -27,6 +27,8 @@ def test_live_ledger():
             client.get("/safe-to-spend", headers=a).json()
         )
         assert initial.safe_today_paise == 190000
+        profile = m.Profile.model_validate(client.get("/profile", headers=a).json())
+        assert profile.next_income_paise == 6000000 and profile.income_confirmed
         body = {
             "txn_type": "spend",
             "direction": "debit",
@@ -35,7 +37,9 @@ def test_live_ledger():
             "category": "food",
             "account_last4": None,
             "essential": False,
-            "event_time": datetime.now(UTC).isoformat(),
+            "event_time": (
+                profile.balance_as_of + timedelta(minutes=9, seconds=59)
+            ).isoformat(),
         }
         first = client.post("/captures/manual", json=body, headers=a)
         tx = m.CaptureResult.model_validate(first.json()).transaction
@@ -48,6 +52,10 @@ def test_live_ledger():
             ).status_code
             == 409
         )
+        after = m.SafeToSpend.model_validate(
+            client.get("/safe-to-spend", headers=a).json()
+        )
+        assert after.pool_paise == initial.pool_paise - 74000
         url = f"/transactions/{tx.id}"
         assert client.get(url, headers=b).status_code == 404
         assert client.get(url, headers=a).json()["transaction"]["amount_paise"] == 74000

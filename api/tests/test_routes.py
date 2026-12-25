@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
@@ -58,6 +59,7 @@ def login(client):
 def test_demo_and_replay(client):
     a, b = login(client), login(client)
     profile = m.Profile.model_validate(client.get("/profile", headers=a).json())
+    assert 600 <= (datetime.now(UTC) - profile.balance_as_of).total_seconds() < 660
     assert profile.balance_paise == 3000000
     assert profile.buffer_paise == 100000
     assert profile.daily_essentials_paise == 40000

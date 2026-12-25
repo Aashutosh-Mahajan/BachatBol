@@ -51,7 +51,7 @@ def issue_demo(db, client_ip: str, limit: int, now: datetime | None = None):
         """INSERT INTO accounts(user_id,balance_paise,as_of,next_income_date,
                income_confirmed,next_income_paise,buffer_paise,daily_essentials_paise)
                VALUES (%s,3000000,%s,%s,true,6000000,100000,40000)""",
-        (owner, now, today + timedelta(days=10)),
+        (owner, now - timedelta(minutes=10), today + timedelta(days=10)),
     )
     db.execute(
         "INSERT INTO bills(user_id,amount_paise,due_date) VALUES (%s,800000,%s)",
