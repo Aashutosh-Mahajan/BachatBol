@@ -1,7 +1,7 @@
 import os
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from psycopg import sql
@@ -13,12 +13,17 @@ from api.main import create_app
 def test_accounts():
     settings = Settings(os.environ["TEST_DATABASE_URL"])
     with TestClient(create_app(settings), client=(str(uuid4()), 54321)) as c:
+        ids = []
 
         def create():
             res = c.post("/account")
             assert res.status_code == 200 and res.headers["cache-control"] == "no-store"
             data = res.json()
             assert data["is_demo"] is False and "cannot recover" in data["warning"]
+            assert set(data) == {"token", "account_id", "warning", "is_demo"}
+            identifier = UUID(data["account_id"])
+            assert identifier.version == 4 and identifier not in ids
+            ids.append(identifier)
             assert len(data["token"]) >= 43
             return {"Authorization": "Bearer " + data["token"]}
 
@@ -87,9 +92,44 @@ def test_accounts():
                 "SELECT user_id,token_hash FROM sessions"
             ).fetchone()
             assert stored == digest
+            set_owner(db, owner)
+            assert db.execute("SELECT id FROM accounts").fetchone()[0] == ids[0]
+            # Populate relational tables alongside the active JSON ledger snapshot.
+            db.execute("""INSERT INTO transactions(user_id,account_id,amount_paise,txn_type,direction,status,event_time)
+                SELECT user_id,id,100,'spend','debit','success',now() FROM accounts""")
+            db.execute("""INSERT INTO evidence(user_id,capture_id,transaction_id,source,event_time)
+                SELECT c.user_id,c.id,t.id,'manual',now() FROM captures c CROSS JOIN transactions t""")
+            db.execute(
+                "INSERT INTO audit(user_id,transaction_id,version,before_json) SELECT user_id,id,1,'{}' FROM transactions"
+            )
+            db.execute(
+                "INSERT INTO drafts(user_id,capture_id,proposed,reason) SELECT user_id,id,'{}','test' FROM captures"
+            )
+            db.execute(
+                "INSERT INTO jobs(user_id,capture_id,state) SELECT user_id,id,'queued' FROM captures"
+            )
+            db.execute(
+                "INSERT INTO bills(user_id,amount_paise,due_date) VALUES (%s,100,current_date)",
+                (owner,),
+            )
+            db.execute(
+                "INSERT INTO goals(user_id,allocation_per_cycle_paise) VALUES (%s,100)",
+                (owner,),
+            )
+            db.execute(
+                "INSERT INTO merchant_rules(user_id,match_key,category) VALUES (%s,'tea','food')",
+                (owner,),
+            )
+            tables = db.execute(
+                "SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='user_id'"
+            ).fetchall()
+            for (name,) in tables:
+                assert db.execute(
+                    sql.SQL("SELECT 1 FROM {}").format(sql.Identifier(name))
+                ).fetchone(), name
             scope = "speech:user:" + str(owner)
             db.execute("INSERT INTO quota VALUES (%s,now(),1)", (scope,))
-        assert c.delete("/account", headers=a).status_code == 204
+        assert c.delete(f"/account?account_id={ids[1]}", headers=a).status_code == 204
         assert c.get("/profile", headers=a).status_code == 401
         assert c.delete("/account", headers=a).status_code == 401
         assert c.get("/profile", headers=b).status_code == 200
@@ -110,4 +150,9 @@ def test_accounts():
         for _ in range(3):
             create()
         assert c.post("/account").status_code == 429
-        assert c.post("/demo/session").json()["is_demo"] is True
+        demo = c.post("/demo/session").json()
+        assert demo["is_demo"] is True
+        auth = {"Authorization": "Bearer " + demo["token"]}
+        assert c.delete("/account", headers=auth).status_code == 204
+        assert c.get("/profile", headers=auth).status_code == 401
+        assert c.get("/profile", headers=b).status_code == 200

@@ -46,10 +46,11 @@ def account(request: Request, response: Response) -> m.AccountSession:
     settings = request.app.state.settings
     response.headers["Cache-Control"] = "no-store"
     with settings.connect() as db:
-        token, _ = issue_session(
+        token, account_id = issue_session(
             db, visitor(request), settings.account_limit, demo=False
         )
         return m.AccountSession(
+            account_id=account_id,
             token=token,
             is_demo=False,
             warning="If you lose this token, you cannot recover this account.",

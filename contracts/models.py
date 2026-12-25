@@ -70,6 +70,7 @@ class DemoSession(Model):
 
 
 class AccountSession(Model):
+    account_id: UUID
     token: str = Field(min_length=43)
     is_demo: Literal[False]
     warning: str = Field(min_length=1)

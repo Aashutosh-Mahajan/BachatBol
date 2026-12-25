@@ -39,6 +39,7 @@ export interface DemoSession {
  * via the `definition` "AccountSession".
  */
 export interface AccountSession {
+  account_id: string;
   token: string;
   is_demo: false;
   warning: string;

@@ -51,8 +51,10 @@ def issue_session(
         (owner, sha256(token.encode()).digest(), expires),
     )
     if not demo:
-        db.execute("INSERT INTO accounts(user_id) VALUES (%s)", (owner,))
-        return token, None
+        account_id = db.execute(
+            "INSERT INTO accounts(user_id) VALUES (%s) RETURNING id", (owner,)
+        ).fetchone()[0]
+        return token, account_id
     db.execute(
         """INSERT INTO accounts(user_id,balance_paise,as_of,next_income_date,
                income_confirmed,next_income_paise,buffer_paise,daily_essentials_paise)

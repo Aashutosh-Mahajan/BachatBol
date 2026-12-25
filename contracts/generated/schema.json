@@ -70,6 +70,11 @@
     "AccountSession": {
       "additionalProperties": false,
       "properties": {
+        "account_id": {
+          "format": "uuid",
+          "title": "Account Id",
+          "type": "string"
+        },
         "token": {
           "minLength": 43,
           "title": "Token",
@@ -87,6 +92,7 @@
         }
       },
       "required": [
+        "account_id",
         "token",
         "is_demo",
         "warning"

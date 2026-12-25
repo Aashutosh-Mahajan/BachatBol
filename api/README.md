@@ -69,6 +69,6 @@ Before public launch use a private test revision with a low demo quota. Change a
 
 ## Private accounts
 
-POST /account creates an empty private account. ACCOUNTS_PER_HOUR defaults to 5 per visitor network per UTC hour, separate from demo sessions. Keep the returned bearer token in secure device storage. It has no scheduled expiry and its hash is the only stored credential. Losing the token means losing access. The profile and ledger are stored on the server.
+POST /account creates an empty private account. ACCOUNTS_PER_HOUR defaults to 5 per visitor network per UTC hour, separate from demo sessions. Use the random account_id as Android ownerId only. Authorization always uses the bearer token. DELETE also accepts a demo token and clears that demo only. Keep the returned bearer token in secure device storage. It has no scheduled expiry and its hash is the only stored credential. Losing the token means losing access. The profile and ledger are stored on the server.
 
 DELETE /account with that bearer token removes the account, sessions, ledger, consents, cached replies and user speech quota in one transaction. Shared network limits and global provider spending totals remain. No token is needed in a URL. These endpoints do not enable Android uploads or grant consent.

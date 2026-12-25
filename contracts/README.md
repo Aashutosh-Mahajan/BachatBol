@@ -22,7 +22,7 @@ python -m pytest contracts
 
 | Endpoint | Request | Response |
 |---|---|---|
-| POST /account | none | AccountSession (200, token shown once, valid until deletion, cannot be recovered) |
+| POST /account | none | AccountSession (200, account_id UUID for Android ownerId only, token shown once, valid until deletion, cannot be recovered) |
 | DELETE /account | bearer token only | 204, subsequent use returns 401 |
 | POST /demo/session | none | DemoSession |
 | GET, PUT /profile | Profile | Profile |
