@@ -1,5 +1,6 @@
 package `in`.bachatbol.app
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,8 +8,10 @@ import org.junit.Test
 class UploadGateTest {
 
     @Test
-    fun `build-time ALLOW_REMOTE_CAPTURE_UPLOADS flag defaults to false`() {
+    fun `build-time ALLOW_REMOTE_CAPTURE_UPLOADS flag defaults to false and API_BASE_URL is blank`() {
         assertFalse(BuildConfig.ALLOW_REMOTE_CAPTURE_UPLOADS)
+        assertEquals("", BuildConfig.API_BASE_URL)
+        assertFalse(UploadGate.canUploadCapture(true, true, BuildConfig.API_BASE_URL))
     }
 
     @Test

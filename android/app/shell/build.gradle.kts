@@ -13,7 +13,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        val webOrigin = (project.findProperty("bachatbol.webOrigin") as String?) ?: "https://bachatbol.vercel.app"
+        val apiBaseUrl = (project.findProperty("bachatbol.apiBaseUrl") as String?) ?: ""
         buildConfigField("boolean", "ALLOW_REMOTE_CAPTURE_UPLOADS", "false")
+        buildConfigField("String", "WEB_ORIGIN", "\"$webOrigin\"")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildFeatures {

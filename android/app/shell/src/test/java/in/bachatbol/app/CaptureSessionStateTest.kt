@@ -97,4 +97,37 @@ class CaptureSessionStateTest {
         assertEquals(0, state.getConflictCount())
         assertNull(state.prepareAuthorizedUpload(itemA, allowRemoteUploadsFlag = false))
     }
+
+    @Test
+    fun `per-app allowlist is all off by default and wiped on revoke logout and owner change`() {
+        val state = CaptureSessionState(InMemoryKeyValueBacking())
+        state.setSession("tok-A", "user-A", isDemo = false)
+        state.setConsentGranted(true)
+
+        val smsPkg = "com.google.android.apps.messaging"
+        val bankPkg = "com.snapwork.hdfc"
+        assertFalse(state.isAppEnabled(smsPkg, isAllowlisted = true))
+        assertFalse(state.isAppEnabled(bankPkg, isAllowlisted = true))
+
+        state.setAppEnabled(smsPkg, enabled = true, isAllowlisted = true)
+        assertTrue(state.isAppEnabled(smsPkg, isAllowlisted = true))
+        assertFalse(state.isAppEnabled(bankPkg, isAllowlisted = true))
+
+        // Revoking consent wipes enabled apps
+        state.setConsentGranted(false)
+        assertTrue(state.getEnabledApps().isEmpty())
+
+        // Re-grant, enable, then switch owner -> wiped
+        state.setConsentGranted(true)
+        state.setAppEnabled(smsPkg, enabled = true, isAllowlisted = true)
+        state.setSession("tok-B", "user-B", isDemo = false)
+        assertTrue(state.getEnabledApps().isEmpty())
+        assertFalse(state.isAppEnabled(smsPkg, isAllowlisted = true))
+
+        // Re-grant, enable, then logout -> wiped
+        state.setConsentGranted(true)
+        state.setAppEnabled(smsPkg, enabled = true, isAllowlisted = true)
+        state.logout()
+        assertTrue(state.getEnabledApps().isEmpty())
+    }
 }

@@ -18,7 +18,8 @@ class BachatBolNotificationListenerService : NotificationListenerService() {
         val ownerId = EncryptedCaptureQueue.getOwnerId(ctx) ?: return
 
         val pkg = sbn.packageName ?: return
-        if (!NotificationParser.ALLOWLIST.containsKey(pkg)) return
+        val isAllowlisted = NotificationParser.ALLOWLIST.containsKey(pkg)
+        if (!EncryptedCaptureQueue.isAppEnabled(ctx, pkg, isAllowlisted)) return
 
         val notification = sbn.notification ?: return
         val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0

@@ -17,30 +17,32 @@ object UploadProcessor {
         poster: CaptureHttpPoster,
         allowRemoteUploadsFlag: Boolean
     ): UploadOutcome {
-        val pending = state.listPending()
-        if (pending.isEmpty()) return UploadOutcome.DONE
+        // Re-list before finishing so alerts enqueued while uploading are drained in this run.
+        while (true) {
+            val pending = state.listPending()
+            if (pending.isEmpty()) return UploadOutcome.DONE
 
-        for (item in pending) {
-            val snap = state.prepareAuthorizedUpload(item, allowRemoteUploadsFlag)
-                ?: return UploadOutcome.STOPPED_BY_GATE
+            for (item in pending) {
+                val snap = state.prepareAuthorizedUpload(item, allowRemoteUploadsFlag)
+                    ?: return UploadOutcome.STOPPED_BY_GATE
 
-            val code = poster.post(
-                endpoint = "${snap.apiBaseUrl.trimEnd('/')}/captures/notification",
-                token = snap.token,
-                idempotencyKey = item.idempotencyKey,
-                bodyJson = item.payloadJson
-            )
+                val code = poster.post(
+                    endpoint = "${snap.apiBaseUrl.trimEnd('/')}/captures/notification",
+                    token = snap.token,
+                    idempotencyKey = item.idempotencyKey,
+                    bodyJson = item.payloadJson
+                )
 
-            val itemOutcome = state.commitUploadResponse(
-                item = item,
-                httpStatus = code,
-                expectedEpoch = snap.epoch,
-                expectedOwnerId = snap.ownerId
-            )
-            if (itemOutcome != UploadOutcome.DONE) {
-                return itemOutcome
+                val itemOutcome = state.commitUploadResponse(
+                    item = item,
+                    httpStatus = code,
+                    expectedEpoch = snap.epoch,
+                    expectedOwnerId = snap.ownerId
+                )
+                if (itemOutcome != UploadOutcome.DONE) {
+                    return itemOutcome
+                }
             }
         }
-        return UploadOutcome.DONE
     }
 }

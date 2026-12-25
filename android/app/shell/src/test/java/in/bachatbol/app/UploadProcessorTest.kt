@@ -136,4 +136,36 @@ class UploadProcessorTest {
         assertTrue(state.getLastCaptureAtMs() > 0L)
         assertTrue(state.listPending().isEmpty())
     }
+
+    @Test
+    fun `404 and 405 are permanent errors and mid-run enqueued item is drained before finishing`() {
+        val state = newState("http://127.0.0.1:8000")
+        state.setSession("tok-1", "user-1", isDemo = false)
+        state.setConsentGranted(true)
+        state.enqueue(QueuedCapture("k-404", "user-1", "{}"))
+        state.enqueue(QueuedCapture("k-405", "user-1", "{}"))
+
+        val posted = mutableListOf<String>()
+        var addedMidRun = false
+        val outcome = UploadProcessor.process(
+            state = state,
+            poster = { _, _, key, _ ->
+                posted.add(key)
+                if (key == "k-404" && !addedMidRun) {
+                    addedMidRun = true
+                    state.enqueue(QueuedCapture("k-late", "user-1", "{}"))
+                }
+                when (key) {
+                    "k-404" -> 404
+                    "k-405" -> 405
+                    else -> 201
+                }
+            },
+            allowRemoteUploadsFlag = false
+        )
+        assertEquals(UploadOutcome.DONE, outcome)
+        assertEquals(listOf("k-404", "k-405", "k-late"), posted)
+        assertEquals(2, state.getPermanentErrorCount())
+        assertTrue(state.listPending().isEmpty())
+    }
 }

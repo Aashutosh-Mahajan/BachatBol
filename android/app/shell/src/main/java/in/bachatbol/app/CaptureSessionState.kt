@@ -40,6 +40,7 @@ class CaptureSessionState(
         const val KEY_CONFLICTS = "conflicts_json"
         const val KEY_PERMANENT_ERRORS = "permanent_errors_json"
         const val KEY_RECENT_EVENTS = "recent_event_keys_json"
+        const val KEY_ENABLED_APPS = "enabled_apps_json"
         const val KEY_SESSION_EPOCH = "session_epoch"
         private const val MAX_RECENT_KEYS = 200
     }
@@ -60,6 +61,34 @@ class CaptureSessionState(
 
     @Synchronized
     fun isDemoSession(): Boolean = backing.getBoolean(KEY_IS_DEMO, false)
+
+    @Synchronized
+    fun getEnabledApps(): Set<String> {
+        val arr = runCatching { JSONArray(backing.getString(KEY_ENABLED_APPS, "[]")) }
+            .getOrNull() ?: return emptySet()
+        val out = LinkedHashSet<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val pkg = arr.optString(i)
+            if (pkg.isNotBlank()) out.add(pkg)
+        }
+        return out
+    }
+
+    @Synchronized
+    fun setAppEnabled(packageName: String, enabled: Boolean, isAllowlisted: Boolean) {
+        if (enabled && !isAllowlisted) return
+        val current = getEnabledApps().toMutableSet()
+        if (enabled) current.add(packageName) else current.remove(packageName)
+        val arr = JSONArray()
+        current.forEach { arr.put(it) }
+        backing.edit().putString(KEY_ENABLED_APPS, arr.toString()).apply()
+    }
+
+    @Synchronized
+    fun isAppEnabled(packageName: String, isAllowlisted: Boolean): Boolean {
+        if (!isAllowlisted || !isConsentGranted() || isDemoSession()) return false
+        return getEnabledApps().contains(packageName)
+    }
 
     @Synchronized
     fun getLastCaptureAtMs(): Long = backing.getLong(KEY_LAST_CAPTURE_MS, 0L)
@@ -165,7 +194,7 @@ class CaptureSessionState(
                 appendFailed(KEY_CONFLICTS, FailedCapture(item.idempotencyKey, item.ownerId, httpStatus, item.payloadJson))
                 UploadOutcome.DONE
             }
-            400, 422 -> {
+            400, 404, 405, 422 -> {
                 removeByKeyLocked(item.idempotencyKey)
                 appendFailed(KEY_PERMANENT_ERRORS, FailedCapture(item.idempotencyKey, item.ownerId, httpStatus, item.payloadJson))
                 UploadOutcome.DONE
@@ -261,6 +290,7 @@ class CaptureSessionState(
     private fun clearAllOwnerCaptureState(editor: KeyValueBacking.Editor) {
         editor.remove(KEY_QUEUE)
             .remove(KEY_RECENT_EVENTS)
+            .remove(KEY_ENABLED_APPS)
             .remove(KEY_CONFLICTS)
             .remove(KEY_PERMANENT_ERRORS)
             .remove(KEY_LAST_CAPTURE_MS)

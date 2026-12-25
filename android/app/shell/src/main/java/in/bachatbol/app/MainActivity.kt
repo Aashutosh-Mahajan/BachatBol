@@ -19,7 +19,7 @@ import org.json.JSONObject
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val TRUSTED_ORIGIN = EncryptedCaptureQueue.APPROVED_API_BASE_URL
+        private const val TRUSTED_ORIGIN = EncryptedCaptureQueue.APPROVED_WEB_ORIGIN
     }
 
     private lateinit var webView: WebView
@@ -27,8 +27,8 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        require(TRUSTED_ORIGIN == "https://bachatbol.vercel.app") {
-            "Unapproved web/API origin"
+        require(TRUSTED_ORIGIN.startsWith("https://") || UploadGate.isLocalTestApiUrl(TRUSTED_ORIGIN)) {
+            "Unapproved web origin"
         }
 
         webView = WebView(this).apply {
@@ -84,8 +84,16 @@ class MainActivity : AppCompatActivity() {
                     put("pendingCount", EncryptedCaptureQueue.listPending(ctx).size)
                     put("conflictCount", EncryptedCaptureQueue.getConflictCount(ctx))
                     put("permanentErrorCount", EncryptedCaptureQueue.getPermanentErrorCount(ctx))
+                    put("enabledApps", org.json.JSONArray(EncryptedCaptureQueue.getEnabledApps(ctx)))
                     put("lastCaptureAtMs", EncryptedCaptureQueue.getLastCaptureAtMs(ctx))
                 }.toString()
+            }
+            "setAppEnabled" -> {
+                val pkg = req.optString("packageName")
+                val enabled = req.optBoolean("enabled", false)
+                val isAllowlisted = `in`.bachatbol.parser.NotificationParser.ALLOWLIST.containsKey(pkg)
+                EncryptedCaptureQueue.setAppEnabled(ctx, pkg, enabled, isAllowlisted)
+                null
             }
             "setSession" -> {
                 val token = req.optString("token").takeIf { it.isNotBlank() }

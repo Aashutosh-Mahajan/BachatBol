@@ -26,7 +26,8 @@ object EncryptedCaptureQueue {
     private const val PREFS_NAME = "bachatbol_encrypted_queue"
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_HMAC_SECRET = "hmac_secret_b64"
-    const val APPROVED_API_BASE_URL = "https://bachatbol.vercel.app"
+    const val APPROVED_WEB_ORIGIN = BuildConfig.WEB_ORIGIN
+    const val APPROVED_API_BASE_URL = BuildConfig.API_BASE_URL
 
     @Volatile
     private var sharedPrefs: SharedPreferences? = null
@@ -112,6 +113,11 @@ object EncryptedCaptureQueue {
     }
 
     fun getApiBaseUrl(): String = APPROVED_API_BASE_URL
+    fun getEnabledApps(context: Context): Set<String> = state(context).getEnabledApps()
+    fun setAppEnabled(context: Context, pkg: String, enabled: Boolean, isAllowlisted: Boolean) =
+        state(context).setAppEnabled(pkg, enabled, isAllowlisted)
+    fun isAppEnabled(context: Context, pkg: String, isAllowlisted: Boolean): Boolean =
+        state(context).isAppEnabled(pkg, isAllowlisted)
     fun getSessionEpoch(context: Context): Long = state(context).getSessionEpoch()
     fun isConsentGranted(context: Context): Boolean = state(context).isConsentGranted()
     fun setConsentGranted(context: Context, granted: Boolean) = state(context).setConsentGranted(granted)

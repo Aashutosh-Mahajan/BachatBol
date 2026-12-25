@@ -6,7 +6,9 @@ object UploadGate {
     private val LOOPBACK_HOSTS = setOf("127.0.0.1", "localhost", "10.0.2.2", "::1", "[::1]")
 
     fun isLocalTestApiUrl(url: String): Boolean {
-        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return false
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase() ?: return false
         if (scheme != "http" && scheme != "https") return false
         val host = uri.host?.lowercase() ?: return false
@@ -19,7 +21,12 @@ object UploadGate {
         apiBaseUrl: String
     ): Boolean {
         if (!consentGranted) return false
-        if (allowRemoteUploadsFlag) return true
-        return isLocalTestApiUrl(apiBaseUrl)
+        val trimmed = apiBaseUrl.trim()
+        if (trimmed.isEmpty()) return false
+        if (allowRemoteUploadsFlag) {
+            val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+            return uri.scheme?.lowercase() == "https" && !uri.host.isNullOrBlank()
+        }
+        return isLocalTestApiUrl(trimmed)
     }
 }
