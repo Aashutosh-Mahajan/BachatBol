@@ -52,8 +52,15 @@ function Buy() {
     verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [result]);
 
-  useEffect(() => {
+  function cancelAsk() {
     askSeq.current += 1;
+    setBusy(false);
+    setResult(null);
+    setError(null);
+  }
+
+  useEffect(() => {
+    cancelAsk();
     setSpeechNote(null);
     setNeedConsent(false);
     if (!lastAsk.current) {
@@ -167,7 +174,7 @@ function Buy() {
           onChange={(e) => {
             finishWrite("affordability");
             lastAsk.current = null;
-            askSeq.current += 1;
+            cancelAsk();
             setItem(e.target.value);
           }}
         />
@@ -179,7 +186,7 @@ function Buy() {
           onChange={(e) => {
             finishWrite("affordability");
             lastAsk.current = null;
-            askSeq.current += 1;
+            cancelAsk();
             setPrice(e.target.value);
           }}
         />
@@ -190,7 +197,7 @@ function Buy() {
             onChange={(e) => {
               finishWrite("affordability");
               lastAsk.current = null;
-              askSeq.current += 1;
+              cancelAsk();
               setEssential(e.target.checked);
             }}
           />
@@ -205,7 +212,7 @@ function Buy() {
               onClick={() => {
                 finishWrite("affordability");
                 lastAsk.current = null;
-                askSeq.current += 1;
+                cancelAsk();
                 setItem(sample.item);
                 setPrice(sample.rupees);
                 setEssential(sample.essential);
