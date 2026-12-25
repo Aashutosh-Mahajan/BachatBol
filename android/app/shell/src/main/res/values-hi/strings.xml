@@ -2,5 +2,7 @@
     <string name="app_name">बचतबोल</string>
     <string name="offline_title">इंटरनेट नहीं चल रहा</string>
     <string name="offline_text">आपके पैसे दिखाने के लिए बचतबोल को इंटरनेट चाहिए। कनेक्शन देखें और फिर कोशिश करें।</string>
+    <string name="server_title">बचतबोल अभी नहीं खुल रहा</string>
+    <string name="server_text">हमारी तरफ़ से कुछ गड़बड़ हुई है। थोड़ी देर में फिर कोशिश करें।</string>
     <string name="try_again">फिर कोशिश करें</string>
 </resources>

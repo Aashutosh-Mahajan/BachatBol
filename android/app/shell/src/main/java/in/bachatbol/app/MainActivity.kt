@@ -10,10 +10,12 @@ import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -34,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var offline: View
     private var loadFailed = false
+    private var pageMissing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,9 +86,21 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun showFailure(title: Int, text: Int) {
+        loadFailed = true
+        findViewById<TextView>(R.id.fail_title).setText(title)
+        findViewById<TextView>(R.id.fail_text).setText(text)
+        offline.visibility = View.VISIBLE
+        // Otherwise a screen reader also reads the raw error page behind the message.
+        webView.visibility = View.INVISIBLE
+    }
+
     private fun retry() {
         loadFailed = false
-        if (webView.url.isNullOrBlank() || webView.url == "about:blank") webView.loadUrl(TRUSTED_ORIGIN) else webView.reload()
+        // A page that is not there will not come back, so start again from the first page.
+        val restart = pageMissing || webView.url.isNullOrBlank() || webView.url == "about:blank"
+        pageMissing = false
+        if (restart) webView.loadUrl(TRUSTED_ORIGIN) else webView.reload()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -109,12 +124,19 @@ class MainActivity : AppCompatActivity() {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (!request.isForMainFrame) return
-                loadFailed = true
-                offline.visibility = View.VISIBLE
+                showFailure(R.string.offline_title, R.string.offline_text)
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (!request.isForMainFrame) return
+                pageMissing = response.statusCode in 400..499
+                showFailure(R.string.server_title, R.string.server_text)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                if (!loadFailed) offline.visibility = View.GONE
+                if (loadFailed) return
+                offline.visibility = View.GONE
+                view.visibility = View.VISIBLE
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
