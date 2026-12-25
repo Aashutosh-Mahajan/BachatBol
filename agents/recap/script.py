@@ -1,4 +1,4 @@
-"""Build a one-minute weekly recap from spending, leaks and forecast results."""
+"""Build a one-minute money recap for this month so far, from spending, leaks and forecast."""
 
 from __future__ import annotations
 
@@ -53,12 +53,18 @@ def build_recap(spending: dict, leaks: dict, forecast: dict, language: str = "en
         add("leak", finding=leaks["items"][0]["finding_text"])
 
     if forecast["status"] == "ok":
-        lowest = forecast["base"]["lowest"]
-        add(
-            "low",
-            amount=money_text(lowest["balance_paise"]),
-            date=spoken_date(_day(lowest["date"]), language, MONTHS),
-        )
+        series = forecast["base"]
+        lowest = series["lowest"]
+        runs_out_on = series.get("runs_out_on")
+        if lowest["balance_paise"] < 0 or runs_out_on:
+            run_day = runs_out_on or lowest["date"]
+            add("runs_out", date=spoken_date(_day(run_day), language, MONTHS))
+        else:
+            add(
+                "low",
+                amount=money_text(lowest["balance_paise"]),
+                date=spoken_date(_day(lowest["date"]), language, MONTHS),
+            )
     else:
         add("need_forecast", message=forecast["message_text"])
     add("close")

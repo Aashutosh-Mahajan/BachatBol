@@ -41,6 +41,21 @@ def test_recap_uses_only_numbers_from_the_results(language):
     assert recap["estimated_cost_paise"] > 0
 
 
+@pytest.mark.parametrize("language", ["en-IN", "hi-IN"])
+def test_recap_is_this_month_so_far_not_a_week(language):
+    recap = build_recap(SPENDING, LEAKS, FORECAST, language)
+    text = recap["text"]
+    assert "weekly" not in text.lower()
+    assert "that is the week" not in text.lower()
+    assert "साप्ताहिक" not in text
+    assert "हफ़्ते" not in text
+    if language == "en-IN":
+        assert "this month so far" in text.lower()
+    else:
+        assert "इस महीने अब तक" in text
+        assert "यह सिर्फ़ हिसाब है, इससे कोई पैसा नहीं कटता।" in text
+
+
 def test_first_month_and_missing_forecast_do_not_invent_a_comparison():
     spending = load("Spending.first_month.json")
     leaks = load("LeakList.not_enough_data.json")
@@ -57,6 +72,29 @@ def test_invented_number_fails_the_checker():
     assert check_recap("You spent ₹99,999.", allowed) == [
         "number 99999 is not in the spending, leaks or forecast result"
     ]
+
+
+def test_digit_group_from_a_transaction_id_is_refused():
+    allowed = allowed_numbers(SPENDING, LEAKS, FORECAST)
+    transaction_id = LEAKS["items"][0]["evidence"][0]["transaction_id"]
+    assert transaction_id == "00000000-0000-4000-8000-000000000060"
+    assert "4000" not in allowed
+    assert check_recap("The payment id holds 4000.", allowed) == [
+        "number 4000 is not in the spending, leaks or forecast result"
+    ]
+
+
+def test_negative_lowest_balance_says_the_run_out_date():
+    forecast = load("Forecast.runs_out.json")
+    recap = build_recap(SPENDING, LEAKS, forecast, "en-IN")
+    assert "Your money may run out on 28 December 2026." in recap["text"]
+    assert "minus" not in recap["text"].lower()
+    assert "-₹" not in recap["text"]
+    assert "₹300" not in recap["text"]
+    hindi = build_recap(SPENDING, LEAKS, forecast, "hi-IN")
+    assert "28 दिसंबर 2026 को आपके पैसे खत्म हो सकते हैं।" in hindi["text"]
+    assert check_recap(recap["text"], allowed_numbers(SPENDING, LEAKS, forecast)) == []
+    assert check_recap(hindi["text"], allowed_numbers(SPENDING, LEAKS, forecast)) == []
 
 
 def test_no_leaks_says_so_without_a_yearly_total():

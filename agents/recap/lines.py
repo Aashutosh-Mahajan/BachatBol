@@ -2,7 +2,7 @@
 
 LINES = {
     "en-IN": {
-        "open": "Here is your weekly money recap.",
+        "open": "Here is your money recap for this month so far.",
         "spent": "From {start} to {end}, you spent {amount}.",
         "last": "By this day last month, that was {amount}.",
         "finding": "{finding}",
@@ -11,11 +11,12 @@ LINES = {
         "no_leaks": "No money leaks showed up in the payments checked.",
         "leaks_wait": "There are not enough payments yet to look for leaks.",
         "low": "The lowest point ahead is {amount}, on {date}.",
+        "runs_out": "Your money may run out on {date}.",
         "need_forecast": "{message}",
-        "close": "That is the week. Nothing here moves money.",
+        "close": "That is this month so far. Nothing here moves money.",
     },
     "hi-IN": {
-        "open": "यह आपके पैसे का साप्ताहिक हिसाब है।",
+        "open": "यह इस महीने अब तक के पैसे का हिसाब है।",
         "spent": "{start} से {end} तक आपने {amount} खर्च किए।",
         "last": "पिछले महीने इसी दिन तक यह {amount} था।",
         "finding": "{finding}",
@@ -24,8 +25,9 @@ LINES = {
         "no_leaks": "जाँचे गए भुगतानों में पैसे का कोई रिसाव नहीं मिला।",
         "leaks_wait": "रिसाव देखने के लिए अभी पर्याप्त भुगतान नहीं हैं।",
         "low": "आगे सबसे कम {amount} बचेंगे, {date} को।",
+        "runs_out": "{date} को आपके पैसे खत्म हो सकते हैं।",
         "need_forecast": "{message}",
-        "close": "यही इस हफ़्ते का हिसाब है। यहाँ से पैसे नहीं हटते।",
+        "close": "यही इस महीने अब तक का हिसाब है। यह सिर्फ़ हिसाब है, इससे कोई पैसा नहीं कटता।",
     },
 }
 
