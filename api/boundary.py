@@ -1,6 +1,9 @@
-"""Bound request bodies before parsing, and log only generated IDs and status."""
+"""Bound request bodies and report failures without request values or exception text."""
 
 import logging
+from collections import deque
+from pathlib import Path
+from traceback import walk_tb
 from uuid import uuid4
 
 from starlette.datastructures import Headers, MutableHeaders
@@ -10,6 +13,33 @@ from .errors import ApiError
 
 log = logging.getLogger("uvicorn.error")
 JSON_LIMIT = 256 * 1024
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _log_failure(scope, exc):
+    # Walk code locations only. Formatting a traceback includes exception
+    # messages and source lines which can contain sensitive values.
+    locations = deque(maxlen=4)
+    for frame, line in walk_tb(exc.__traceback__):
+        path = Path(frame.f_code.co_filename)
+        if not path.is_relative_to(ROOT):
+            continue
+        relative = path.relative_to(ROOT)
+        if relative.parts and relative.parts[0] in {
+            "api",
+            "services",
+            "contracts",
+            "agents",
+        }:
+            locations.append(f"{relative.as_posix()}:{line}")
+    log.error(
+        "request_id=%s method=%s route=%s error=%s frames=%s",
+        scope["request_id"],
+        scope["method"],
+        getattr(scope.get("route"), "path", "unknown"),
+        type(exc).__name__,
+        " ".join(locations) or "none",
+    )
 
 
 class RequestBoundary:
@@ -41,7 +71,8 @@ class RequestBoundary:
         # Keep unexpected errors inside CORS. Never restart a response midstream.
         try:
             await self.dispatch(scope, receive, report)
-        except Exception:
+        except Exception as exc:
+            _log_failure(scope, exc)
             if started:
                 raise
             response = await self.error(

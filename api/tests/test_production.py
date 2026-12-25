@@ -210,13 +210,17 @@ def test_unhandled_failure_has_trace_and_cors(settings, monkeypatch, caplog):
     monkeypatch.setenv("ALLOWED_ORIGINS", origin)
     app = create_app(settings)
 
-    @app.get("/failure")
-    def fail():
-        raise RuntimeError("synthetic-private-message")
+    def lookup(value):
+        raise KeyError(value)
+
+    @app.get("/failure/{item}")
+    def fail(item: str):
+        lookup("synthetic-private-message")
 
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.get(
-            "/failure?personal=synthetic-private-query", headers={"Origin": origin}
+            "/failure/synthetic-private-path?personal=synthetic-private-query",
+            headers={"Origin": origin},
         )
         assert response.status_code == 500
         assert response.headers["access-control-allow-origin"] == origin
@@ -227,6 +231,16 @@ def test_unhandled_failure_has_trace_and_cors(settings, monkeypatch, caplog):
         assert response.json()["error"]["request_id"] == request_id
         assert response.json()["error"]["code"] == "INTERNAL"
         assert f"request_id={request_id} status=500" in caplog.text
+        cause = next(r for r in caplog.records if "error=KeyError" in r.message)
+        assert (
+            f"request_id={request_id} method=GET route=/failure/{{item}}"
+            in cause.message
+        )
+        assert (
+            f"api/tests/test_production.py:{lookup.__code__.co_firstlineno + 1}"
+            in cause.message
+        )
+        assert cause.exc_info is None
         assert "synthetic-private" not in caplog.text + response.text
 
 
