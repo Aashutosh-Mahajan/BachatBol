@@ -137,7 +137,7 @@ _HALF_WORDS: dict[str, Decimal] = {
 
 _FRACTION_MODIFIERS: dict[str, Decimal] = {
     "saadhe": Decimal("0.5"), "sadhe": Decimal("0.5"), "साढ़े": Decimal("0.5"), "साढे": Decimal("0.5"),
-    "sawa": Decimal("0.25"), "सवा": Decimal("0.25"),
+    "sawa": Decimal("0.25"), "sava": Decimal("0.25"), "सवा": Decimal("0.25"),
     "paune": Decimal("-0.25"), "पौने": Decimal("-0.25"),
 }
 
@@ -374,8 +374,8 @@ def _extract_word_amounts(segment: str) -> list[tuple[int, float, bool]]:
         if tok in _FRACTION_MODIFIERS and i + 1 < n:
             frac = _FRACTION_MODIFIERS[tok]
             nxt = tokens[i + 1]
-            # Bare "sawa sau" (125), "sawa lakh" (1,25,000), "paune sau" (75)
-            if nxt in _MULTIPLIERS and tok in ("sawa", "सवा", "paune", "पौने"):
+            # Bare "sawa sau" (125), "sava sau" (125), "sawa lakh" (1,25,000), "paune sau" (75)
+            if nxt in _MULTIPLIERS and tok in ("sawa", "sava", "सवा", "paune", "पौने"):
                 mult = _MULTIPLIERS[nxt]
                 base = Decimal(1) + frac
                 paise = _rupees_to_paise(base * mult)
@@ -416,32 +416,56 @@ def _extract_word_amounts(segment: str) -> list[tuple[int, float, bool]]:
                 i = nxt_idx + 1
                 continue
 
-        # Short spoken English: "two fifty" -> 250, "one twenty" -> 120
-        if tok in _UNIT_WORDS and 1 <= _UNIT_WORDS[tok] <= 9 and i + 1 < n:
+        # Short spoken English: "two fifty" -> 250, "three ninety nine" -> 399, "nineteen ninety nine" -> 1999
+        if tok in _UNIT_WORDS and 1 <= _UNIT_WORDS[tok] <= 99 and i + 1 < n:
+            first = _UNIT_WORDS[tok]
             nxt = tokens[i + 1]
             if nxt in _UNIT_WORDS and 10 <= _UNIT_WORDS[nxt] <= 99:
-                has_mult_after = (i + 2 < n and tokens[i + 2] in _MULTIPLIERS)
-                if not has_mult_after:
-                    val = _UNIT_WORDS[tok] * 100 + _UNIT_WORDS[nxt]
-                    paise = _rupees_to_paise(Decimal(val))
-                    if paise:
-                        has_curr = (i + 2 < n and tokens[i + 2] in _CURRENCY_WORDS)
-                        results.append((paise, 0.84, has_curr))
-                    i += 2
-                    continue
+                second = _UNIT_WORDS[nxt]
+                # Skip normal tens+unit (e.g. "ninety nine", "twenty five")
+                is_normal_tens_unit = (first in (20, 30, 40, 50, 60, 70, 80, 90) and 1 <= second <= 9)
+                if not is_normal_tens_unit:
+                    j = i + 2
+                    if second in (20, 30, 40, 50, 60, 70, 80, 90) and j < n and tokens[j] in _UNIT_WORDS and 1 <= _UNIT_WORDS[tokens[j]] <= 9:
+                        second += _UNIT_WORDS[tokens[j]]
+                        j += 1
+                    has_mult_after = (j < n and tokens[j] in _MULTIPLIERS)
+                    if not has_mult_after:
+                        if 1 <= first <= 19 or (first in (20, 30, 40, 50, 60, 70, 80, 90) and second >= 10):
+                            val = first * 100 + second
+                            paise = _rupees_to_paise(Decimal(val))
+                            if paise:
+                                has_curr = (j < n and tokens[j] in _CURRENCY_WORDS)
+                                # Shorthand hundreds always capped at 0.60 (never high-confidence guess)
+                                results.append((paise, 0.60, has_curr))
+                            i = j
+                            continue
 
-        # Standard compound word numbers
+        # Standard compound word numbers (strict grammar: only tens+unit may add without multiplier)
         if tok in _UNIT_WORDS or tok in _MULTIPLIERS:
             total = 0
             current = 0
             consumed = 0
+            last_unit: Optional[int] = None
             j = i
             while j < n:
                 w = tokens[j]
                 if w in _UNIT_WORDS:
-                    current += _UNIT_WORDS[w]
-                    consumed += 1
-                    j += 1
+                    wval = _UNIT_WORDS[w]
+                    if last_unit is not None:
+                        # Only valid unit+unit addition is tens (20..90) followed by 1..9 (e.g. "twenty five")
+                        if last_unit in (20, 30, 40, 50, 60, 70, 80, 90) and 1 <= wval <= 9:
+                            current += wval
+                            last_unit = wval
+                            consumed += 1
+                            j += 1
+                        else:
+                            break
+                    else:
+                        current += wval
+                        last_unit = wval
+                        consumed += 1
+                        j += 1
                 elif w in _MULTIPLIERS:
                     m = _MULTIPLIERS[w]
                     if current == 0:
@@ -451,6 +475,7 @@ def _extract_word_amounts(segment: str) -> list[tuple[int, float, bool]]:
                         current = 0
                     else:
                         current *= m
+                    last_unit = None
                     consumed += 1
                     j += 1
                 else:

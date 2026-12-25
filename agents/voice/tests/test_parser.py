@@ -169,3 +169,20 @@ def test_whole_word_matching_and_huge_amount_cap() -> None:
     multi_num = parse_spoken_expenses("4 plates momos 160")[0]
     assert multi_num.amount_paise == 16000
     assert multi_num.confidence <= 0.60
+
+    # Shorthand hundreds never claim high confidence
+    for text, want in [
+        ("four fifty", 45000),
+        ("three ninety nine", 39900),
+        ("nineteen ninety nine", 199900),
+        ("sava teen sau", 32500),
+    ]:
+        spends = parse_spoken_expenses(text)
+        assert [s.amount_paise for s in spends] == [want]
+        if text != "sava teen sau":
+            assert spends[0].confidence <= 0.60
+
+    # Ambiguous/huge/repeated DoS inputs return [] quickly without crashing
+    assert parse_spoken_expenses("सौ " * 500) == []
+    assert parse_spoken_expenses("1 " * 4000) == []
+    assert parse_spoken_expenses("9" * 500) == []
