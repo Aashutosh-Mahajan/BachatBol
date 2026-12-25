@@ -194,7 +194,11 @@ function SafeTile({
           </Link>
         </>
       ) : null}
-      {privateAccount && billsNote ? <p className="note">{t(lang, "billsNotCounted")}</p> : null}
+      {privateAccount && billsNote ? (
+        <p className="note">
+          {t(lang, "billsNotCounted")} <Link href="/bills/">{t(lang, "bills")}</Link>
+        </p>
+      ) : null}
       {privateAccount ? <p className="note">{t(lang, "demoAgain")}</p> : null}
       {safe.is_stale && !unknown ? (
         <p className="note">
