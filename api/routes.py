@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
@@ -15,6 +16,16 @@ router = APIRouter()
 Session = Annotated[Tenant, Depends(current_tenant, scope="function")]
 Key = Annotated[UUID, Header(alias="Idempotency-Key")]
 Version = Annotated[int, Header(alias="If-Match", ge=1)]
+
+
+def accepted_time(value: datetime | None, *, reviewed: bool = False) -> datetime | None:
+    """Keep past instants. Explicit review can resolve even a badly skewed alert."""
+    now = datetime.now(UTC)
+    if value is None or value <= now:
+        return value
+    if not reviewed and value > now + timedelta(minutes=5):
+        raise ApiError(422, "VALIDATION", "Time is more than five minutes ahead")
+    return now
 
 
 @router.post("/demo/session")
@@ -36,7 +47,9 @@ def profile(t: Session) -> m.Profile:
 
 @router.put("/profile")
 def update_profile(t: Session, body: m.Profile) -> m.Profile:
-    return Store(t).update_profile(body)
+    return Store(t).update_profile(
+        body.model_copy(update={"balance_as_of": accepted_time(body.balance_as_of)})
+    )
 
 
 @router.post("/consents", status_code=204)
@@ -49,7 +62,14 @@ def consent(t: Session, key: Key, body: m.ConsentRequest):
 @router.post("/captures/manual", response_model=m.CaptureResult)
 def manual(t: Session, key: Key, body: m.CaptureManual):
     store = Store(t)
-    return once(t, key, "manual", body, lambda: store.capture(key, body))
+
+    # Only normalize after once() hashes the original request.
+    def apply():
+        return store.capture(
+            key, body.model_copy(update={"event_time": accepted_time(body.event_time)})
+        )
+
+    return once(t, key, "manual", body, apply)
 
 
 @router.post("/captures/notification", response_model=m.CaptureResult)
@@ -112,12 +132,20 @@ def drafts(t: Session) -> m.DraftList:
 def confirm(
     t: Session, key: Key, draft_id: UUID, version: Version, body: m.DraftConfirm
 ):
+    def apply():
+        final = body.final.model_copy(
+            update={"event_time": accepted_time(body.final.event_time, reviewed=True)}
+        )
+        return Store(t).resolve(
+            draft_id, version, body.model_copy(update={"final": final})
+        )
+
     return once(
         t,
         key,
         f"confirm/{draft_id}",
         [version, body],
-        lambda: Store(t).resolve(draft_id, version, body),
+        apply,
     )
 
 

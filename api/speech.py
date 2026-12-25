@@ -72,7 +72,7 @@ def speak(request, t, body):
 
     if not demo and not consent:
         return reply("CONSENT_REQUIRED")
-    if not saved.get("spoken") or body.language != language or len(text) > 280:
+    if not saved.get("spoken") or body.language != language or len(text) > 600:
         return reply("SARVAM_UNAVAILABLE")
     cap = int(os.getenv("SARVAM_DAILY_CAP_PAISE", "0"))
     if cap <= 0:

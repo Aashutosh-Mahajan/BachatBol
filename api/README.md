@@ -56,3 +56,5 @@ python evals/e2e/run_e2e.py --base-url http://127.0.0.1:8000
 ```
 
 The integrated image builds the same-origin static site and keeps provider spending disabled. For a reverse proxy set FORWARDED_ALLOW_IPS to the trusted proxy addresses only. The proxy must sanitize forwarded headers. Never trust arbitrary forwarded IPs. The speech endpoint returns owner-scoped template text when audio is unavailable.
+
+Demo sessions expire after 24 hours. Expiry blocks access, but the server does not yet delete expired demo users or their stored data. Use synthetic data only.
