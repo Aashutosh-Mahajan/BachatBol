@@ -7,6 +7,14 @@ import { t, type Lang } from "@/lib/copy";
 import { getLang, getToken, isDemo, setLang } from "@/lib/session";
 import { usingMock } from "@/lib/api";
 
+function Icon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -28,6 +36,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
     };
   }, [pathname, router]);
 
+  useEffect(() => {
+    document.documentElement.lang = lang === "hi-IN" ? "hi" : "en";
+  }, [lang]);
+
   function changeLang(next: Lang) {
     setLang(next);
     setLangState(next);
@@ -35,10 +47,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   const nav = [
-    ["/home/", "home"],
-    ["/add/", "add"],
-    ["/review/", "review"],
-    ["/buy/", "buy"],
+    ["/home/", "home", "M4 11 12 4l8 7v9h-5v-6H9v6H4z"],
+    ["/add/", "add", "M12 5v14M5 12h14"],
+    ["/review/", "review", "M4 4h11v13H4zM18.5 8v10a2 2 0 0 1-2 2H9"],
   ] as const;
 
   return (
@@ -52,21 +63,30 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <button className={lang === "en-IN" ? "on" : ""} onClick={() => changeLang("en-IN")} type="button">
             {t(lang, "english")}
           </button>
-          <button className={lang === "hi-IN" ? "on" : ""} onClick={() => changeLang("hi-IN")} type="button">
+          <button className={lang === "hi-IN" ? "on" : ""} onClick={() => changeLang("hi-IN")} type="button" lang="hi">
             {t(lang, "hindi")}
           </button>
         </div>
       </div>
       {demo ? <div className="banner">{t(lang, "demoBanner")}</div> : null}
-      {offline ? <div className="banner">{t(lang, "offline")}</div> : null}
+      {offline ? (
+        <div className="sheet offline">
+          <p>{t(lang, "offline")}</p>
+        </div>
+      ) : null}
       {children}
       {pathname !== "/" ? (
         <nav className="nav">
-          {nav.map(([href, key]) => (
+          {nav.map(([href, key, d]) => (
             <Link key={href} href={href} className={pathname === href ? "active" : ""}>
+              <Icon d={d} />
               {t(lang, key)}
             </Link>
           ))}
+          <Link href="/buy/" className={`main${pathname === "/buy/" ? " active" : ""}`}>
+            <Icon d="M3 12.5V4.5A1.5 1.5 0 0 1 4.5 3h8L21 11.5 12.5 21z" />
+            {t(lang, "buy")}
+          </Link>
         </nav>
       ) : null}
     </div>

@@ -11,7 +11,8 @@
     "start": "npx --yes serve out -l 4173",
     "lint": "next lint",
     "test:retry": "node --experimental-strip-types scripts/retry-key.test.mjs",
-    "test:ist": "node --experimental-strip-types scripts/ist-time.test.mjs"
+    "test:ist": "node --experimental-strip-types scripts/ist-time.test.mjs",
+    "test:strip": "node --experimental-strip-types scripts/calendar-strip.test.mjs"
   },
   "dependencies": {
     "next": "15.5.9",

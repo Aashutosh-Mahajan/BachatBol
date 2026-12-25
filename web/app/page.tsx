@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
+import { formatLongDate, formatWeekday } from "@/lib/calendar";
 import { t } from "@/lib/copy";
 import type { DemoSession } from "@/lib/contracts";
 import { setSession } from "@/lib/session";
@@ -46,13 +47,24 @@ function Landing() {
   }
 
   return (
-    <section className="hero">
-      <p>{t(lang, "tagline")}</p>
-      <button className="btn" type="button" onClick={tryDemo} disabled={busy}>
-        {busy ? t(lang, "loading") : t(lang, "tryDemo")}
-      </button>
-      {expired ? <p className="warn">{t(lang, "sessionExpired")}</p> : null}
-      {error ? <p className="warn">{error}</p> : null}
-    </section>
+    <>
+      <div className="cal">
+        <div className="under" />
+        <div className="leaf">
+          <div className="day">
+            <span>{formatWeekday(lang)}</span>
+            <span>{formatLongDate(lang)}</span>
+          </div>
+          <div className="today">
+            <p className="tagline">{t(lang, "tagline")}</p>
+            <button className="btn" type="button" onClick={tryDemo} disabled={busy}>
+              {busy ? t(lang, "loading") : t(lang, "tryDemo")}
+            </button>
+            {expired ? <p className="warn">{t(lang, "sessionExpired")}</p> : null}
+            {error ? <p className="warn">{error}</p> : null}
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

@@ -1,8 +1,11 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { Arrow } from "@/components/Arrow";
+import { FitText } from "@/components/FitText";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
+import { formatWaitDate } from "@/lib/calendar";
 import { missingLabel, t } from "@/lib/copy";
 import type { AffordabilityRequest, AffordabilityResponse, SpeechResponse } from "@/lib/contracts";
 import { formatPaise } from "@/lib/format";
@@ -230,39 +233,68 @@ function Buy() {
         {error ? <p className="warn">{error}</p> : null}
       </form>
 
-      {busy ? <p className="card">{t(lang, "checking")}</p> : null}
+      {busy ? <p className="q">{t(lang, "checking")}</p> : null}
 
       {result ? (
-        <section className="card verdict-card" ref={verdictRef}>
-          <p className={`verdict ${result.verdict}`}>{t(lang, `verdict_${result.verdict}`)}</p>
-          <p>{result.reply_text}</p>
-          {result.verdict === "ASK" ? (
-            <p className="muted">{result.missing.map((key) => missingLabel(lang, key)).join(", ")}</p>
-          ) : null}
-          {result.safe_today_paise != null && result.safe_today_after_paise != null ? (
-            <p className="muted">
-              {formatPaise(result.safe_today_paise, lang)} → {formatPaise(result.safe_today_after_paise, lang)}
-            </p>
-          ) : null}
-          {result.lines.length > 0 ? (
-            <ul className="lines">
-              {result.lines.map((line) => (
-                <li key={line.key}>
-                  <span>{t(lang, `line_${line.key}`)}</span>
-                  <span>{formatPaise(line.amount_paise, lang)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <button className="btn secondary" type="button" onClick={() => void speak()}>
-            {t(lang, "speak")}
-          </button>
-          {speechNote ? <p className="muted">{speechNote}</p> : null}
-          {needConsent ? (
-            <button className="btn" type="button" onClick={() => void allowSpeech()}>
-              {t(lang, "allowSpeech")}
-            </button>
-          ) : null}
+        <section className="cal verdict-card" ref={verdictRef}>
+          <div className="under" />
+          <div className={`leaf verdict-page flip ${result.verdict}`}>
+            <FitText
+              className="verdict"
+              text={t(lang, `verdict_${result.verdict}`)}
+              max={lang === "hi-IN" ? 160 : 190}
+            />
+            {result.verdict === "WAIT" && result.wait_until ? (
+              <div className="date">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 4v13m-5-5 5 5 5-5M5 21h14" />
+                </svg>
+                <span>{formatWaitDate(result.wait_until, lang)}</span>
+              </div>
+            ) : null}
+            {result.verdict === "BUY" && result.safe_today_paise != null && result.safe_today_after_paise != null ? (
+              <div className="amounts">
+                <span>{formatPaise(result.safe_today_paise, lang)}</span>
+                <Arrow label={lang === "hi-IN" ? "से" : "to"} />
+                <span>{formatPaise(result.safe_today_after_paise, lang)}</span>
+              </div>
+            ) : null}
+            <div className="why">
+              <p>{result.reply_text}</p>
+              {result.verdict === "ASK" ? (
+                <p className="muted">{result.missing.map((key) => missingLabel(lang, key)).join(", ")}</p>
+              ) : null}
+              {result.verdict !== "BUY" && result.safe_today_paise != null && result.safe_today_after_paise != null ? (
+                <p className="muted amounts" style={{ padding: 0 }}>
+                  <span>{formatPaise(result.safe_today_paise, lang)}</span>
+                  <Arrow label={lang === "hi-IN" ? "से" : "to"} />
+                  <span>{formatPaise(result.safe_today_after_paise, lang)}</span>
+                </p>
+              ) : null}
+              {result.lines.length > 0 ? (
+                <ul className="lines">
+                  {result.lines.map((line) => (
+                    <li key={line.key}>
+                      <span>{t(lang, `line_${line.key}`)}</span>
+                      <span>{formatPaise(line.amount_paise, lang)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <button className="speak" type="button" onClick={() => void speak()}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 10v4h4l5 4V6L8 10zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />
+                </svg>
+                {t(lang, "speak")}
+              </button>
+              {speechNote ? <p className="muted">{speechNote}</p> : null}
+              {needConsent ? (
+                <button className="btn" type="button" onClick={() => void allowSpeech()}>
+                  {t(lang, "allowSpeech")}
+                </button>
+              ) : null}
+            </div>
+          </div>
         </section>
       ) : null}
     </>
