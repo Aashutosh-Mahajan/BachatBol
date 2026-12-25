@@ -1,4 +1,5 @@
-export const MAX_VOICE_MS = 30_000;
+// Stop recording at 29 s so MP4/AAC encoder padding stays within the server's 30 s limit.
+export const MAX_VOICE_MS = 29_000;
 
 const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/aac"];
 

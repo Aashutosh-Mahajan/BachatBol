@@ -7,8 +7,9 @@ assert.equal(pickRecorderMime(() => false), null);
 
 assert.equal(clampDurationMs(0), 0);
 assert.equal(clampDurationMs(12_400), 12_400);
-assert.equal(clampDurationMs(30_000), 30_000);
-assert.equal(clampDurationMs(45_000), 30_000);
+assert.equal(clampDurationMs(29_000), 29_000);
+assert.equal(clampDurationMs(30_000), 29_000);
+assert.equal(clampDurationMs(45_000), 29_000);
 
 assert.equal(voiceErrorKey({ name: "NotAllowedError" }), "voiceBlocked");
 assert.equal(voiceErrorKey({ name: "NotFoundError" }), "voiceNoMic");
