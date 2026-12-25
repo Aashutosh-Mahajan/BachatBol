@@ -38,7 +38,11 @@ export function FitText({
     fit();
     window.addEventListener("resize", fit);
     void document.fonts?.ready.then(fit);
-    return () => window.removeEventListener("resize", fit);
+    document.fonts?.addEventListener("loadingdone", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      document.fonts?.removeEventListener("loadingdone", fit);
+    };
   }, [text, max]);
 
   return (

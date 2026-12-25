@@ -199,8 +199,16 @@ def test_goal_money_and_status(me):
         g = me.call("PUT", url, body, g["version"])
         m.Goal.model_validate_json(json.dumps(g))
         assert g["status"] == status
-        # Money already saved is outside the balance.
-        assert me.pool() == start - body["set_aside_per_cycle_paise"]
+        # Money already saved is outside the balance. A finished goal holds nothing back.
+        held = 0 if status == "done" else body["set_aside_per_cycle_paise"]
+        assert me.pool() == start - held
+        flow = me.call("GET", "/forecast")["base"]["days"][0]
+        assert (
+            flow["safe_paise"] == me.call("GET", "/safe-to-spend")["safe_today_paise"]
+        )
+    # One paisa short is not finished, and lowering "saved" holds the money again.
+    g = me.call("PUT", url, goal(saved=1199999), g["version"])
+    assert (g["status"], me.pool()) == ("no_date", start - 100000)
     me.call("DELETE", url, version=g["version"], want=204)
     assert me.pool() == start
 

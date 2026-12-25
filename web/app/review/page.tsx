@@ -5,7 +5,10 @@ import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { CaptureManual, Draft, DraftConfirm, DraftList } from "@/lib/contracts";
+import { parseRupeesToPaise } from "@/lib/amount";
 import { formatPaise, toIstIso } from "@/lib/format";
+import { getToken } from "@/lib/session";
+import { homeShouldReload } from "@/lib/sessionReload";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 export default function ReviewPage() {
@@ -38,6 +41,12 @@ function Review() {
 
   useEffect(() => {
     void load();
+    const sync = () => {
+      if (!homeShouldReload(getToken())) return;
+      void load();
+    };
+    window.addEventListener("bachatbol:session", sync);
+    return () => window.removeEventListener("bachatbol:session", sync);
   }, [load]);
 
   function needsSameOrNew(draft: Draft) {
@@ -48,9 +57,7 @@ function Review() {
     const typed = amountById[draft.id];
     const amount_paise =
       draft.proposed.amount_paise ??
-      (typed && /^\d+(\.\d{1,2})?$/.test(typed)
-        ? Number(typed.split(".")[0]) * 100 + Number(((typed.split(".")[1] ?? "") + "00").slice(0, 2))
-        : null);
+      (typed ? parseRupeesToPaise(typed) : null);
     if (amount_paise == null) {
       setError(lang === "hi-IN" ? "रकम लिखें।" : "Enter the amount.");
       return;
@@ -105,7 +112,7 @@ function Review() {
   if (loading && !drafts) return <p className="q">{t(lang, "loading")}</p>;
   if (error && !drafts) {
     return (
-      <div className="sheet">
+      <div className="tile">
         <p className="warn">{t(lang, "errorTitle")}</p>
         <button className="btn" type="button" onClick={() => void load()}>
           {t(lang, "retry")}
@@ -115,11 +122,11 @@ function Review() {
   }
 
   return (
-    <section>
+    <section className="page cards">
       {error ? <p className="warn">{error}</p> : null}
-      {drafts && drafts.length === 0 ? <p className="q">{t(lang, "emptyReview")}</p> : null}
+      {drafts && drafts.length === 0 ? <div className="tile"><p className="q">{t(lang, "emptyReview")}</p></div> : null}
       {drafts?.map((draft) => (
-        <div className="review-tx" key={draft.id}>
+        <div className="tile pale review-tx" key={draft.id}>
           <strong>{draft.proposed.merchant ?? "—"}</strong>
           <div className="muted">{t(lang, `reviewReason_${draft.reason}`)}</div>
           <div className="muted">

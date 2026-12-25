@@ -7,6 +7,9 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 from fastapi import Request
+from psycopg.types.json import Jsonb
+
+from services import demo_history
 
 from .db import set_owner
 from .errors import ApiError
@@ -57,9 +60,22 @@ def issue_session(
         return token, account_id
     db.execute(
         """INSERT INTO accounts(user_id,balance_paise,as_of,next_income_date,
-               income_confirmed,next_income_paise,buffer_paise,daily_essentials_paise)
-               VALUES (%s,3000000,%s,%s,true,6000000,100000,40000)""",
-        (owner, now - timedelta(minutes=10), today + timedelta(days=10)),
+               income_confirmed,next_income_paise,buffer_paise,daily_essentials_paise,
+               ledger_snapshot)
+               VALUES (%s,3000000,%s,%s,true,6000000,100000,40000,%s)""",
+        (
+            owner,
+            now - timedelta(minutes=10),
+            today + timedelta(days=10),
+            # Two months of invented payments, all before today, so today's numbers stay the same.
+            Jsonb(
+                {
+                    "transactions": [
+                        t.model_dump(mode="json") for t in demo_history(now)
+                    ]
+                }
+            ),
+        ),
     )
     db.execute(
         "INSERT INTO bills(user_id,name,amount_paise,due_date) VALUES (%s,'Rent',800000,%s)",

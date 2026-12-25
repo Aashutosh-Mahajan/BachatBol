@@ -1,4 +1,6 @@
 import demoSession from "@/mocks/DemoSession.basic.json";
+import profileComplete from "@/mocks/Profile.complete.json";
+import profileEmpty from "@/mocks/Profile.nothing_known.json";
 import safeNormal from "@/mocks/SafeToSpend.normal.json";
 import safeNeedIncome from "@/mocks/SafeToSpend.need_income_date.json";
 import safeCovered from "@/mocks/SafeToSpend.essentials_covered.json";
@@ -25,7 +27,9 @@ import type {
   AffordabilityResponse,
   CaptureManual,
   CaptureResult,
+  CaptureStatus,
   DemoSession,
+  Profile,
   Draft,
   DraftConfirm,
   DraftList,
@@ -53,6 +57,10 @@ type MockState = {
   drafts: Draft[];
   lastVerdict: AffordabilityResponse | null;
   idempotency: Record<string, unknown>;
+  profile: Profile;
+  accountOpen: boolean;
+  voiceGranted: boolean;
+  lastCapture: CaptureStatus | null;
 };
 
 const STATE_KEY = "bachatbol.mock";
@@ -73,6 +81,10 @@ function defaultState(): MockState {
     drafts: clone((draftsOpen as DraftList).items),
     lastVerdict: null,
     idempotency: {},
+    profile: clone(profileComplete) as Profile,
+    accountOpen: false,
+    voiceGranted: false,
+    lastCapture: null,
   };
 }
 
@@ -86,6 +98,10 @@ function loadState(): MockState {
   }
   const state = JSON.parse(raw) as MockState;
   if (!state.idempotency) state.idempotency = {};
+  if (!state.profile) state.profile = clone(profileComplete) as Profile;
+  if (state.accountOpen == null) state.accountOpen = false;
+  if (state.voiceGranted == null) state.voiceGranted = false;
+  if (state.lastCapture === undefined) state.lastCapture = null;
   return state;
 }
 
@@ -237,14 +253,79 @@ function matchAffordability(req: AffordabilityRequest, homeCase: HomeCase): Affo
   throw Object.assign(new Error("SAMPLE_PRICE"), { status: 400 });
 }
 
+const ACCOUNT_TOKEN = "account-token-not-real";
+
+function bearerToken(init: RequestInit): string | null {
+  const header = headerValue(init, "Authorization");
+  if (!header) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match ? match[1] : null;
+}
+
+function rejectClosedAccount(state: MockState, init: RequestInit) {
+  if (bearerToken(init) === ACCOUNT_TOKEN && !state.accountOpen) {
+    throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
+  }
+}
+
 export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang): Promise<unknown> {
   await new Promise((resolve) => setTimeout(resolve, 180));
   const method = (init.method ?? "GET").toUpperCase();
   const state = loadState();
 
   if (path === "/demo/session" && method === "POST") {
+    const keepOpen = state.accountOpen;
+    const keepProfile = state.profile;
     resetMock("normal");
+    if (keepOpen) {
+      const next = loadState();
+      next.accountOpen = true;
+      next.profile = keepProfile;
+      saveState(next);
+    }
     return clone(demoSession) as DemoSession;
+  }
+
+  if (path === "/account" && method === "POST") {
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
+      state.homeCase = "need_income";
+      state.transactions = [];
+      state.drafts = [];
+      state.profile = clone(profileEmpty) as Profile;
+      state.accountOpen = true;
+      saveState(state);
+      return {
+        account_id: "00000000-0000-4000-8000-000000000099",
+        token: "account-token-not-real",
+        is_demo: false,
+        warning: "A lost token cannot be recovered.",
+      };
+    });
+  }
+
+  if (!(path === "/account" && method === "POST")) rejectClosedAccount(state, init);
+
+  if (path === "/account" && method === "DELETE") {
+    if (!state.accountOpen) throw Object.assign(new Error("UNAUTHORIZED"), { status: 401 });
+    state.accountOpen = false;
+    state.profile = clone(profileEmpty) as Profile;
+    state.transactions = [];
+    saveState(state);
+    return null;
+  }
+
+  if (path === "/profile" && method === "GET") {
+    return clone(state.profile) as Profile;
+  }
+
+  if (path === "/profile" && method === "PUT") {
+    const body = JSON.parse(String(init.body ?? "{}")) as Profile;
+    state.profile = body;
+    if (body.balance_paise != null && body.next_income_date && body.daily_essentials_paise != null) {
+      state.homeCase = "normal";
+    }
+    saveState(state);
+    return clone(state.profile) as Profile;
   }
 
   if (path.startsWith("/safe-to-spend")) {
@@ -405,7 +486,68 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
   }
 
   if (path === "/consents" && method === "POST") {
+    const body = JSON.parse(String(init.body ?? "{}")) as { purpose?: string; granted?: boolean };
+    if (body.purpose === "sarvam_voice") state.voiceGranted = Boolean(body.granted);
+    saveState(state);
     return null;
+  }
+
+  if (path === "/captures/voice" && method === "POST") {
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
+      if (!state.voiceGranted) {
+        throw Object.assign(new Error("CONSENT_REQUIRED"), { status: 403 });
+      }
+      const form = init.body;
+      const file = form instanceof FormData ? form.get("file") : null;
+      const size = file instanceof Blob ? file.size : 0;
+      const captureId = uuid();
+      if (size < 800) {
+        const empty = { capture_id: captureId, state: "done", results: [] } satisfies CaptureStatus;
+        state.lastCapture = empty;
+        saveState(state);
+        return empty;
+      }
+      const draft: Draft = {
+        id: uuid(),
+        version: 1,
+        proposed: {
+          txn_type: "spend",
+          direction: "debit",
+          amount_paise: 18000,
+          original_amount_minor: null,
+          original_currency: null,
+          merchant: "Chai stall",
+          category: "food",
+          essential: false,
+          account_last4: null,
+          event_time: "2026-12-26T09:15:00+05:30",
+        },
+        missing: [],
+        reason: "low_confidence",
+        possible_duplicate_of: null,
+        status: "open",
+      };
+      state.drafts = [draft, ...state.drafts];
+      saveState(state);
+      const result: CaptureResult = {
+        capture_id: captureId,
+        outcome: "review",
+        reason: "needs_review",
+        transaction: null,
+        draft,
+        undo_until: null,
+      };
+      const done = { capture_id: captureId, state: "done", results: [result] } satisfies CaptureStatus;
+      state.lastCapture = done;
+      saveState(state);
+      return done;
+    });
+  }
+
+  const captureMatch = path.match(/^\/captures\/([^/]+)$/);
+  if (captureMatch && method === "GET") {
+    if (state.lastCapture?.capture_id === captureMatch[1]) return state.lastCapture;
+    throw Object.assign(new Error("NOT_FOUND"), { status: 404 });
   }
 
   if (path === "/speech" && method === "POST") {

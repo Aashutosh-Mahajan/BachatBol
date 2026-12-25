@@ -25,7 +25,7 @@ Use a fresh disposable database for tests. With PostgreSQL listening on localhos
 createdb -h 127.0.0.1 -U postgres bachatbol_test
 psql -h 127.0.0.1 -U postgres -d bachatbol_test -f api/init.sql
 export TEST_DATABASE_URL="postgresql://bachatbol_api:$APP_PASSWORD@127.0.0.1:5432/bachatbol_test"
-python -m pip install '.[test]'
+python -m pip install '.[test]' -r agents/graph/requirements.txt
 python -m pytest -q api/tests contracts
 (cd contracts && npm ci && npm test && npm run typecheck)
 python -m contracts.export --check
@@ -66,6 +66,14 @@ Set PORT (default 8000) and ALLOWED_ORIGINS to comma-separated exact browser ori
 Only enable DIRECT_CLOUD_RUN=1 for direct run.app traffic after verifying ingress. This requires K_SERVICE and assumes Google appends the visitor as the rightmost X-Forwarded-For address. Missing or malformed final entries share one fallback bucket. Otherwise the socket peer is used. Never use this mode behind Vercel rewrites or an external load balancer. Google documents a different two-address suffix for external load balancers (https://cloud.google.com/load-balancing/docs/https). The direct service suffix still needs confirmation on the target host.
 
 Before public launch use a private test revision with a low demo quota. Change a forged leading forwarded address between requests from one network and verify the limit still triggers. A second network must receive a separate allowance. Keep speech spending disabled.
+
+## Forecast, leaks, spending and the agent team
+
+GET and POST /forecast, GET /spending and GET /leaks only read and never call a model. A demo starts with two months of invented payments (services/demo.py), all before today, so today's numbers do not change.
+
+POST /agents/ask streams server-sent events. The account is read once at the start and no database connection is held while a model works. Nothing goes to Sarvam unless the person agreed to sarvam_text; this includes demos, because a visitor can type anything. AGENTS_PER_USER_PER_HOUR (default 20) and AGENTS_PER_IP_PER_HOUR (default 300) limit model use. After that, or when SARVAM_DAILY_CAP_PAISE is used up, code still answers and reduced_reason says why. Speech and agents share one daily cap.
+
+The question is not stored. The answer is, so the same Idempotency-Key returns it. If the visitor leaves, the step already running finishes and no further step starts. A repeated key gets 429 while its first request is still working.
 
 ## Private accounts
 

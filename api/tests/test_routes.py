@@ -128,7 +128,9 @@ def test_profile_and_money_routes(client):
     profile = example("Profile.nothing_known")
     assert client.put("/profile", headers=a, json=profile).json() == profile
     assert client.get("/profile", headers=b).json() != profile
-    assert client.get("/transactions", headers=b).json() == {"items": []}
+    # A demo starts with invented payments only, all of them before today.
+    history = client.get("/transactions", headers=b).json()["items"]
+    assert history and all(t["merchant"].startswith(("Sample", "Rent")) for t in history)
     assert client.get("/drafts", headers=b).json() == {"items": []}
     assert client.get("/transactions/" + str(uuid4()), headers=b).status_code == 404
     m.SafeToSpend.model_validate(client.get("/safe-to-spend", headers=b).json())
@@ -253,6 +255,7 @@ def test_fast_clock(seconds):
         profile = c.get("/profile", headers=h).json()
         updated = c.put("/profile", headers=h, json={**profile, "balance_as_of": stamp})
         body = {**example("CaptureManual.auto_ride"), "event_time": stamp}
+        start = len(c.get("/transactions", headers=h).json()["items"])
         first = c.post("/captures/manual", headers=h, json=body)
         assert (
             first.status_code == updated.status_code == (200 if seconds <= 300 else 422)
@@ -275,9 +278,9 @@ def test_fast_clock(seconds):
             assert (
                 c.post("/captures/manual", headers=h, json=changed).status_code == 409
             )
-        assert len(c.get("/transactions", headers=h).json()["items"]) == int(
-            seconds <= 300
-        )
+        assert len(
+            c.get("/transactions", headers=h).json()["items"]
+        ) == start + int(seconds <= 300)
         alert = {
             **example("CaptureNotification.payment"),
             "event_time": stamp,
