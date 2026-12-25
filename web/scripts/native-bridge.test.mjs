@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { appsOffByDefault, PAYMENT_APPS } from "../lib/apps.ts";
-import { getNativeBridge, showAndroidAlerts } from "../lib/native.ts";
+import { getNativeBridge, parseNativeStatus, showAndroidAlerts } from "../lib/native.ts";
 
 assert.equal(PAYMENT_APPS.length, 13, "one switch per allowlisted payment app");
 assert.equal(appsOffByDefault([]), true, "apps start off");
@@ -16,5 +16,9 @@ assert.equal(
   true,
   "show Android settings only with the bridge and a private account",
 );
+
+assert.equal(parseNativeStatus({}), null, "empty status is not usable");
+assert.equal(parseNativeStatus({ enabledApps: "none" }), null, "malformed enabledApps is not usable");
+assert.deepEqual(parseNativeStatus({ enabledApps: [] })?.enabledApps, []);
 
 console.log("native-bridge test passed");

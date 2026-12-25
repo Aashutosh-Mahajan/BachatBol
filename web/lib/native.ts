@@ -31,22 +31,35 @@ function post(bridge: NativeBridge, body: Record<string, unknown>) {
   bridge.postMessage(JSON.stringify(body));
 }
 
+export function parseNativeStatus(data: unknown): NativeStatus | null {
+  if (!data || typeof data !== "object") return null;
+  const value = data as Partial<NativeStatus>;
+  if (!Array.isArray(value.enabledApps) || value.enabledApps.some((item) => typeof item !== "string")) {
+    return null;
+  }
+  return {
+    listenerEnabled: Boolean(value.listenerEnabled),
+    consentGranted: Boolean(value.consentGranted),
+    pendingCount: Number(value.pendingCount) || 0,
+    conflictCount: Number(value.conflictCount) || 0,
+    permanentErrorCount: Number(value.permanentErrorCount) || 0,
+    enabledApps: value.enabledApps,
+    lastCaptureAtMs: Number(value.lastCaptureAtMs) || 0,
+  };
+}
+
 export function nativeGetStatus(bridge: NativeBridge = getNativeBridge()!): Promise<NativeStatus> {
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => reject(new Error("NATIVE_TIMEOUT")), 4000);
     bridge.onmessage = (event) => {
       window.clearTimeout(timer);
       try {
-        const data = JSON.parse(event.data) as NativeStatus;
-        resolve({
-          listenerEnabled: Boolean(data.listenerEnabled),
-          consentGranted: Boolean(data.consentGranted),
-          pendingCount: Number(data.pendingCount) || 0,
-          conflictCount: Number(data.conflictCount) || 0,
-          permanentErrorCount: Number(data.permanentErrorCount) || 0,
-          enabledApps: Array.isArray(data.enabledApps) ? data.enabledApps : [],
-          lastCaptureAtMs: Number(data.lastCaptureAtMs) || 0,
-        });
+        const status = parseNativeStatus(JSON.parse(event.data));
+        if (!status) {
+          reject(new Error("NATIVE_STATUS"));
+          return;
+        }
+        resolve(status);
       } catch (err) {
         reject(err);
       }

@@ -21,9 +21,17 @@ import {
   showAndroidAlerts,
   type NativeStatus,
 } from "@/lib/native";
-import { captureOffConfirmed, clearPendingOff, disableAllApps, pendingOff, rememberPendingOff } from "@/lib/captureOff";
+import {
+  captureOffConfirmed,
+  clearPendingOff,
+  disableAllApps,
+  pendingAccountId,
+  pendingOff,
+  pendingRetryAllowed,
+  rememberPendingOff,
+} from "@/lib/captureOff";
 import { clearGrants, forgetGrant, grantedOnThisDevice, rememberGrant } from "@/lib/consentGrants";
-import { clearPrivateAccount, getToken, isDemo, setDemoSession } from "@/lib/session";
+import { clearPrivateAccount, getAccountId, getToken, isDemo, setDemoSession } from "@/lib/session";
 import { homeShouldReload } from "@/lib/sessionReload";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
@@ -82,7 +90,17 @@ function Settings() {
   }, [lang]);
 
   useEffect(() => {
-    if (!pendingOff().includes("notification_capture") && !pendingOff().includes("sarvam_text")) return;
+    if (
+      !pendingRetryAllowed({
+        demo: isDemo(),
+        accountId: getAccountId(),
+        pendingAccountId: pendingAccountId(),
+      })
+    ) {
+      return;
+    }
+    const pending = pendingOff(getAccountId());
+    if (!pending.includes("notification_capture") && !pending.includes("sarvam_text")) return;
     void retryPendingServerOff();
     // Retry a consent turn-off that failed while the phone was already switched off.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,11 +139,20 @@ function Settings() {
       idempotencyKey: key,
     });
     finishWrite(`consents:${purpose}`);
-    clearPendingOff(purpose);
+    clearPendingOff(purpose, getAccountId());
   }
 
   async function retryPendingServerOff() {
-    for (const purpose of pendingOff()) {
+    if (
+      !pendingRetryAllowed({
+        demo: isDemo(),
+        accountId: getAccountId(),
+        pendingAccountId: pendingAccountId(),
+      })
+    ) {
+      return;
+    }
+    for (const purpose of pendingOff(getAccountId())) {
       try {
         await postConsentOff(purpose as ConsentRequest["purpose"]);
         forgetGrant(purpose as ConsentRequest["purpose"]);
@@ -154,7 +181,7 @@ function Settings() {
       setGranted(grantedOnThisDevice());
       setConsentNote(t(lang, "consentOffDone"));
     } catch (err) {
-      rememberPendingOff(purpose);
+      rememberPendingOff(purpose, getAccountId());
       if (purpose === "notification_capture") {
         setConsentNote(t(lang, "consentOffPending"));
       }
