@@ -11,4 +11,4 @@ RUN --mount=type=bind,source=.,target=/source,ro \
 RUN python -m pip install --no-cache-dir . -r agents/sarvam/requirements.txt -r agents/graph/requirements.txt
 USER 10001:10001
 EXPOSE 8000
-CMD ["python", "-m", "uvicorn", "api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python","-m","api.hosting"]

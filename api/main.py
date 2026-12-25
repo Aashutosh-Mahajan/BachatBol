@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .db import Settings, migrate
 from .errors import register_errors
+from .hosting import origins
 from .routes import router
 
 
@@ -17,6 +19,21 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
         yield
 
     app = FastAPI(title="BachatBol", lifespan=lifespan)
+    allowed = origins()
+    if allowed:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=allowed,
+            allow_methods=["GET", "POST"],
+            allow_headers=[
+                "Authorization",
+                "Content-Type",
+                "Idempotency-Key",
+                "If-Match",
+                "Language",
+            ],
+            allow_credentials=False,
+        )
     app.state.settings = settings
     register_errors(app)
 

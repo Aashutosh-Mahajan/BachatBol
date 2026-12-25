@@ -8,6 +8,7 @@ from pathlib import Path
 from agents.sarvam import SarvamClient
 from contracts import models as m
 
+from .hosting import visitor
 from .spend_cap import PostgresSpendCapStore
 from .store import required
 
@@ -79,7 +80,7 @@ def speak(request, t, body):
     cap = int(os.getenv("SARVAM_DAILY_CAP_PAISE", "0"))
     if cap <= 0:
         return reply("SPEND_CAP_REACHED")
-    ip = request.client.host if request.client else "unknown"
+    ip = visitor(request)
     # Release shared quota row locks before provider I/O. A failed request
     # still consumes an attempt, independently of its replay transaction.
     settings = request.app.state.settings

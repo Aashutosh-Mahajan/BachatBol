@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 from contracts import models as m
 
 from .errors import ApiError
+from .hosting import visitor
 from .replay import once
 from .session import Tenant, current_tenant, issue_demo
 from .store import Store
@@ -34,7 +35,7 @@ def session(request: Request) -> m.DemoSession:
     with settings.connect() as db:
         token, expires = issue_demo(
             db,
-            request.client.host if request.client else "unknown",
+            visitor(request),
             settings.demo_limit,
         )
         return m.DemoSession(token=token, expires_at=expires, is_demo=True)

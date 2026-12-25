@@ -55,6 +55,14 @@ docker compose -f docker-compose.yml -f api/integration.yml up --build -d --wait
 python evals/e2e/run_e2e.py --base-url http://127.0.0.1:8000
 ```
 
-The integrated image builds the same-origin static site and keeps provider spending disabled. For a reverse proxy set FORWARDED_ALLOW_IPS to the trusted proxy addresses only. The proxy must sanitize forwarded headers. Never trust arbitrary forwarded IPs. The speech endpoint returns owner-scoped template text when audio is unavailable.
+The integrated image builds the same-origin static site and keeps provider spending disabled. Both images use python -m api.hosting with Uvicorn proxy parsing disabled. The speech endpoint returns owner-scoped template text when audio is unavailable.
 
 Demo sessions expire after 24 hours. Expiry blocks access, but the server does not yet delete expired demo users or their stored data. Use synthetic data only.
+
+## Separate web and API hosts
+
+Set PORT (default 8000) and ALLOWED_ORIGINS to comma-separated exact browser origins such as https://demo.example without trailing slashes. Empty disables cross-origin access. The web build needs NEXT_PUBLIC_API_BASE set to the direct API origin. GET and POST use bearer authentication without cookies. Successful speech audio_url is a data URI containing base64 WAV or MPEG. Playback needs no second request. Allow data: in media-src if setting a content security policy.
+
+Only enable DIRECT_CLOUD_RUN=1 for direct run.app traffic after verifying ingress. This requires K_SERVICE and assumes Google appends the visitor as the rightmost X-Forwarded-For address. Missing or malformed final entries share one fallback bucket. Otherwise the socket peer is used. Never use this mode behind Vercel rewrites or an external load balancer. Google documents a different two-address suffix for external load balancers (https://cloud.google.com/load-balancing/docs/https). The direct service suffix still needs confirmation on the target host.
+
+Before public launch use a private test revision with a low demo quota. Change a forged leading forwarded address between requests from one network and verify the limit still triggers. A second network must receive a separate allowance. Keep speech spending disabled.

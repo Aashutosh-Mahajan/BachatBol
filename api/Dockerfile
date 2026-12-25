@@ -18,5 +18,5 @@ RUN python -m pip install --no-cache-dir . -r agents/sarvam/requirements.txt -r 
 COPY --from=web /build/out static/
 USER 10001:10001
 EXPOSE 8000
-HEALTHCHECK --interval=5s --timeout=4s --retries=12 CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"
-CMD ["python","-m","uvicorn","api.main:create_app","--factory","--host","0.0.0.0","--port","8000","--proxy-headers"]
+HEALTHCHECK --interval=5s --timeout=4s --retries=12 CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.getenv('PORT','8000')+'/health',timeout=3)"
+CMD ["python","-m","api.hosting"]
