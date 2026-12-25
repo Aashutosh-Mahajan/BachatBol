@@ -56,3 +56,32 @@ def test_sentence(key):
         text = entry[language]
         assert set(re.findall(r"{(\w+)}", text)) == set(entry["fields"]), language
         assert not re.search(r"\d", text), "numbers come only from fields"
+
+
+def load(name):
+    return json.loads((ROOT / f"examples/valid/{name}.json").read_text(encoding="utf-8"))
+
+
+def rejects(model, raw):
+    with pytest.raises(ValidationError):
+        model.model_validate_json(json.dumps(raw))
+
+
+# JSON Schema cannot state these rules, so only the server enforces them.
+
+def test_forecast_days_and_lowest_point():
+    raw = load("Forecast.with_purchase")
+    gap, low, short = (json.loads(json.dumps(raw)) for _ in range(3))
+    del gap["base"]["days"][3]
+    low["base"]["lowest"]["balance_paise"] += 1
+    short["with_purchase"]["days"].pop()
+    for case in (gap, low, short):
+        rejects(models.Forecast, case)
+
+
+def test_leak_total_and_evidence_used_once():
+    raw = load("LeakList.two_found")
+    rejects(models.LeakList, {**raw, "total_yearly_paise": raw["total_yearly_paise"] + 1})
+    twice = json.loads(json.dumps(raw))
+    twice["items"][1]["evidence"].append(twice["items"][0]["evidence"][0])
+    rejects(models.LeakList, twice)

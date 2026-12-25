@@ -434,6 +434,284 @@ class SpeechResponse(Model):
         return self
 
 
+# ---------- bills and goals ----------
+
+class BillInput(Model):
+    """POST /bills and PUT /bills/{id}. A monthly bill keeps the day of due_date:
+    the 31st falls on the last day of a shorter month, then on the 31st again."""
+    name: ShortText
+    amount_paise: PositivePaise
+    due_date: date
+    repeats: Literal["once", "monthly"]
+
+
+class BillPaid(Model):
+    """POST /bills/{id}/paid. transaction_id links the real payment, so it is counted once."""
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_when(
+        "paid", [False], {"transaction_id": NULL}, {}))
+    paid: bool
+    transaction_id: Optional[UUID]
+
+    @model_validator(mode="after")
+    def _shape(self) -> BillPaid:
+        if self.transaction_id is not None and not self.paid:
+            raise ValueError("only a paid bill has a payment")
+        return self
+
+
+class Bill(Model):
+    """One due date. Paying a monthly bill adds the next month's bill to the list."""
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_when(
+        "status", ["paid"], {"paid_at": NOT_NULL}, {"paid_at": NULL, "transaction_id": NULL}))
+    id: UUID
+    version: Count
+    name: ShortText
+    amount_paise: PositivePaise
+    due_date: date
+    repeats: Literal["once", "monthly"]
+    status: Literal["upcoming", "due_today", "overdue", "paid"]
+    paid_at: Optional[AwareDatetime]
+    transaction_id: Optional[UUID]
+
+    @model_validator(mode="after")
+    def _shape(self) -> Bill:
+        if (self.paid_at is not None) != (self.status == "paid"):
+            raise ValueError("paid_at goes with paid only")
+        if self.transaction_id is not None and self.status != "paid":
+            raise ValueError("only a paid bill has a payment")
+        return self
+
+
+class BillList(Model):
+    items: list[Bill]
+
+
+class GoalInput(Model):
+    """POST /goals and PUT /goals/{id}.
+
+    set_aside_per_cycle_paise is kept out of safe-to-spend until payday.
+    saved_paise is already put away outside the balance. It only shows progress.
+    """
+    name: ShortText
+    target_paise: PositivePaise
+    target_date: Optional[date]
+    set_aside_per_cycle_paise: NonNegativePaise
+    saved_paise: NonNegativePaise
+
+
+class Goal(GoalInput):
+    """needed_per_cycle_paise: what reaches the target by its date. Null without a future date."""
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_when(
+        "status", ["on_track", "behind", "not_possible"],
+        {"needed_per_cycle_paise": NOT_NULL, "target_date": NOT_NULL}, {"needed_per_cycle_paise": NULL}))
+    id: UUID
+    version: Count
+    status: Literal["done", "on_track", "behind", "not_possible", "no_date", "date_passed"]
+    needed_per_cycle_paise: Optional[NonNegativePaise]
+
+    @model_validator(mode="after")
+    def _shape(self) -> Goal:
+        dated = self.status in ("on_track", "behind", "not_possible")
+        if (self.needed_per_cycle_paise is not None) != dated or (dated and self.target_date is None):
+            raise ValueError("needed_per_cycle_paise goes with a future target date only")
+        return self
+
+
+class GoalList(Model):
+    items: list[Goal]
+
+
+# ---------- forecast ----------
+
+class ForecastPurchase(Model):
+    item: ShortText
+    price_paise: PositivePaise
+    buy_on: date
+
+
+class ForecastRequest(Model):
+    """POST /forecast. A body, not a query, so item names stay out of server logs."""
+    purchase: ForecastPurchase
+    language: Language
+
+
+class ForecastBill(Model):
+    bill_id: UUID
+    name: ShortText
+    amount_paise: PositivePaise
+
+
+class ForecastDay(Model):
+    """safe_paise: safe to spend that day if only essentials are spent before it. Null: not known.
+    balance_paise: expected at the end of the day, after its bills, income and essentials."""
+    date: date
+    safe_paise: Optional[NonNegativePaise]
+    balance_paise: Paise
+    bills: list[ForecastBill]
+    income_paise: NonNegativePaise
+
+
+class ForecastPoint(Model):
+    date: date
+    balance_paise: Paise
+
+
+class ForecastSeries(Model):
+    """Consecutive days, today first. lowest is the first day with the smallest balance."""
+    days: Annotated[list[ForecastDay], Field(min_length=1, max_length=31)]
+    lowest: ForecastPoint
+
+    @model_validator(mode="after")
+    def _shape(self) -> ForecastSeries:
+        if any((b.date - a.date).days != 1 for a, b in zip(self.days, self.days[1:])):
+            raise ValueError("days must be consecutive")
+        low = min(self.days, key=lambda d: d.balance_paise)
+        if (low.date, low.balance_paise) != (self.lowest.date, self.lowest.balance_paise):
+            raise ValueError("lowest must match the days")
+        return self
+
+
+class Forecast(Model):
+    """GET /forecast?language= has no purchase. POST /forecast adds one to compare."""
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"allOf": [
+        _when("status", ["ok"], {"missing": EMPTY, "base": NOT_NULL},
+              {"missing": NOT_EMPTY, "base": NULL, "with_purchase": NULL}),
+        {"if": {"properties": {"purchase": NULL}}, "then": {"properties": {"with_purchase": NULL}}},
+    ]})
+    status: Literal["ok", "need_info"]
+    missing: list[MissingField]
+    message_text: Annotated[str, Field(min_length=1, max_length=600)]
+    base: Optional[ForecastSeries]
+    purchase: Optional[ForecastPurchase]
+    with_purchase: Optional[ForecastSeries]
+    income_counted: bool
+    as_of: Optional[AwareDatetime]
+    is_stale: bool
+    ledger_version: Count
+
+    @model_validator(mode="after")
+    def _shape(self) -> Forecast:
+        ok = self.status == "ok"
+        if (self.base is not None) != ok or bool(self.missing) == ok:
+            raise ValueError("ok has days and nothing missing; need_info names what is missing")
+        if (self.with_purchase is not None) != (ok and self.purchase is not None):
+            raise ValueError("with_purchase goes with a purchase only")
+        if self.base and self.with_purchase:
+            if [d.date for d in self.base.days] != [d.date for d in self.with_purchase.days]:
+                raise ValueError("both series cover the same days")
+        return self
+
+
+# ---------- leaks ----------
+
+class LeakPayment(Model):
+    transaction_id: UUID
+    event_time: AwareDatetime
+    merchant: Optional[ShortText]
+    amount_paise: PositivePaise
+
+
+class Leak(Model):
+    """Rent, EMI, bills and yearly plans are never leaks. Code writes both texts.
+
+    For price_rise, the cost is only the increase. id stays the same between calls.
+    """
+    id: ShortText
+    kind: Literal["repeat_autopay", "price_rise", "duplicate_subscription", "small_daily_spends", "fee"]
+    merchant: Optional[ShortText]
+    finding_text: Annotated[str, Field(min_length=1, max_length=300)]
+    evidence: Annotated[list[LeakPayment], Field(min_length=1)]
+    monthly_paise: PositivePaise
+    yearly_paise: PositivePaise
+    confidence: Confidence
+    next_step_text: Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class LeakList(Model):
+    """GET /leaks?language=. Largest yearly cost first. A payment is evidence for one leak only."""
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_when(
+        "status", ["not_enough_data"], {"items": EMPTY, "total_yearly_paise": {"const": 0}}, {}))
+    status: Literal["ok", "not_enough_data"]
+    items: list[Leak]
+    total_yearly_paise: NonNegativePaise
+    checked_from: Optional[date]
+    checked_to: Optional[date]
+    ledger_version: Count
+
+    @model_validator(mode="after")
+    def _shape(self) -> LeakList:
+        if self.status == "not_enough_data" and self.items:
+            raise ValueError("not_enough_data has no items")
+        if sum(leak.yearly_paise for leak in self.items) != self.total_yearly_paise:
+            raise ValueError("total_yearly_paise must be the sum of the items")
+        ids = [p.transaction_id for leak in self.items for p in leak.evidence]
+        if len(ids) != len(set(ids)):
+            raise ValueError("a payment can be evidence only once")
+        return self
+
+
+# ---------- agent team ----------
+
+class AgentAskRequest(Model):
+    question: Annotated[str, Field(min_length=1, max_length=500)]
+    language: Language
+
+
+class AgentStep(Model):
+    """SSE event `step`. Sent when the work really happens, never replayed or made up.
+
+    did_text is written by code: no user text, no amounts, no model output.
+    """
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_when(
+        "status", ["started"], {"ms": NULL}, {"ms": NOT_NULL}))
+    type: Literal["step"]
+    seq: Annotated[int, Field(strict=True, ge=1)]
+    agent: Literal["planner", "forecaster", "leak_detective", "buy_advisor", "coach", "checker"]
+    engine: Literal["code", "sarvam-105b", "sarvam-prism", "mayura:v1", "sarvam-translate:v1"]
+    status: Literal["started", "done", "failed", "skipped"]
+    did_text: Annotated[str, Field(min_length=1, max_length=120)]
+    ms: Optional[Count]
+
+    @model_validator(mode="after")
+    def _shape(self) -> AgentStep:
+        if (self.ms is None) != (self.status == "started"):
+            raise ValueError("ms is set once the step has ended")
+        return self
+
+
+_ANSWER_DATA = ("safe_to_spend", "affordability", "forecast", "leaks")
+
+
+class AgentAnswer(Model):
+    """SSE event `answer`. Always the last event, exactly one.
+
+    reply_text comes from code and holds every number. coach_text is model text without numbers.
+    reduced_reason says why Sarvam's models did not take part; the code answer still stands.
+    """
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_when(
+        "kind", ["clarify", "refused"], {f: NULL for f in _ANSWER_DATA}, {}))
+    type: Literal["answer"]
+    answer_id: UUID
+    kind: Literal["answer", "clarify", "refused"]
+    language: Language
+    reply_text: Annotated[str, Field(min_length=1, max_length=1200)]
+    coach_text: Optional[Annotated[str, Field(min_length=1, max_length=600)]]
+    verify_status: VerifyStatus
+    reduced_reason: Optional[Literal[
+        "SARVAM_UNAVAILABLE", "SPEND_CAP_REACHED", "RATE_LIMITED", "CONSENT_REQUIRED", "TIMEOUT",
+    ]]
+    safe_to_spend: Optional[SafeToSpend]
+    affordability: Optional[AffordabilityResponse]
+    forecast: Optional[Forecast]
+    leaks: Optional[LeakList]
+
+    @model_validator(mode="after")
+    def _shape(self) -> AgentAnswer:
+        if self.kind != "answer" and any(getattr(self, f) is not None for f in _ANSWER_DATA):
+            raise ValueError("only an answer carries data")
+        return self
+
+
 # ---------- errors ----------
 
 class ErrorBody(Model):
@@ -467,4 +745,6 @@ WIRE_MODELS: tuple[type[Model], ...] = (
     TransactionDetail, TransactionList, DraftList, DraftConfirm, SafeToSpend,
     AffordabilityRequest, AffordabilityResponse, SpeechRequest, SpeechResponse,
     ErrorResponse,
+    BillInput, BillPaid, Bill, BillList, GoalInput, Goal, GoalList,
+    ForecastRequest, Forecast, LeakList, AgentAskRequest, AgentStep, AgentAnswer,
 )

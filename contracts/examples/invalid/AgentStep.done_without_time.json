@@ -1,0 +1,9 @@
+{
+  "type": "step",
+  "seq": 2,
+  "agent": "forecaster",
+  "engine": "code",
+  "status": "done",
+  "did_text": "Worked out the next 30 days",
+  "ms": null
+}

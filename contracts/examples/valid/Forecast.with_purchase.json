@@ -1,0 +1,462 @@
+{
+  "status": "ok",
+  "missing": [],
+  "message_text": "With headphones at ₹2,000 on 28 December 2026, the lowest point is ₹16,000, on 4 January 2027.",
+  "base": {
+    "days": [
+      {
+        "date": "2026-12-26",
+        "safe_paise": 190000,
+        "balance_paise": 2960000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2026-12-27",
+        "safe_paise": 206666,
+        "balance_paise": 2920000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2026-12-28",
+        "safe_paise": 227500,
+        "balance_paise": 2880000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2026-12-29",
+        "safe_paise": 254285,
+        "balance_paise": 2040000,
+        "bills": [
+          {
+            "bill_id": "00000000-0000-4000-8000-000000000041",
+            "name": "Rent",
+            "amount_paise": 800000
+          }
+        ],
+        "income_paise": 0
+      },
+      {
+        "date": "2026-12-30",
+        "safe_paise": 290000,
+        "balance_paise": 2000000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2026-12-31",
+        "safe_paise": 340000,
+        "balance_paise": 1960000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-01",
+        "safe_paise": 415000,
+        "balance_paise": 1920000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-02",
+        "safe_paise": 540000,
+        "balance_paise": 1880000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-03",
+        "safe_paise": 790000,
+        "balance_paise": 1840000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-04",
+        "safe_paise": 1500000,
+        "balance_paise": 1800000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-05",
+        "safe_paise": 216129,
+        "balance_paise": 7760000,
+        "bills": [],
+        "income_paise": 6000000
+      },
+      {
+        "date": "2027-01-06",
+        "safe_paise": 222000,
+        "balance_paise": 7720000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-07",
+        "safe_paise": 228275,
+        "balance_paise": 7680000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-08",
+        "safe_paise": 235000,
+        "balance_paise": 7640000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-09",
+        "safe_paise": 242222,
+        "balance_paise": 7600000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-10",
+        "safe_paise": 250000,
+        "balance_paise": 7560000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-11",
+        "safe_paise": 258400,
+        "balance_paise": 7520000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-12",
+        "safe_paise": 267500,
+        "balance_paise": 7480000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-13",
+        "safe_paise": 277391,
+        "balance_paise": 7440000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-14",
+        "safe_paise": 288181,
+        "balance_paise": 7400000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-15",
+        "safe_paise": 300000,
+        "balance_paise": 7360000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-16",
+        "safe_paise": 313000,
+        "balance_paise": 7320000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-17",
+        "safe_paise": 327368,
+        "balance_paise": 7280000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-18",
+        "safe_paise": 343333,
+        "balance_paise": 7240000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-19",
+        "safe_paise": 361176,
+        "balance_paise": 7200000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-20",
+        "safe_paise": 381250,
+        "balance_paise": 7160000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-21",
+        "safe_paise": 404000,
+        "balance_paise": 7120000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-22",
+        "safe_paise": 430000,
+        "balance_paise": 7080000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-23",
+        "safe_paise": 460000,
+        "balance_paise": 7040000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-24",
+        "safe_paise": 495000,
+        "balance_paise": 7000000,
+        "bills": [],
+        "income_paise": 0
+      }
+    ],
+    "lowest": {
+      "date": "2027-01-04",
+      "balance_paise": 1800000
+    }
+  },
+  "purchase": {
+    "item": "headphones",
+    "price_paise": 200000,
+    "buy_on": "2026-12-28"
+  },
+  "with_purchase": {
+    "days": [
+      {
+        "date": "2026-12-26",
+        "safe_paise": 190000,
+        "balance_paise": 2960000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2026-12-27",
+        "safe_paise": 206666,
+        "balance_paise": 2920000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2026-12-28",
+        "safe_paise": 27500,
+        "balance_paise": 2680000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2026-12-29",
+        "safe_paise": 225714,
+        "balance_paise": 1840000,
+        "bills": [
+          {
+            "bill_id": "00000000-0000-4000-8000-000000000041",
+            "name": "Rent",
+            "amount_paise": 800000
+          }
+        ],
+        "income_paise": 0
+      },
+      {
+        "date": "2026-12-30",
+        "safe_paise": 256666,
+        "balance_paise": 1800000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2026-12-31",
+        "safe_paise": 300000,
+        "balance_paise": 1760000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-01",
+        "safe_paise": 365000,
+        "balance_paise": 1720000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-02",
+        "safe_paise": 473333,
+        "balance_paise": 1680000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-03",
+        "safe_paise": 690000,
+        "balance_paise": 1640000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-04",
+        "safe_paise": 1300000,
+        "balance_paise": 1600000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-05",
+        "safe_paise": 209677,
+        "balance_paise": 7560000,
+        "bills": [],
+        "income_paise": 6000000
+      },
+      {
+        "date": "2027-01-06",
+        "safe_paise": 215333,
+        "balance_paise": 7520000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-07",
+        "safe_paise": 221379,
+        "balance_paise": 7480000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-08",
+        "safe_paise": 227857,
+        "balance_paise": 7440000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-09",
+        "safe_paise": 234814,
+        "balance_paise": 7400000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-10",
+        "safe_paise": 242307,
+        "balance_paise": 7360000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-11",
+        "safe_paise": 250400,
+        "balance_paise": 7320000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-12",
+        "safe_paise": 259166,
+        "balance_paise": 7280000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-13",
+        "safe_paise": 268695,
+        "balance_paise": 7240000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-14",
+        "safe_paise": 279090,
+        "balance_paise": 7200000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-15",
+        "safe_paise": 290476,
+        "balance_paise": 7160000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-16",
+        "safe_paise": 303000,
+        "balance_paise": 7120000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-17",
+        "safe_paise": 316842,
+        "balance_paise": 7080000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-18",
+        "safe_paise": 332222,
+        "balance_paise": 7040000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-19",
+        "safe_paise": 349411,
+        "balance_paise": 7000000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-20",
+        "safe_paise": 368750,
+        "balance_paise": 6960000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-21",
+        "safe_paise": 390666,
+        "balance_paise": 6920000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-22",
+        "safe_paise": 415714,
+        "balance_paise": 6880000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-23",
+        "safe_paise": 444615,
+        "balance_paise": 6840000,
+        "bills": [],
+        "income_paise": 0
+      },
+      {
+        "date": "2027-01-24",
+        "safe_paise": 478333,
+        "balance_paise": 6800000,
+        "bills": [],
+        "income_paise": 0
+      }
+    ],
+    "lowest": {
+      "date": "2027-01-04",
+      "balance_paise": 1600000
+    }
+  },
+  "income_counted": true,
+  "as_of": "2026-12-26T09:15:00+05:30",
+  "is_stale": false,
+  "ledger_version": 12
+}
