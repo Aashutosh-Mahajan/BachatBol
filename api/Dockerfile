@@ -14,7 +14,7 @@ COPY api/ api/
 COPY contracts/*.py contracts/sentences.json contracts/
 COPY agents/ agents/
 COPY services/ services/
-RUN python -m pip install --no-cache-dir . -r agents/sarvam/requirements.txt -r agents/graph/requirements.txt
+RUN python -m pip install --no-cache-dir . -r api/requirements-voice.txt -r agents/sarvam/requirements.txt -r agents/graph/requirements.txt
 COPY --from=web /build/out static/
 USER 10001:10001
 EXPOSE 8000

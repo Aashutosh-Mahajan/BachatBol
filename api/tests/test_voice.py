@@ -50,6 +50,7 @@ class _FakeDB:
         self.drafts: list[dict] = []
         self.quotas: dict[str, int] = {}
         self.snapshots: dict[str, dict] = {}
+        self.active_uid: str = ""
         self.committed = 0
 
     def commit(self) -> None:
@@ -133,7 +134,8 @@ class _FakeDB:
             self.requests[(str(uid), str(key))] = (old[0], 202, payload.obj if hasattr(payload, "obj") else payload)
             return _FakeResult()
         if s.startswith("SELECT result FROM captures"):
-            cid, uid = str(params[0]), str(params[1])
+            cid = str(params[0])
+            uid = str(params[1]) if len(params) > 1 else self.active_uid
             rec = self.captures.get(cid)
             return _FakeResult((rec[1],) if (rec and rec[0] == uid) else None)
         return _FakeResult()
@@ -158,7 +160,13 @@ def _build_app(db: _FakeDB, active_user: dict[str, str], processor=None) -> Test
     if processor is not None:
         app.state.voice_processor = processor
     app.include_router(voice_router)
-    app.dependency_overrides[current_tenant] = lambda: Tenant(db=db, user_id=active_user["id"])
+    from api.routes import router as core_router
+    app.include_router(core_router)
+    def _tenant():
+        db.active_uid = active_user["id"]
+        return Tenant(db=db, user_id=active_user["id"])
+
+    app.dependency_overrides[current_tenant] = _tenant
     return TestClient(app)
 
 
@@ -206,6 +214,13 @@ def test_voice_rejects_too_long_wrong_type_empty_url_oversize_and_unverifiable_w
 
     # Real WAV 35s with lying meta=4s -> rejected server-side
     assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta(4_000)}, files={"file": ("long.wav", _make_wav(35.0), "audio/wav")}).status_code == 422
+
+    # Lying WAV header claiming 1 s while carrying 40 s of PCM payload -> rejected server-side
+    lying_wav = _make_wav(1.0, sample_rate=1000) + (b"\x00\x00" * 40_000)
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta(1_000)}, files={"file": ("lying.wav", lying_wav, "audio/wav")}).status_code == 422
+
+    # Plain text disguised as audio/wav -> 422 (NOT 503)
+    assert client.post("/captures/voice", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _meta()}, files={"file": ("fake.wav", b"not a wav file", "audio/wav")}).status_code == 422
 
     # Missing decoder (`av` absent) for WebM -> fails closed (503), never accepts unknown duration
     monkeypatch.setitem(sys.modules, "av", None)
@@ -366,9 +381,13 @@ def test_voice_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
 
         before = client.get("/safe-to-spend", headers=auth).json()["safe_today_paise"]
 
-        # Retry succeeds -> draft appears in GET /drafts
+        # Retry succeeds -> draft appears in GET /drafts and GET /captures/{id} works via Store.status()
         r2 = client.post("/captures/voice", headers={**auth, "Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("v.wav", _WAV_1S, "audio/wav")})
         assert r2.status_code == 202
+        cid = r2.json()["capture_id"]
+        assert client.get(f"/captures/{cid}", headers=auth).status_code == 200
+        other = client.post("/demo/session").json()["token"]
+        assert client.get(f"/captures/{cid}", headers={"Authorization": f"Bearer {other}"}).status_code == 404
         draft = r2.json()["results"][0]["draft"]
         dr = client.get("/drafts", headers=auth)
         assert dr.status_code == 200

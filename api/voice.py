@@ -16,6 +16,7 @@ Security & privacy invariants:
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from hashlib import sha256
 import io
 import json
@@ -126,14 +127,23 @@ def _probe_audio_duration_s(audio_bytes: bytes, base_mime: str) -> float:
     Uses WAV header inspection natively (zero extra deps) and bounded frame
     decoding via PyAV (`av`) for container formats (webm, mp4, ogg, mp3).
     """
-    if base_mime in ("audio/wav", "audio/x-wav") and audio_bytes.startswith(b"RIFF"):
+    if base_mime in ("audio/wav", "audio/x-wav"):
+        if not audio_bytes.startswith(b"RIFF"):
+            raise ApiError(422, "VALIDATION", "File content is not a valid WAV audio file")
         try:
             with wave.open(io.BytesIO(audio_bytes), "rb") as wf:
                 rate = wf.getframerate()
                 frames = wf.getnframes()
-                if rate <= 0 or frames <= 0:
+                channels = wf.getnchannels()
+                sampwidth = wf.getsampwidth()
+                if rate <= 0 or frames <= 0 or channels <= 0 or sampwidth <= 0:
                     raise ApiError(422, "VALIDATION", "Invalid or empty WAV audio")
-                return frames / float(rate)
+                header_s = frames / float(rate)
+                bytes_per_sec = float(rate * channels * sampwidth)
+                # Guard against lying WAV headers claiming 1 s while carrying 40 s of PCM payload.
+                payload_bytes = max(0, len(audio_bytes) - 44)
+                payload_s = payload_bytes / bytes_per_sec
+                return max(header_s, payload_s)
         except ApiError:
             raise
         except wave.Error as exc:
@@ -428,6 +438,9 @@ async def capture_voice(
         raise ApiError(422, "VALIDATION", "Invalid voice capture metadata")
     if meta_obj.duration_ms > VOICE_MAX_MS:
         raise ApiError(422, "VALIDATION", "Audio duration exceeds 30 seconds")
+    now_utc = datetime.now(UTC)
+    if meta_obj.recorded_at > now_utc:
+        meta_obj = meta_obj.model_copy(update={"recorded_at": now_utc})
 
     audio_bytes = await file.read(VOICE_MAX_BYTES + 1)
     if len(audio_bytes) > VOICE_MAX_BYTES:
@@ -443,15 +456,3 @@ async def capture_voice(
         audio_bytes=audio_bytes,
         content_type=file.content_type or "",
     )
-
-
-@voice_router.get("/captures/{capture_id}", response_model=m.CaptureStatus)
-def get_capture_status(t: Session, capture_id: UUID):
-    """Owner-scoped capture status lookup (404 for missing or another user's capture)."""
-    row = t.db.execute(
-        "SELECT result FROM captures WHERE id=%s AND user_id=%s",
-        (capture_id, t.user_id),
-    ).fetchone()
-    if row is None or row[0] is None:
-        raise ApiError(404, "NOT_FOUND", "Capture not found")
-    return row[0]
