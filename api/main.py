@@ -1,0 +1,37 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from .db import Settings, migrate
+from .errors import register_errors
+from .routes import router
+
+
+def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
+    settings = settings or Settings.from_env()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        migrate(settings)
+        yield
+
+    app = FastAPI(title="BachatBol", lifespan=lifespan)
+    app.state.settings = settings
+    register_errors(app)
+
+    @app.get("/health")
+    def health():
+        with settings.connect() as db:
+            db.execute("SELECT 1")
+        return {"status": "ok"}
+
+    app.include_router(router)
+    if configure:
+        configure(app)
+    # Mount last so web files never shadow registered endpoints.
+    if settings.static_dir:
+        app.mount(
+            "/", StaticFiles(directory=settings.static_dir, html=True), name="web"
+        )
+    return app
