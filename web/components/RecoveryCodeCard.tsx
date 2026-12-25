@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { Lang } from "@/lib/copy";
 import { formatRecoveryCode, rt, type RecoveryCodeResponse } from "@/lib/recovery";
@@ -24,25 +24,29 @@ export function RecoveryCodeCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copyState, setCopyState] = useState<"idle" | "ok" | "fail">("idle");
+  const fetchedRef = useRef(false);
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   useEffect(() => {
     if (initialCode) {
       setCode(initialCode);
       return;
     }
-    if (!autoFetch) return;
+    if (!autoFetch || fetchedRef.current) return;
+    fetchedRef.current = true;
     let active = true;
     setBusy(true);
     setError(null);
     void api<RecoveryCodeResponse>("/account/recovery-code", {
       method: "POST",
-      lang,
+      lang: langRef.current,
     })
       .then((res) => {
         if (active) setCode(res.recovery_code);
       })
       .catch(() => {
-        if (active) setError(rt(lang, "errorGeneric"));
+        if (active) setError(rt(langRef.current, "errorGeneric"));
       })
       .finally(() => {
         if (active) setBusy(false);
@@ -50,7 +54,7 @@ export function RecoveryCodeCard({
     return () => {
       active = false;
     };
-  }, [autoFetch, initialCode, lang]);
+  }, [autoFetch, initialCode]);
 
   async function copyCode() {
     if (!code) return;
