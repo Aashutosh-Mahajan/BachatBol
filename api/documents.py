@@ -402,13 +402,16 @@ def _process_upload(
 
     draft_items_for_ledger: list[tuple[UUID, dict[str, Any], dict[str, Any]]] = []
 
-    def _alert_for_item(item: dict[str, Any]) -> dict[str, Any]:
+    def _alert_for_item(item: dict[str, Any]) -> Optional[dict[str, Any]]:
         prop = item["draft"]["proposed"]
+        amt = prop.get("amount_paise")
+        if amt is None:
+            # No fake alert for blank/unproven-amount drafts; services.confirm supports alert=None.
+            return None
         ev_iso = prop.get("event_time") or datetime.now(UTC).isoformat()
         ev_dt = datetime.fromisoformat(ev_iso.replace("Z", "+00:00"))
         now_dt = datetime.now(UTC)
-        amt = prop.get("amount_paise")
-        fields = dict(
+        return m.CaptureNotification(
             device_id=t.user_id,
             source_app=f"doc.{kind}",
             source_kind="bank_app" if kind == "statement" else "upi_app",
@@ -430,11 +433,7 @@ def _process_upload(
             fingerprint=f"doc:{fp[:16]}:{item['draft']['id']}",
             confidence=0.6,
             parser_version="documents-1",
-        )
-        if amt is not None:
-            return m.CaptureNotification(**fields).model_dump(mode="json")
-        # Unproven/blank amount draft: construct without triggering non-null INR check.
-        return m.CaptureNotification.model_construct(**fields).model_dump(mode="json")
+        ).model_dump(mode="json")
 
     if parsed.drafts:
         for d in parsed.drafts:
@@ -481,10 +480,21 @@ def _process_upload(
         for draft_id, draft_dict, alert_dict in draft_items_for_ledger:
             ledger_drafts.append(draft_dict)
             draft_captures[str(draft_id)] = str(draft_id)
-            alerts[str(draft_id)] = alert_dict
+            if alert_dict is not None:
+                alerts[str(draft_id)] = alert_dict
         snapshot["drafts"] = ledger_drafts
         snapshot["draft_captures"] = draft_captures
         snapshot["alerts"] = alerts
+        # Validate snapshot against services.Ledger before writing so a bad snapshot can never be stored.
+        try:
+            import services
+            to_check = dict(snapshot)
+            to_check.setdefault("profile", Store(t).profile().model_dump(mode="json"))
+            to_check.setdefault("is_demo", False)
+            to_check.setdefault("version", 0)
+            services.Ledger.model_validate(to_check)
+        except ModuleNotFoundError:
+            pass
         t.db.execute(
             "UPDATE accounts SET ledger_snapshot=%s WHERE user_id=%s",
             (Jsonb(snapshot), t.user_id),

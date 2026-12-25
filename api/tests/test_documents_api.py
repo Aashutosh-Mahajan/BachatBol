@@ -48,6 +48,30 @@ class _FakeDocDB:
     def commit(self) -> None:
         self.committed += 1
 
+    def cursor(self, row_factory=None):
+        db = self
+
+        class _Cur:
+            def execute(self, sql, params=()):
+                return _FakeResult({
+                    "language": "en-IN",
+                    "balance_paise": 3_000_000,
+                    "balance_as_of": datetime.now(timezone.utc),
+                    "next_income_date": None,
+                    "next_income_paise": None,
+                    "income_confirmed": False,
+                    "buffer_paise": 0,
+                    "daily_essentials_paise": 40_000,
+                })
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        return _Cur()
+
     def execute(self, sql: str, params=()):
         s = " ".join(sql.split())
         if "set_config('app.user_id'" in s:
@@ -330,7 +354,7 @@ def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
         assert dr.status_code == 200
         assert any(d["id"] == draft_id for d in dr.json()["items"])
 
-        # Confirming the draft creates a real transaction
+        # Confirming the draft creates a real transaction (CaptureManual has no original_* fields)
         rcf = client.post(
             f"/drafts/{draft_id}/confirm",
             headers={**auth, "Idempotency-Key": str(uuid4()), "If-Match": "1"},
@@ -339,12 +363,9 @@ def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
                     "txn_type": "spend",
                     "direction": "debit",
                     "amount_paise": 25000,
-                    "original_amount_minor": None,
-                    "original_currency": None,
                     "merchant": "Asha Cafe",
                     "category": "food",
                     "essential": False,
-                    "account_last4": None,
                     "event_time": body["results"][0]["draft"]["proposed"]["event_time"],
                 },
                 "merge_into": None,
@@ -352,6 +373,41 @@ def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
         )
         assert rcf.status_code == 200
         assert rcf.json()["transaction"] is not None
+
+        # Pending, failed, and two different totals -> safe-to-spend stays 200 & confirm with typed amount works
+        for label, ocr_text in (
+            ("pending", "Paid to Cafe\nRs 250.00\nPayment pending"),
+            ("failed", "Paid to Cafe\nRs 250.00\nPayment failed"),
+            ("two_totals", "Chai Corner\nTotal Rs 200\nTotal Rs 300"),
+        ):
+            app.state.document_provider = _FakeProvider(ocr_text)
+            rp = client.post(
+                "/captures/image",
+                headers={**auth, "Idempotency-Key": str(uuid4())},
+                data={"meta": meta},
+                files={"file": (f"{label}.png", _FAKE_PNG + label.encode(), "image/png")},
+            )
+            assert rp.status_code == 202, label
+            assert client.get("/safe-to-spend", headers=auth).status_code == 200, label
+            p_draft = rp.json()["results"][0]["draft"]
+            assert p_draft["proposed"]["amount_paise"] is None, label
+            rc2 = client.post(
+                f"/drafts/{p_draft['id']}/confirm",
+                headers={**auth, "Idempotency-Key": str(uuid4()), "If-Match": "1"},
+                json={
+                    "final": {
+                        "txn_type": "spend",
+                        "direction": "debit",
+                        "amount_paise": 10000,
+                        "merchant": "Cafe",
+                        "category": "food",
+                        "essential": False,
+                        "event_time": p_draft["proposed"]["event_time"],
+                    },
+                    "merge_into": None,
+                },
+            )
+            assert rc2.status_code == 200, label
 
         # Same key again returns same answer without calling provider again
         r3 = client.post("/captures/image", headers={**auth, "Idempotency-Key": idem}, data={"meta": meta}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
