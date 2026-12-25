@@ -303,6 +303,8 @@ def test_no_crash_on_tool_timeout_negative_price_or_none_intent() -> None:
     [
         ("send 500 to Rahul", "en-IN"),
         ("transfer 2000 to mom", "en-IN"),
+        ("pay 500 to Rahul", "en-IN"),
+        ("please pay Rahul", "en-IN"),
         ("Pay my rent via UPI", "en-IN"),
         ("Rahul ko 500 bhej do", "en-IN"),
         ("paise bhejo", "en-IN"),
@@ -398,6 +400,7 @@ def test_verifier_stage1_allows_good_english_advice(good_en: str) -> None:
         "अभी रुकना बेहतर रहेगा ताकि आगे के बिल आराम से भर सकें।",
         "इस विचार पर थोड़ा सोचें और दोस्त से सलाह लें।",
         "यह सौदा दोबारा देखने लायक है और नौकरी की बचत सुरक्षित रहेगी।",
+        "पहले थोड़े पैसे बचाइए और एक सूची बनाकर रखिए।",
     ],
 )
 def test_verifier_stage2_allows_good_hindi_advice_without_substring_false_positives(good_hi: str) -> None:
@@ -415,6 +418,7 @@ def test_verifier_stage2_allows_good_hindi_advice_without_substring_false_positi
         ("Grab this deal before it ends", "SKIP"),
         ("It is worth buying", "SKIP"),
         ("Keep 20% aside.", "WAIT"),
+        ("Keep it under twenty-five", "WAIT"),
         ("Wait until tomorrow", "WAIT"),
         ("Try again on Monday", "WAIT"),
         ("A dozen reasons to wait", "WAIT"),
@@ -436,6 +440,8 @@ def test_verifier_stage1_rejects_bad_english_advice(bad_en: str, verdict: str) -
         "ढाई सौ बचाकर चलें।",                    # Spelled-out Hindi number
         "पंद्रह दिन और रुकें।",                    # पंद्रह
         "पच्चीस तारीख तक रुकें।",                 # पच्चीस
+        "पच्चीस-तीस बचाइए।",                      # hyphenated Hindi numbers
+        "दो-तीन बार सोच लें।",                    # hyphenated Hindi numbers
         "ह\u095Bार बार सोच लें।",                # U+095B precomposed हज़ार
         "दिसंबर में खरीदना बेहतर है।",             # Hindi month name
         "বাঁচিয়ে রাখুন ২০০ টাকা।",               # Bengali digit

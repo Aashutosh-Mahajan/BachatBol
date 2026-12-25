@@ -20,7 +20,7 @@ import unicodedata
 # Languages with a maintained number/date word list for Stage 2 verification.
 SUPPORTED_ADVICE_LANGUAGES: frozenset[str] = frozenset({"en-IN", "hi-IN"})
 
-_SPLIT_RE = re.compile(r"[\s।,.;:!?()\[\]{}\"'/\\–—|]+")
+_SPLIT_RE = re.compile(r"[\s।,.;:!?()\[\]{}\"'/\\–—\-|]+")
 _PLACEHOLDER_RE = re.compile(r"\{[^{}]*\}")
 _PERCENT_SYMBOL_RE = re.compile(r"%")
 _CURRENCY_SYMBOL_RE = re.compile(r"₹")
@@ -53,7 +53,7 @@ def _nfc_set(words: list[str]) -> frozenset[str]:
 
 
 _HI_CURRENCY_WORDS = _nfc_set([
-    "रुपये", "रुपया", "रुपए", "पैसे", "पैसा", "प्रतिशत", "फ़ीसदी", "फीसदी",
+    "रुपये", "रुपया", "रुपए", "प्रतिशत", "फ़ीसदी", "फीसदी",
 ])
 _HI_DATE_WORDS = _nfc_set([
     "जनवरी", "फ़रवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून",
@@ -62,7 +62,7 @@ _HI_DATE_WORDS = _nfc_set([
     "कल", "परसों", "परसो",
 ])
 _HI_NUMBER_WORDS = _nfc_set([
-    "शून्य", "एक", "दो", "तीन", "चार", "पाँच", "पांच", "छह", "सात", "आठ", "नौ", "दस",
+    "शून्य", "दो", "तीन", "चार", "पाँच", "पांच", "छह", "सात", "आठ", "नौ", "दस",
     "ग्यारह", "बारह", "तेरह", "चौदह", "पंद्रह", "सोलह", "सत्रह", "अठारह", "उन्नीस",
     "बीस", "पच्चीस", "तीस", "पैंतीस", "चालीस", "पचास", "साठ", "सत्तर", "अस्सी", "नब्बे",
     "सौ", "ढाई", "डेढ़", "डेढ", "हज़ार", "हजार", "लाख", "करोड़", "करोड", "आधा", "आधे", "दर्जन",
