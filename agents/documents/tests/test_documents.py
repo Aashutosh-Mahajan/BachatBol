@@ -273,6 +273,8 @@ def test_lead_final_checks_first_dcb_row_non_completed_and_hindi_shot() -> None:
     # 2) Additional non-completed phrases leave amount empty
     for phrase in (
         "Payment is processing ₹500",
+        "Payment not completed ₹500",
+        "Payment awaiting approval ₹500",
         "Payment could not be completed ₹500",
         "Bank could not credit ₹500",
         "Total Outstanding ₹500",
@@ -283,6 +285,12 @@ def test_lead_final_checks_first_dcb_row_non_completed_and_hindi_shot() -> None:
         rs = parse_screenshot_text(phrase)
         assert rr.status != "ok" and rr.drafts == [], phrase
         assert rs.status != "ok" and rs.drafts == [], phrase
+
+    # Conflicting Cr marker vs debit balance delta -> review, empty
+    conflict = "Opening Balance 2,000.00\n25/12/2026 Cafe Cr 637.00 1,363.00"
+    r_conf = parse_statement_text(conflict)
+    assert r_conf.status == "review"
+    assert r_conf.drafts == []
 
     # 3) Normal Hindi paid screenshot suggests Rs 80 in review
     hi_shot = "भुगतान सफल\n₹80\nचाय वाला"

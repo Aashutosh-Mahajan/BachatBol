@@ -115,7 +115,7 @@ _CHANGE_LABEL_RE = re.compile(r"\b(?:change(?:\s+due|\s+returned)?)\b", re.IGNOR
 _AMOUNT_PAID_LABEL_RE = re.compile(r"\b(?:amount\s+paid|cash\s+paid|paid\s+amount)\b", re.IGNORECASE)
 _NON_COMPLETED_WORDS_RE = re.compile(
     r"\b(?:unpaid|not\s+successful|not\s+paid|failed|declined|reversed|unsuccessful|"
-    r"cancelled|canceled|pending|processing|could\s+not\s+be\s+completed|could\s+not\s+credit|"
+    r"cancelled|canceled|pending|processing|awaiting|not\s+completed|could\s+not\s+be\s+completed|could\s+not\s+credit|"
     r"outstanding|credit\s+note|cash\s+on\s+delivery|scheduled|autopay\s+set\s+up|request(?:ed|ing)?|"
     r"returned|quotation|quote|estimate|proforma|amount\s+due|minimum\s+amount\s+due|"
     r"balance\s+due|part\s+paid|partial|advance\s+paid|loan|offer(?:s)?|claim|congratulations)\b|"
@@ -697,6 +697,14 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
                 continue
             if amount_paise is None or direction is None or amount_paise <= 0:
                 out_warnings.append("unproven_statement_row")
+                continue
+
+            # Reject rows where an explicit Dr/Cr marker contradicts the balance arithmetic.
+            text_dir = _row_direction_from_text(row)
+            if text_dir is not None and text_dir != direction:
+                out_warnings.append("unproven_statement_row")
+                if new_balance is not None:
+                    prev_bal = new_balance
                 continue
 
             if new_balance is not None:
