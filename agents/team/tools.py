@@ -238,15 +238,15 @@ def invoke_team_tool(
             else None
         )
         # Only pass a purchase comparison when code verified the price in the question.
+        # Drop unchecked purchase_date from the model.
         code_price = extract_price_from_question(question) if item_opt else None
-        date_opt = args.get("purchase_date") if isinstance(args.get("purchase_date"), str) else None
         if item_opt and code_price is not None:
             return "forecast", backend.get_forecast(
                 user_id,
                 lang=lang,
                 item=item_opt,
                 price_paise=code_price,
-                purchase_date=date_opt,
+                purchase_date=None,
             )
         return "forecast", backend.get_forecast(user_id, lang=lang)
 

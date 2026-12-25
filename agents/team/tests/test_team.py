@@ -596,3 +596,81 @@ def test_extract_price_from_question_review_matrix(question: str, expected_paise
 
     assert extract_price_from_question(question) == expected_paise
     assert not question_mentions_essential("this is not essential")
+
+
+def test_buying_fallback_no_consent_105b_down_and_prism_down() -> None:
+    backend = FakeTeamBackend()
+
+    # No consent -> still runs check_affordability when price is in question
+    ev_nc = list(run_agent_team(
+        user_id="u1",
+        question="Can I buy a phone for Rs 25,000?",
+        language="en-IN",
+        backend=backend,
+        sarvam=None,
+        consent_flags={"sarvam_text": False},
+    ))
+    ans_nc = _assert_valid_trace(ev_nc)
+    assert ans_nc.affordability is not None
+    assert ans_nc.reduced_reason == "CONSENT_REQUIRED"
+
+    # Hindi buying question with no consent
+    ev_hi = list(run_agent_team(
+        user_id="u1",
+        question="क्या मैं 25,000 रुपये का फोन खरीद सकता हूँ?",
+        language="hi-IN",
+        backend=backend,
+        sarvam=None,
+        consent_flags={"sarvam_text": False},
+    ))
+    ans_hi = _assert_valid_trace(ev_hi)
+    assert ans_hi.affordability is not None
+
+    # Prism chose affordability at 0.95, 105B returns 503 -> still runs check_affordability
+    def handler_105b_down(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={"answers": {"intent": {"probabilities": {"affordability": 0.95}}}})
+        return httpx.Response(503, json={"message": "down"})
+
+    with _make_sarvam_client(handler_105b_down) as client:
+        ev_105b = list(run_agent_team(
+            user_id="u1",
+            question="Can I buy a phone for Rs 25,000?",
+            language="en-IN",
+            backend=backend,
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    ans_105b = _assert_valid_trace(ev_105b)
+    assert ans_105b.affordability is not None
+    assert ans_105b.reduced_reason == "SARVAM_UNAVAILABLE"
+
+    # Prism down -> still runs check_affordability via keyword fallback
+    def handler_prism_down(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={"message": "down"})
+
+    with _make_sarvam_client(handler_prism_down) as client:
+        ev_prism = list(run_agent_team(
+            user_id="u1",
+            question="Can I buy a phone for Rs 25,000?",
+            language="en-IN",
+            backend=backend,
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    ans_prism = _assert_valid_trace(ev_prism)
+    assert ans_prism.affordability is not None
+    assert ans_prism.reduced_reason == "SARVAM_UNAVAILABLE"
+
+    # Buying question without price -> asks (clarify), never calls safe-to-spend silently
+    ev_ask = list(run_agent_team(
+        user_id="u1",
+        question="Can I buy a phone?",
+        language="en-IN",
+        backend=backend,
+        sarvam=None,
+        consent_flags={"sarvam_text": False},
+    ))
+    ans_ask = _assert_valid_trace(ev_ask)
+    assert ans_ask.kind == "clarify"
+    assert ans_ask.affordability is None

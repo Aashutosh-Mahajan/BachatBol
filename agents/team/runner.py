@@ -37,7 +37,12 @@ from contracts.models import (
 )
 
 from .state import ReducedReason, TeamBackend
-from .tools import ALLOWED_TEAM_TOOLS, READ_ONLY_TOOL_SCHEMAS, invoke_team_tool
+from .tools import (
+    ALLOWED_TEAM_TOOLS,
+    READ_ONLY_TOOL_SCHEMAS,
+    extract_price_from_question,
+    invoke_team_tool,
+)
 
 PRISM_ROUTES = ["safe_to_spend", "affordability", "forecast", "leaks", "multi"]
 MAX_PLANNED_TOOL_CALLS = 4
@@ -117,9 +122,21 @@ def _extract_chat_content(response: dict[str, Any]) -> Optional[str]:
     return None
 
 
+_BUYING_QUESTION_RE = re.compile(
+    r"\b(?:buy|purchase|afford|worth\s+buying|kharid|khareed|lun|lena)\b|खरीद|लूँ",
+    re.IGNORECASE,
+)
+
+
 def _keyword_fallback_tools(question: str) -> list[tuple[str, dict[str, Any]]]:
     lower = question.lower()
     planned: list[tuple[str, dict[str, Any]]] = []
+    price = extract_price_from_question(question)
+    is_buying = bool(_BUYING_QUESTION_RE.search(question))
+    if price is not None and is_buying:
+        planned.append(("check_affordability", {"item": "item"}))
+    elif is_buying and price is None:
+        return []
     if any(w in lower for w in ("forecast", "next month", "30 day", "upcoming", "future", "पूर्वानुमान", "आगे")):
         planned.append(("get_forecast", {}))
     if any(w in lower for w in ("leak", "subscription", "autopay", "repeat", "fee", "रिसाव")):
@@ -308,7 +325,10 @@ def run_agent_team(
                 yield ended("planner", "sarvam-105b", "failed", "Tool planning unavailable", t0_l)
 
         if not planned_tools:
-            if prism_route == "forecast":
+            if prism_route == "affordability":
+                price = extract_price_from_question(question)
+                planned_tools = [("check_affordability", {"item": "item"})] if price is not None else []
+            elif prism_route == "forecast":
                 planned_tools = [("get_forecast", {})]
             elif prism_route == "leaks":
                 planned_tools = [("get_leaks", {})]
