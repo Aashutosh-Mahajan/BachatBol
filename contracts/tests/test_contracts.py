@@ -1,0 +1,58 @@
+"""Run from the repo root: python -m pytest contracts"""
+import json
+import re
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from contracts import models
+from contracts.export import OUT, schema_text
+
+ROOT = Path(__file__).parents[1]
+VALID = sorted((ROOT / "examples/valid").glob("*.json"))
+INVALID = sorted((ROOT / "examples/invalid").glob("*.json"))
+WIRE = {m.__name__: m for m in models.WIRE_MODELS}
+SENTENCES = json.loads((ROOT / "sentences.json").read_text(encoding="utf-8"))
+
+
+def model_for(path: Path):
+    return WIRE[path.name.split(".")[0]]
+
+
+@pytest.mark.parametrize("path", VALID, ids=lambda p: p.stem)
+def test_valid(path):
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    parsed = model_for(path).model_validate_json(json.dumps(raw))
+    # What the server sends back must pass its own contract.
+    model_for(path).model_validate_json(parsed.model_dump_json())
+
+
+@pytest.mark.parametrize("path", INVALID, ids=lambda p: p.stem)
+def test_invalid(path):
+    with pytest.raises(ValidationError):
+        model_for(path).model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def test_every_model_has_both_kinds():
+    for paths in (VALID, INVALID):
+        assert {p.name.split(".")[0] for p in paths} == set(WIRE)
+
+
+def test_schema_is_current():
+    assert (OUT / "schema.json").read_text(encoding="utf-8") == schema_text()
+
+
+def test_every_error_code_has_a_status():
+    codes = models.ErrorBody.model_fields["code"].annotation.__args__
+    assert set(codes) == set(models.HTTP_STATUS)
+
+
+@pytest.mark.parametrize("key", SENTENCES["sentences"])
+def test_sentence(key):
+    entry = SENTENCES["sentences"][key]
+    assert set(entry["fields"].values()) <= {"money", "date", "text"}
+    for language in SENTENCES["languages"]:
+        text = entry[language]
+        assert set(re.findall(r"{(\w+)}", text)) == set(entry["fields"]), language
+        assert not re.search(r"\d", text), "numbers come only from fields"

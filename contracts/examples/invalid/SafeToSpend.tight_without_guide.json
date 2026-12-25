@@ -1,0 +1,38 @@
+{
+  "status": "ok",
+  "home_state": "tight_month",
+  "message_text": "You are ₹3,000 short for essentials. Try to keep to about ₹250 a day until payday.",
+  "missing": [],
+  "safe_today_paise": 0,
+  "pool_paise": 500000,
+  "shortfall_paise": 0,
+  "lines": [
+    {
+      "key": "balance",
+      "amount_paise": 800000
+    },
+    {
+      "key": "bills_due",
+      "amount_paise": -200000
+    },
+    {
+      "key": "goal_set_aside",
+      "amount_paise": 0
+    },
+    {
+      "key": "buffer",
+      "amount_paise": -100000
+    }
+  ],
+  "spent_today_paise": 0,
+  "days_left": 20,
+  "next_income_date": "2027-01-15",
+  "essentials_set_aside_paise": 800000,
+  "essentials_shortfall_paise": 300000,
+  "essential_limit_today_paise": 25000,
+  "daily_guide_paise": null,
+  "as_of": "2026-12-26T09:15:00+05:30",
+  "balance_age_minutes": 0,
+  "is_stale": false,
+  "ledger_version": 12
+}

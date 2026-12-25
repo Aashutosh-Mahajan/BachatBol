@@ -1,0 +1,10 @@
+{
+  "txn_type": "spend",
+  "direction": "debit",
+  "amount_paise": 9000,
+  "merchant": "Auto",
+  "category": "travel",
+  "essential": false,
+  "account_last4": null,
+  "event_time": "2026-12-26T09:15:00+05:30"
+}

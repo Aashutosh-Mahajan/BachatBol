@@ -1,0 +1,38 @@
+{
+  "status": "ok",
+  "home_state": "normal",
+  "message_text": "You can safely spend ₹1,000 today.",
+  "missing": [],
+  "safe_today_paise": 100000,
+  "pool_paise": 3000000,
+  "shortfall_paise": 0,
+  "lines": [
+    {
+      "key": "balance",
+      "amount_paise": 4500000
+    },
+    {
+      "key": "bills_due",
+      "amount_paise": -1000000
+    },
+    {
+      "key": "goal_set_aside",
+      "amount_paise": -300000
+    },
+    {
+      "key": "buffer",
+      "amount_paise": -200000
+    }
+  ],
+  "spent_today_paise": 0,
+  "days_left": 30,
+  "next_income_date": "2027-01-25",
+  "essentials_set_aside_paise": 1200000,
+  "essentials_shortfall_paise": 0,
+  "essential_limit_today_paise": 40000,
+  "daily_guide_paise": null,
+  "as_of": "2026-12-26T09:15:00+05:30",
+  "balance_age_minutes": 0,
+  "is_stale": false,
+  "ledger_version": 12
+}

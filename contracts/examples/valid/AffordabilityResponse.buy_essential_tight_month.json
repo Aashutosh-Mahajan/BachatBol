@@ -1,0 +1,33 @@
+{
+  "verdict_id": "00000000-0000-4000-8000-000000000022",
+  "verdict": "BUY",
+  "wait_until": null,
+  "wait_is_estimate": false,
+  "reason_code": "within_essential_limit",
+  "missing": [],
+  "essential": true,
+  "price_paise": 25000,
+  "safe_today_paise": 0,
+  "safe_today_after_paise": 0,
+  "essentials_set_aside_paise": 800000,
+  "essential_limit_today_paise": 25000,
+  "left_after_paise": 0,
+  "lines": [
+    {
+      "key": "essential_limit",
+      "amount_paise": 25000
+    },
+    {
+      "key": "price",
+      "amount_paise": -25000
+    }
+  ],
+  "caution": false,
+  "reply_text": "हाँ, ले लीजिए। राशन की कीमत ₹250 है, जो आज के ज़रूरी खर्च में आती है।",
+  "coach_text": null,
+  "verify_status": "fallback",
+  "as_of": "2026-12-26T09:15:00+05:30",
+  "balance_age_minutes": 0,
+  "is_stale": false,
+  "ledger_version": 12
+}

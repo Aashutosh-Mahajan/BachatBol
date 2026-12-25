@@ -1,0 +1,23 @@
+{
+  "status": "need_info",
+  "home_state": "need_info",
+  "message_text": "When is your next income expected? I need the date before I can answer.",
+  "missing": [
+    "next_income_date"
+  ],
+  "safe_today_paise": 100000,
+  "pool_paise": null,
+  "shortfall_paise": null,
+  "lines": [],
+  "spent_today_paise": null,
+  "days_left": null,
+  "next_income_date": null,
+  "essentials_set_aside_paise": null,
+  "essentials_shortfall_paise": null,
+  "essential_limit_today_paise": null,
+  "daily_guide_paise": null,
+  "as_of": "2026-12-26T09:15:00+05:30",
+  "balance_age_minutes": 0,
+  "is_stale": false,
+  "ledger_version": 12
+}

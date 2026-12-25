@@ -1,0 +1,26 @@
+{
+  "verdict_id": "00000000-0000-4000-8000-000000000027",
+  "verdict": "NEED_INFO",
+  "wait_until": null,
+  "wait_is_estimate": false,
+  "reason_code": "missing_info",
+  "missing": [
+    "balance"
+  ],
+  "essential": false,
+  "price_paise": 200000,
+  "safe_today_paise": null,
+  "safe_today_after_paise": null,
+  "essentials_set_aside_paise": null,
+  "essential_limit_today_paise": null,
+  "left_after_paise": null,
+  "lines": [],
+  "caution": false,
+  "reply_text": "I need your bank balance before I can answer.",
+  "coach_text": null,
+  "verify_status": "fallback",
+  "as_of": null,
+  "balance_age_minutes": null,
+  "is_stale": false,
+  "ledger_version": 12
+}

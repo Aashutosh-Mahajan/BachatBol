@@ -1,0 +1,467 @@
+"""Shared formats for BachatBol. This file is the only source.
+
+JSON Schema and TypeScript types in contracts/generated/ are built from it
+with `python -m contracts.export`. Money is whole paise (int). Times carry an
+offset. Unknown fields are rejected. None means unknown, never zero.
+"""
+from __future__ import annotations
+
+from datetime import date
+from typing import Annotated, Any, Literal, Optional
+from uuid import UUID
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+MAX_PAISE = 2**53 - 1  # largest integer JavaScript reads exactly
+
+Paise = Annotated[int, Field(strict=True, ge=-MAX_PAISE, le=MAX_PAISE)]
+PositivePaise = Annotated[int, Field(strict=True, gt=0, le=MAX_PAISE)]
+NonNegativePaise = Annotated[int, Field(strict=True, ge=0, le=MAX_PAISE)]
+Count = Annotated[int, Field(strict=True, ge=0)]
+Confidence = Annotated[float, Field(ge=0, le=1)]
+Last4 = Annotated[str, Field(pattern=r"^[0-9]{4}$")]
+CurrencyCode = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+ShortText = Annotated[str, Field(min_length=1, max_length=200)]
+
+Language = Literal[
+    "en-IN", "hi-IN", "bn-IN", "ta-IN", "te-IN", "kn-IN",
+    "ml-IN", "mr-IN", "gu-IN", "pa-IN", "od-IN",
+]
+TxnType = Literal[
+    "spend", "refund", "cashback", "income", "self_transfer", "atm",
+    "wallet_topup", "card_bill", "emi", "lending", "unknown",
+]
+Direction = Literal["debit", "credit"]
+TxnStatus = Literal["success", "pending", "failed", "reversed"]
+Category = Literal[
+    "food", "groceries", "travel", "bills", "rent", "shopping", "health",
+    "education", "entertainment", "transfer", "other",
+]
+Source = Literal["notification", "manual", "voice", "image", "statement"]
+MissingField = Literal["balance", "fresh_balance", "next_income_date"]
+VerifyStatus = Literal["pass", "retry_pass", "fallback"]
+
+
+def _when(field: str, values: list[str], then: dict[str, Any], otherwise: dict[str, Any]) -> dict[str, Any]:
+    """JSON Schema if/then/else, so JavaScript enforces the same rule as Python."""
+    return {
+        "if": {"properties": {field: {"enum": values}}},
+        "then": {"properties": then},
+        "else": {"properties": otherwise},
+    }
+
+
+NULL = {"type": "null"}
+NOT_NULL = {"not": {"type": "null"}}
+EMPTY = {"maxItems": 0}
+NOT_EMPTY = {"minItems": 1}
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# ---------- session, profile, consent ----------
+
+class DemoSession(Model):
+    token: str
+    expires_at: AwareDatetime
+    is_demo: Literal[True]
+
+
+class Profile(Model):
+    """What the user tells us. next_income_paise is an estimate, never cash in hand."""
+    language: Language
+    balance_paise: Optional[Paise]
+    balance_as_of: Optional[AwareDatetime]
+    next_income_date: Optional[date]
+    next_income_paise: Optional[PositivePaise]
+    income_confirmed: bool
+    buffer_paise: NonNegativePaise
+    daily_essentials_paise: Optional[NonNegativePaise]
+
+
+class ConsentRequest(Model):
+    purpose: Literal[
+        "notification_capture", "sarvam_voice", "sarvam_image",
+        "sarvam_statement", "sarvam_text",
+    ]
+    granted: bool
+    policy_version: str
+    language: Language
+
+
+# ---------- captures ----------
+
+class CaptureNotification(Model):
+    """Fields parsed on the phone. Raw or masked text is never uploaded."""
+    model_config = ConfigDict(extra="forbid", json_schema_extra={
+        "if": {"properties": {"original_currency": {"type": "null"}}},
+        "then": {"properties": {"amount_paise": NOT_NULL, "original_amount_minor": NULL}},
+        "else": {"properties": {"amount_paise": NULL, "original_amount_minor": NOT_NULL}},
+    })
+    device_id: UUID
+    source_app: ShortText
+    source_kind: Literal["upi_app", "bank_app", "sms_app"]
+    sender: Optional[ShortText]
+    txn_type: TxnType
+    direction: Direction
+    status: TxnStatus
+    amount_paise: Optional[PositivePaise]
+    currency: Literal["INR"]
+    original_amount_minor: Optional[PositivePaise]
+    original_currency: Optional[CurrencyCode]
+    merchant_raw: Optional[ShortText]
+    ref_id: Optional[ShortText]
+    account_last4: Optional[Last4]
+    balance_paise: Optional[Paise]
+    balance_as_of: Optional[AwareDatetime]
+    event_time: AwareDatetime
+    posted_at: AwareDatetime
+    fingerprint: ShortText
+    parser_version: ShortText
+    confidence: Confidence
+
+    @model_validator(mode="after")
+    def _currency(self) -> CaptureNotification:
+        foreign = self.original_currency is not None
+        if (self.amount_paise is None) != foreign or (self.original_amount_minor is not None) != foreign:
+            raise ValueError("use amount_paise for rupees, or original_* for foreign currency")
+        return self
+
+
+class CaptureManual(Model):
+    txn_type: TxnType
+    direction: Direction
+    amount_paise: PositivePaise
+    merchant: Optional[ShortText]
+    category: Optional[Category]
+    essential: bool
+    account_last4: Optional[Last4]
+    event_time: AwareDatetime
+
+
+class CaptureVoiceMeta(Model):
+    duration_ms: Annotated[int, Field(strict=True, gt=0, le=30000)]
+    language_hint: Optional[Language]
+    intent_hint: Literal["expense", "question"]
+    recorded_at: AwareDatetime
+
+
+class CaptureImageMeta(Model):
+    kind: Literal["receipt", "screenshot"]
+    taken_at: Optional[AwareDatetime]
+
+
+class Transaction(Model):
+    id: UUID
+    version: Count
+    txn_type: TxnType
+    direction: Direction
+    status: TxnStatus
+    amount_paise: PositivePaise
+    merchant: Optional[ShortText]
+    category: Optional[Category]
+    essential: bool
+    ref_id: Optional[ShortText]
+    account_last4: Optional[Last4]
+    event_time: AwareDatetime
+    source: Source
+    confidence: Confidence
+    evidence_count: Annotated[int, Field(strict=True, ge=1)]
+    is_demo: bool
+    deleted_at: Optional[AwareDatetime]
+
+
+class Evidence(Model):
+    id: UUID
+    transaction_id: UUID
+    capture_id: UUID
+    source: Source
+    source_app: Optional[ShortText]
+    ref_id: Optional[ShortText]
+    event_time: AwareDatetime
+    confidence: Confidence
+
+
+class TransactionDetail(Model):
+    transaction: Transaction
+    evidence: list[Evidence]
+
+
+class TransactionList(Model):
+    """GET /transactions, and the result of splitting a merged payment."""
+    items: list[Transaction]
+
+
+class DraftProposal(Model):
+    txn_type: TxnType
+    direction: Direction
+    amount_paise: Optional[PositivePaise]
+    original_amount_minor: Optional[PositivePaise]
+    original_currency: Optional[CurrencyCode]
+    merchant: Optional[ShortText]
+    category: Optional[Category]
+    essential: bool
+    account_last4: Optional[Last4]
+    event_time: Optional[AwareDatetime]
+
+
+class Draft(Model):
+    id: UUID
+    version: Count
+    proposed: DraftProposal
+    missing: list[Literal["amount", "merchant", "event_time", "same_or_new"]]
+    reason: Literal[
+        "low_confidence", "possible_duplicate", "conflict",
+        "foreign_currency", "missing_field", "untrusted_sender",
+    ]
+    possible_duplicate_of: Optional[UUID]
+    status: Literal["open", "confirmed", "rejected"]
+
+
+class DraftList(Model):
+    items: list[Draft]
+
+
+class DraftConfirm(Model):
+    """The user's final values. merge_into is set when they say it is the same payment."""
+    final: CaptureManual
+    merge_into: Optional[UUID]
+
+
+_RESULT_RULES = {"allOf": [
+    _when("outcome", ["created", "merged", "updated"], {"transaction": NOT_NULL}, {"transaction": NULL}),
+    _when("outcome", ["review"], {"draft": NOT_NULL}, {"draft": NULL}),
+]}
+
+
+class CaptureResult(Model):
+    """updated: a later alert changed the status of a payment we already have."""
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_RESULT_RULES)
+    capture_id: UUID
+    outcome: Literal["processing", "created", "merged", "updated", "review", "ignored", "failed"]
+    reason: Literal[
+        "high_confidence", "matched_ref", "matched_without_ref", "repost",
+        "status_change", "user_entered", "needs_review", "not_a_payment",
+        "job_running", "unreadable",
+    ]
+    transaction: Optional[Transaction]
+    draft: Optional[Draft]
+    undo_until: Optional[AwareDatetime]
+
+    @model_validator(mode="after")
+    def _shape(self) -> CaptureResult:
+        if (self.transaction is not None) != (self.outcome in ("created", "merged", "updated")):
+            raise ValueError("transaction is set only for created, merged and updated")
+        if (self.draft is not None) != (self.outcome == "review"):
+            raise ValueError("draft is set only for review")
+        return self
+
+
+class CaptureStatus(Model):
+    """GET /captures/{id}. Voice, image and statement captures can hold several payments."""
+    capture_id: UUID
+    state: Literal["processing", "done", "failed"]
+    results: list[CaptureResult]
+
+
+# ---------- money answers ----------
+
+class Line(Model):
+    key: Literal[
+        "balance", "bills_due", "goal_set_aside", "buffer", "unreflected_pending",
+        "pool", "essentials", "safe_today", "essential_limit", "price",
+    ]
+    amount_paise: Paise
+
+
+_SAFE_NUMBERS = ("safe_today_paise", "pool_paise", "shortfall_paise", "spent_today_paise", "days_left")
+
+
+class SafeToSpend(Model):
+    """GET /safe-to-spend?language=hi-IN
+
+    pool = F, essentials_set_aside = L, spare = F - L in plan section 3.
+    The essentials fields are null when the user has not given a daily amount.
+    """
+    model_config = ConfigDict(extra="forbid", json_schema_extra={
+        "x-lines-sum-to": "pool_paise",
+        "allOf": [
+            _when("status", ["ok"],
+                  {"missing": EMPTY, **{f: NOT_NULL for f in _SAFE_NUMBERS}},
+                  {"missing": NOT_EMPTY, "lines": EMPTY, **{f: NULL for f in _SAFE_NUMBERS}}),
+            _when("home_state", ["need_info"],
+                  {"status": {"const": "need_info"}}, {"status": {"const": "ok"}}),
+            _when("home_state", ["tight_month"],
+                  {"essentials_shortfall_paise": {"minimum": 1, "type": "integer"}, "daily_guide_paise": NOT_NULL},
+                  {"daily_guide_paise": NULL}),
+        ],
+    })
+    status: Literal["ok", "need_info"]
+    home_state: Literal["normal", "essentials_covered", "tight_month", "need_info"]
+    message_text: str
+    missing: list[MissingField]
+    safe_today_paise: Optional[NonNegativePaise]
+    pool_paise: Optional[Paise]
+    shortfall_paise: Optional[NonNegativePaise]
+    lines: list[Line]
+    spent_today_paise: Optional[NonNegativePaise]
+    days_left: Optional[Annotated[int, Field(strict=True, ge=1)]]
+    next_income_date: Optional[date]
+    essentials_set_aside_paise: Optional[NonNegativePaise]
+    essentials_shortfall_paise: Optional[NonNegativePaise]
+    essential_limit_today_paise: Optional[NonNegativePaise]
+    daily_guide_paise: Optional[NonNegativePaise]
+    as_of: Optional[AwareDatetime]
+    balance_age_minutes: Optional[Count]
+    is_stale: bool
+    ledger_version: Count
+
+    @model_validator(mode="after")
+    def _shape(self) -> SafeToSpend:
+        numbers = [getattr(self, f) for f in _SAFE_NUMBERS]
+        if self.status == "ok":
+            if self.missing or any(n is None for n in numbers):
+                raise ValueError("ok needs every number and nothing missing")
+            if sum(line.amount_paise for line in self.lines) != self.pool_paise:
+                raise ValueError("lines must sum to pool_paise")
+        elif not self.missing or self.lines or any(n is not None for n in numbers):
+            raise ValueError("need_info names what is missing and shows no number")
+        if (self.home_state == "need_info") != (self.status == "need_info"):
+            raise ValueError("home_state and status disagree")
+        if self.home_state == "tight_month":
+            if not self.essentials_shortfall_paise or self.daily_guide_paise is None:
+                raise ValueError("tight_month needs a shortfall and a daily guide")
+        elif self.daily_guide_paise is not None:
+            raise ValueError("daily_guide_paise is only for tight_month")
+        return self
+
+
+class AffordabilityRequest(Model):
+    item: ShortText
+    price_paise: PositivePaise
+    essential: bool
+    language: Language
+
+
+class AffordabilityResponse(Model):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={
+        "x-lines-sum-to": "left_after_paise",
+        "allOf": [
+            _when("verdict", ["WAIT"], {"wait_until": NOT_NULL}, {"wait_until": NULL, "wait_is_estimate": {"const": False}}),
+            _when("verdict", ["ASK"],
+                  {"missing": NOT_EMPTY, "lines": EMPTY, "left_after_paise": NULL, "safe_today_paise": NULL},
+                  {"missing": EMPTY, "lines": NOT_EMPTY, "left_after_paise": NOT_NULL, "safe_today_paise": NOT_NULL}),
+            _when("verdict", ["BUY"], {"safe_today_after_paise": NOT_NULL}, {"safe_today_after_paise": NULL, "caution": {"const": False}}),
+        ],
+    })
+    verdict_id: UUID
+    verdict: Literal["BUY", "WAIT", "SKIP", "ASK"]
+    wait_until: Optional[date]
+    wait_is_estimate: bool
+    reason_code: Literal[
+        "within_safe_today", "fits_spare_money", "within_essential_limit",
+        "above_safe_today", "fits_next_cycle", "over_free_money",
+        "would_use_essentials", "over_essential_limit", "missing_info",
+    ]
+    missing: list[MissingField]
+    essential: bool
+    price_paise: PositivePaise
+    safe_today_paise: Optional[NonNegativePaise]
+    safe_today_after_paise: Optional[NonNegativePaise]
+    essentials_set_aside_paise: Optional[NonNegativePaise]
+    essential_limit_today_paise: Optional[NonNegativePaise]
+    left_after_paise: Optional[Paise]
+    lines: list[Line]
+    caution: bool
+    reply_text: Annotated[str, Field(min_length=1, max_length=600)]
+    coach_text: Optional[str]
+    verify_status: VerifyStatus
+    as_of: Optional[AwareDatetime]
+    balance_age_minutes: Optional[Count]
+    is_stale: bool
+    ledger_version: Count
+
+    @model_validator(mode="after")
+    def _shape(self) -> AffordabilityResponse:
+        ask = self.verdict == "ASK"
+        if (self.wait_until is not None) != (self.verdict == "WAIT"):
+            raise ValueError("wait_until goes with WAIT only")
+        if self.wait_is_estimate and self.verdict != "WAIT":
+            raise ValueError("wait_is_estimate goes with WAIT only")
+        if bool(self.missing) != ask or bool(self.lines) == ask:
+            raise ValueError("ASK names what is missing and shows no sums; other verdicts show sums")
+        if (self.left_after_paise is None) != ask or (self.safe_today_paise is None) != ask:
+            raise ValueError("ASK shows no numbers; other verdicts must")
+        if not ask and sum(line.amount_paise for line in self.lines) != self.left_after_paise:
+            raise ValueError("lines must sum to left_after_paise")
+        if (self.safe_today_after_paise is not None) != (self.verdict == "BUY"):
+            raise ValueError("safe_today_after_paise goes with BUY only")
+        if self.caution and self.verdict != "BUY":
+            raise ValueError("caution goes with BUY only")
+        return self
+
+
+class SpeechRequest(Model):
+    verdict_id: UUID
+    language: Language
+
+
+class SpeechResponse(Model):
+    """Always 200. When audio fails, text still arrives and audio_error says why."""
+    model_config = ConfigDict(extra="forbid", json_schema_extra={
+        "if": {"properties": {"audio_url": {"type": "null"}}},
+        "then": {"properties": {"audio_error": NOT_NULL, "is_recorded": {"const": False}}},
+        "else": {"properties": {"audio_error": NULL}},
+    })
+    text: Annotated[str, Field(min_length=1, max_length=600)]
+    language: Language
+    audio_url: Optional[str]
+    audio_error: Optional[Literal["SARVAM_UNAVAILABLE", "SPEND_CAP_REACHED", "RATE_LIMITED"]]
+    is_recorded: bool
+    verify_status: VerifyStatus
+
+    @model_validator(mode="after")
+    def _audio(self) -> SpeechResponse:
+        if (self.audio_url is None) != (self.audio_error is not None):
+            raise ValueError("give either audio_url or audio_error")
+        if self.is_recorded and self.audio_url is None:
+            raise ValueError("is_recorded needs audio_url")
+        return self
+
+
+# ---------- errors ----------
+
+class ErrorBody(Model):
+    code: Literal[
+        "VALIDATION", "UNAUTHENTICATED", "CONSENT_REQUIRED", "NOT_FOUND",
+        "IDEMPOTENCY_CONFLICT", "VERSION_CONFLICT", "TOO_LARGE",
+        "RATE_LIMITED", "SPEND_CAP_REACHED", "SARVAM_UNAVAILABLE", "INTERNAL",
+    ]
+    message: str
+    retryable: bool
+    retry_after_s: Optional[Count]
+    details: dict[str, Any]
+    request_id: str
+
+
+class ErrorResponse(Model):
+    error: ErrorBody
+
+
+HTTP_STATUS: dict[str, int] = {
+    "VALIDATION": 422, "UNAUTHENTICATED": 401, "CONSENT_REQUIRED": 403,
+    "NOT_FOUND": 404, "IDEMPOTENCY_CONFLICT": 409, "VERSION_CONFLICT": 409,
+    "TOO_LARGE": 413, "RATE_LIMITED": 429, "SPEND_CAP_REACHED": 429,
+    "SARVAM_UNAVAILABLE": 503, "INTERNAL": 500,
+}
+
+# Everything that crosses the wire on its own. Order is the order in types.ts.
+WIRE_MODELS: tuple[type[Model], ...] = (
+    DemoSession, Profile, ConsentRequest, CaptureNotification, CaptureManual,
+    CaptureVoiceMeta, CaptureImageMeta, CaptureResult, CaptureStatus,
+    TransactionDetail, TransactionList, DraftList, DraftConfirm, SafeToSpend,
+    AffordabilityRequest, AffordabilityResponse, SpeechRequest, SpeechResponse,
+    ErrorResponse,
+)

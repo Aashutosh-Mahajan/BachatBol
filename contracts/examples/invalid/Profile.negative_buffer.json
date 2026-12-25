@@ -1,0 +1,10 @@
+{
+  "language": "hi-IN",
+  "balance_paise": 4500000,
+  "balance_as_of": "2026-12-26T09:15:00+05:30",
+  "next_income_date": "2027-01-25",
+  "next_income_paise": 5000000,
+  "income_confirmed": true,
+  "buffer_paise": -1,
+  "daily_essentials_paise": 40000
+}

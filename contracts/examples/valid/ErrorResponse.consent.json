@@ -1,0 +1,12 @@
+{
+  "error": {
+    "code": "CONSENT_REQUIRED",
+    "message": "Allow voice processing first.",
+    "retryable": false,
+    "retry_after_s": null,
+    "details": {
+      "purpose": "sarvam_voice"
+    },
+    "request_id": "r-1"
+  }
+}

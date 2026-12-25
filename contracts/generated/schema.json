@@ -1,0 +1,2446 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Contracts",
+  "description": "Generated from contracts/models.py. Do not edit.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "DemoSession": {
+      "$ref": "#/$defs/DemoSession"
+    },
+    "Profile": {
+      "$ref": "#/$defs/Profile"
+    },
+    "ConsentRequest": {
+      "$ref": "#/$defs/ConsentRequest"
+    },
+    "CaptureNotification": {
+      "$ref": "#/$defs/CaptureNotification"
+    },
+    "CaptureManual": {
+      "$ref": "#/$defs/CaptureManual"
+    },
+    "CaptureVoiceMeta": {
+      "$ref": "#/$defs/CaptureVoiceMeta"
+    },
+    "CaptureImageMeta": {
+      "$ref": "#/$defs/CaptureImageMeta"
+    },
+    "CaptureResult": {
+      "$ref": "#/$defs/CaptureResult"
+    },
+    "CaptureStatus": {
+      "$ref": "#/$defs/CaptureStatus"
+    },
+    "TransactionDetail": {
+      "$ref": "#/$defs/TransactionDetail"
+    },
+    "TransactionList": {
+      "$ref": "#/$defs/TransactionList"
+    },
+    "DraftList": {
+      "$ref": "#/$defs/DraftList"
+    },
+    "DraftConfirm": {
+      "$ref": "#/$defs/DraftConfirm"
+    },
+    "SafeToSpend": {
+      "$ref": "#/$defs/SafeToSpend"
+    },
+    "AffordabilityRequest": {
+      "$ref": "#/$defs/AffordabilityRequest"
+    },
+    "AffordabilityResponse": {
+      "$ref": "#/$defs/AffordabilityResponse"
+    },
+    "SpeechRequest": {
+      "$ref": "#/$defs/SpeechRequest"
+    },
+    "SpeechResponse": {
+      "$ref": "#/$defs/SpeechResponse"
+    },
+    "ErrorResponse": {
+      "$ref": "#/$defs/ErrorResponse"
+    }
+  },
+  "$defs": {
+    "AffordabilityRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "item": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Item",
+          "type": "string"
+        },
+        "price_paise": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Price Paise",
+          "type": "integer"
+        },
+        "essential": {
+          "title": "Essential",
+          "type": "boolean"
+        },
+        "language": {
+          "enum": [
+            "en-IN",
+            "hi-IN",
+            "bn-IN",
+            "ta-IN",
+            "te-IN",
+            "kn-IN",
+            "ml-IN",
+            "mr-IN",
+            "gu-IN",
+            "pa-IN",
+            "od-IN"
+          ],
+          "title": "Language",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item",
+        "price_paise",
+        "essential",
+        "language"
+      ],
+      "title": "AffordabilityRequest",
+      "type": "object"
+    },
+    "AffordabilityResponse": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "wait_until": {
+                "type": "null"
+              },
+              "wait_is_estimate": {
+                "const": false
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "verdict": {
+                "enum": [
+                  "WAIT"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "wait_until": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        },
+        {
+          "else": {
+            "properties": {
+              "missing": {
+                "maxItems": 0
+              },
+              "lines": {
+                "minItems": 1
+              },
+              "left_after_paise": {
+                "not": {
+                  "type": "null"
+                }
+              },
+              "safe_today_paise": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "verdict": {
+                "enum": [
+                  "ASK"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "missing": {
+                "minItems": 1
+              },
+              "lines": {
+                "maxItems": 0
+              },
+              "left_after_paise": {
+                "type": "null"
+              },
+              "safe_today_paise": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "else": {
+            "properties": {
+              "safe_today_after_paise": {
+                "type": "null"
+              },
+              "caution": {
+                "const": false
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "verdict": {
+                "enum": [
+                  "BUY"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "safe_today_after_paise": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "verdict_id": {
+          "format": "uuid",
+          "title": "Verdict Id",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "BUY",
+            "WAIT",
+            "SKIP",
+            "ASK"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "wait_until": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Wait Until"
+        },
+        "wait_is_estimate": {
+          "title": "Wait Is Estimate",
+          "type": "boolean"
+        },
+        "reason_code": {
+          "enum": [
+            "within_safe_today",
+            "fits_spare_money",
+            "within_essential_limit",
+            "above_safe_today",
+            "fits_next_cycle",
+            "over_free_money",
+            "would_use_essentials",
+            "over_essential_limit",
+            "missing_info"
+          ],
+          "title": "Reason Code",
+          "type": "string"
+        },
+        "missing": {
+          "items": {
+            "enum": [
+              "balance",
+              "fresh_balance",
+              "next_income_date"
+            ],
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "essential": {
+          "title": "Essential",
+          "type": "boolean"
+        },
+        "price_paise": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Price Paise",
+          "type": "integer"
+        },
+        "safe_today_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Safe Today Paise"
+        },
+        "safe_today_after_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Safe Today After Paise"
+        },
+        "essentials_set_aside_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Essentials Set Aside Paise"
+        },
+        "essential_limit_today_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Essential Limit Today Paise"
+        },
+        "left_after_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Left After Paise"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "title": "Lines",
+          "type": "array"
+        },
+        "caution": {
+          "title": "Caution",
+          "type": "boolean"
+        },
+        "reply_text": {
+          "maxLength": 600,
+          "minLength": 1,
+          "title": "Reply Text",
+          "type": "string"
+        },
+        "coach_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Coach Text"
+        },
+        "verify_status": {
+          "enum": [
+            "pass",
+            "retry_pass",
+            "fallback"
+          ],
+          "title": "Verify Status",
+          "type": "string"
+        },
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "As Of"
+        },
+        "balance_age_minutes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balance Age Minutes"
+        },
+        "is_stale": {
+          "title": "Is Stale",
+          "type": "boolean"
+        },
+        "ledger_version": {
+          "minimum": 0,
+          "title": "Ledger Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "verdict_id",
+        "verdict",
+        "wait_until",
+        "wait_is_estimate",
+        "reason_code",
+        "missing",
+        "essential",
+        "price_paise",
+        "safe_today_paise",
+        "safe_today_after_paise",
+        "essentials_set_aside_paise",
+        "essential_limit_today_paise",
+        "left_after_paise",
+        "lines",
+        "caution",
+        "reply_text",
+        "coach_text",
+        "verify_status",
+        "as_of",
+        "balance_age_minutes",
+        "is_stale",
+        "ledger_version"
+      ],
+      "title": "AffordabilityResponse",
+      "type": "object",
+      "x-lines-sum-to": "left_after_paise"
+    },
+    "CaptureImageMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "receipt",
+            "screenshot"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "taken_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Taken At"
+        }
+      },
+      "required": [
+        "kind",
+        "taken_at"
+      ],
+      "title": "CaptureImageMeta",
+      "type": "object"
+    },
+    "CaptureManual": {
+      "additionalProperties": false,
+      "properties": {
+        "txn_type": {
+          "enum": [
+            "spend",
+            "refund",
+            "cashback",
+            "income",
+            "self_transfer",
+            "atm",
+            "wallet_topup",
+            "card_bill",
+            "emi",
+            "lending",
+            "unknown"
+          ],
+          "title": "Txn Type",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "debit",
+            "credit"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "amount_paise": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Amount Paise",
+          "type": "integer"
+        },
+        "merchant": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Merchant"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "food",
+                "groceries",
+                "travel",
+                "bills",
+                "rent",
+                "shopping",
+                "health",
+                "education",
+                "entertainment",
+                "transfer",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Category"
+        },
+        "essential": {
+          "title": "Essential",
+          "type": "boolean"
+        },
+        "account_last4": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Account Last4"
+        },
+        "event_time": {
+          "format": "date-time",
+          "title": "Event Time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "txn_type",
+        "direction",
+        "amount_paise",
+        "merchant",
+        "category",
+        "essential",
+        "account_last4",
+        "event_time"
+      ],
+      "title": "CaptureManual",
+      "type": "object"
+    },
+    "CaptureNotification": {
+      "additionalProperties": false,
+      "description": "Fields parsed on the phone. Raw or masked text is never uploaded.",
+      "else": {
+        "properties": {
+          "amount_paise": {
+            "type": "null"
+          },
+          "original_amount_minor": {
+            "not": {
+              "type": "null"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "original_currency": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "device_id": {
+          "format": "uuid",
+          "title": "Device Id",
+          "type": "string"
+        },
+        "source_app": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Source App",
+          "type": "string"
+        },
+        "source_kind": {
+          "enum": [
+            "upi_app",
+            "bank_app",
+            "sms_app"
+          ],
+          "title": "Source Kind",
+          "type": "string"
+        },
+        "sender": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sender"
+        },
+        "txn_type": {
+          "enum": [
+            "spend",
+            "refund",
+            "cashback",
+            "income",
+            "self_transfer",
+            "atm",
+            "wallet_topup",
+            "card_bill",
+            "emi",
+            "lending",
+            "unknown"
+          ],
+          "title": "Txn Type",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "debit",
+            "credit"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "success",
+            "pending",
+            "failed",
+            "reversed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "amount_paise": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Amount Paise"
+        },
+        "currency": {
+          "const": "INR",
+          "title": "Currency",
+          "type": "string"
+        },
+        "original_amount_minor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Original Amount Minor"
+        },
+        "original_currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Original Currency"
+        },
+        "merchant_raw": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Merchant Raw"
+        },
+        "ref_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ref Id"
+        },
+        "account_last4": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Account Last4"
+        },
+        "balance_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balance Paise"
+        },
+        "balance_as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balance As Of"
+        },
+        "event_time": {
+          "format": "date-time",
+          "title": "Event Time",
+          "type": "string"
+        },
+        "posted_at": {
+          "format": "date-time",
+          "title": "Posted At",
+          "type": "string"
+        },
+        "fingerprint": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "parser_version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Parser Version",
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "device_id",
+        "source_app",
+        "source_kind",
+        "sender",
+        "txn_type",
+        "direction",
+        "status",
+        "amount_paise",
+        "currency",
+        "original_amount_minor",
+        "original_currency",
+        "merchant_raw",
+        "ref_id",
+        "account_last4",
+        "balance_paise",
+        "balance_as_of",
+        "event_time",
+        "posted_at",
+        "fingerprint",
+        "parser_version",
+        "confidence"
+      ],
+      "then": {
+        "properties": {
+          "amount_paise": {
+            "not": {
+              "type": "null"
+            }
+          },
+          "original_amount_minor": {
+            "type": "null"
+          }
+        }
+      },
+      "title": "CaptureNotification",
+      "type": "object"
+    },
+    "CaptureResult": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "transaction": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "created",
+                  "merged",
+                  "updated"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "transaction": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        },
+        {
+          "else": {
+            "properties": {
+              "draft": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "review"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "draft": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "updated: a later alert changed the status of a payment we already have.",
+      "properties": {
+        "capture_id": {
+          "format": "uuid",
+          "title": "Capture Id",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "processing",
+            "created",
+            "merged",
+            "updated",
+            "review",
+            "ignored",
+            "failed"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "high_confidence",
+            "matched_ref",
+            "matched_without_ref",
+            "repost",
+            "status_change",
+            "user_entered",
+            "needs_review",
+            "not_a_payment",
+            "job_running",
+            "unreadable"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "transaction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Transaction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Draft"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "undo_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Undo Until"
+        }
+      },
+      "required": [
+        "capture_id",
+        "outcome",
+        "reason",
+        "transaction",
+        "draft",
+        "undo_until"
+      ],
+      "title": "CaptureResult",
+      "type": "object"
+    },
+    "CaptureStatus": {
+      "additionalProperties": false,
+      "description": "GET /captures/{id}. Voice, image and statement captures can hold several payments.",
+      "properties": {
+        "capture_id": {
+          "format": "uuid",
+          "title": "Capture Id",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "processing",
+            "done",
+            "failed"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/CaptureResult"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "capture_id",
+        "state",
+        "results"
+      ],
+      "title": "CaptureStatus",
+      "type": "object"
+    },
+    "CaptureVoiceMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_ms": {
+          "exclusiveMinimum": 0,
+          "maximum": 30000,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "language_hint": {
+          "anyOf": [
+            {
+              "enum": [
+                "en-IN",
+                "hi-IN",
+                "bn-IN",
+                "ta-IN",
+                "te-IN",
+                "kn-IN",
+                "ml-IN",
+                "mr-IN",
+                "gu-IN",
+                "pa-IN",
+                "od-IN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Language Hint"
+        },
+        "intent_hint": {
+          "enum": [
+            "expense",
+            "question"
+          ],
+          "title": "Intent Hint",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "duration_ms",
+        "language_hint",
+        "intent_hint",
+        "recorded_at"
+      ],
+      "title": "CaptureVoiceMeta",
+      "type": "object"
+    },
+    "ConsentRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "purpose": {
+          "enum": [
+            "notification_capture",
+            "sarvam_voice",
+            "sarvam_image",
+            "sarvam_statement",
+            "sarvam_text"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "granted": {
+          "title": "Granted",
+          "type": "boolean"
+        },
+        "policy_version": {
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "language": {
+          "enum": [
+            "en-IN",
+            "hi-IN",
+            "bn-IN",
+            "ta-IN",
+            "te-IN",
+            "kn-IN",
+            "ml-IN",
+            "mr-IN",
+            "gu-IN",
+            "pa-IN",
+            "od-IN"
+          ],
+          "title": "Language",
+          "type": "string"
+        }
+      },
+      "required": [
+        "purpose",
+        "granted",
+        "policy_version",
+        "language"
+      ],
+      "title": "ConsentRequest",
+      "type": "object"
+    },
+    "DemoSession": {
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "title": "Token",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "is_demo": {
+          "const": true,
+          "title": "Is Demo",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "token",
+        "expires_at",
+        "is_demo"
+      ],
+      "title": "DemoSession",
+      "type": "object"
+    },
+    "Draft": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "proposed": {
+          "$ref": "#/$defs/DraftProposal"
+        },
+        "missing": {
+          "items": {
+            "enum": [
+              "amount",
+              "merchant",
+              "event_time",
+              "same_or_new"
+            ],
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "reason": {
+          "enum": [
+            "low_confidence",
+            "possible_duplicate",
+            "conflict",
+            "foreign_currency",
+            "missing_field",
+            "untrusted_sender"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "possible_duplicate_of": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Possible Duplicate Of"
+        },
+        "status": {
+          "enum": [
+            "open",
+            "confirmed",
+            "rejected"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "proposed",
+        "missing",
+        "reason",
+        "possible_duplicate_of",
+        "status"
+      ],
+      "title": "Draft",
+      "type": "object"
+    },
+    "DraftConfirm": {
+      "additionalProperties": false,
+      "description": "The user's final values. merge_into is set when they say it is the same payment.",
+      "properties": {
+        "final": {
+          "$ref": "#/$defs/CaptureManual"
+        },
+        "merge_into": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Merge Into"
+        }
+      },
+      "required": [
+        "final",
+        "merge_into"
+      ],
+      "title": "DraftConfirm",
+      "type": "object"
+    },
+    "DraftList": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Draft"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "DraftList",
+      "type": "object"
+    },
+    "DraftProposal": {
+      "additionalProperties": false,
+      "properties": {
+        "txn_type": {
+          "enum": [
+            "spend",
+            "refund",
+            "cashback",
+            "income",
+            "self_transfer",
+            "atm",
+            "wallet_topup",
+            "card_bill",
+            "emi",
+            "lending",
+            "unknown"
+          ],
+          "title": "Txn Type",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "debit",
+            "credit"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "amount_paise": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Amount Paise"
+        },
+        "original_amount_minor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Original Amount Minor"
+        },
+        "original_currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Original Currency"
+        },
+        "merchant": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Merchant"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "food",
+                "groceries",
+                "travel",
+                "bills",
+                "rent",
+                "shopping",
+                "health",
+                "education",
+                "entertainment",
+                "transfer",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Category"
+        },
+        "essential": {
+          "title": "Essential",
+          "type": "boolean"
+        },
+        "account_last4": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Account Last4"
+        },
+        "event_time": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Event Time"
+        }
+      },
+      "required": [
+        "txn_type",
+        "direction",
+        "amount_paise",
+        "original_amount_minor",
+        "original_currency",
+        "merchant",
+        "category",
+        "essential",
+        "account_last4",
+        "event_time"
+      ],
+      "title": "DraftProposal",
+      "type": "object"
+    },
+    "ErrorBody": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "VALIDATION",
+            "UNAUTHENTICATED",
+            "CONSENT_REQUIRED",
+            "NOT_FOUND",
+            "IDEMPOTENCY_CONFLICT",
+            "VERSION_CONFLICT",
+            "TOO_LARGE",
+            "RATE_LIMITED",
+            "SPEND_CAP_REACHED",
+            "SARVAM_UNAVAILABLE",
+            "INTERNAL"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "retry_after_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Retry After S"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable",
+        "retry_after_s",
+        "details",
+        "request_id"
+      ],
+      "title": "ErrorBody",
+      "type": "object"
+    },
+    "ErrorResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ErrorBody"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "title": "ErrorResponse",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "transaction_id": {
+          "format": "uuid",
+          "title": "Transaction Id",
+          "type": "string"
+        },
+        "capture_id": {
+          "format": "uuid",
+          "title": "Capture Id",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "notification",
+            "manual",
+            "voice",
+            "image",
+            "statement"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "source_app": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source App"
+        },
+        "ref_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ref Id"
+        },
+        "event_time": {
+          "format": "date-time",
+          "title": "Event Time",
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "transaction_id",
+        "capture_id",
+        "source",
+        "source_app",
+        "ref_id",
+        "event_time",
+        "confidence"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Line": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "enum": [
+            "balance",
+            "bills_due",
+            "goal_set_aside",
+            "buffer",
+            "unreflected_pending",
+            "pool",
+            "essentials",
+            "safe_today",
+            "essential_limit",
+            "price"
+          ],
+          "title": "Key",
+          "type": "string"
+        },
+        "amount_paise": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Amount Paise",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "amount_paise"
+      ],
+      "title": "Line",
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "description": "What the user tells us. next_income_paise is an estimate, never cash in hand.",
+      "properties": {
+        "language": {
+          "enum": [
+            "en-IN",
+            "hi-IN",
+            "bn-IN",
+            "ta-IN",
+            "te-IN",
+            "kn-IN",
+            "ml-IN",
+            "mr-IN",
+            "gu-IN",
+            "pa-IN",
+            "od-IN"
+          ],
+          "title": "Language",
+          "type": "string"
+        },
+        "balance_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balance Paise"
+        },
+        "balance_as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balance As Of"
+        },
+        "next_income_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Income Date"
+        },
+        "next_income_paise": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Income Paise"
+        },
+        "income_confirmed": {
+          "title": "Income Confirmed",
+          "type": "boolean"
+        },
+        "buffer_paise": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Buffer Paise",
+          "type": "integer"
+        },
+        "daily_essentials_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Daily Essentials Paise"
+        }
+      },
+      "required": [
+        "language",
+        "balance_paise",
+        "balance_as_of",
+        "next_income_date",
+        "next_income_paise",
+        "income_confirmed",
+        "buffer_paise",
+        "daily_essentials_paise"
+      ],
+      "title": "Profile",
+      "type": "object"
+    },
+    "SafeToSpend": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "missing": {
+                "minItems": 1
+              },
+              "lines": {
+                "maxItems": 0
+              },
+              "safe_today_paise": {
+                "type": "null"
+              },
+              "pool_paise": {
+                "type": "null"
+              },
+              "shortfall_paise": {
+                "type": "null"
+              },
+              "spent_today_paise": {
+                "type": "null"
+              },
+              "days_left": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "ok"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "missing": {
+                "maxItems": 0
+              },
+              "safe_today_paise": {
+                "not": {
+                  "type": "null"
+                }
+              },
+              "pool_paise": {
+                "not": {
+                  "type": "null"
+                }
+              },
+              "shortfall_paise": {
+                "not": {
+                  "type": "null"
+                }
+              },
+              "spent_today_paise": {
+                "not": {
+                  "type": "null"
+                }
+              },
+              "days_left": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        },
+        {
+          "else": {
+            "properties": {
+              "status": {
+                "const": "ok"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "home_state": {
+                "enum": [
+                  "need_info"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "const": "need_info"
+              }
+            }
+          }
+        },
+        {
+          "else": {
+            "properties": {
+              "daily_guide_paise": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "home_state": {
+                "enum": [
+                  "tight_month"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "essentials_shortfall_paise": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "daily_guide_paise": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "GET /safe-to-spend?language=hi-IN\n\npool = F, essentials_set_aside = L, spare = F - L in plan section 3.\nThe essentials fields are null when the user has not given a daily amount.",
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "need_info"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "home_state": {
+          "enum": [
+            "normal",
+            "essentials_covered",
+            "tight_month",
+            "need_info"
+          ],
+          "title": "Home State",
+          "type": "string"
+        },
+        "message_text": {
+          "title": "Message Text",
+          "type": "string"
+        },
+        "missing": {
+          "items": {
+            "enum": [
+              "balance",
+              "fresh_balance",
+              "next_income_date"
+            ],
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "safe_today_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Safe Today Paise"
+        },
+        "pool_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pool Paise"
+        },
+        "shortfall_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Shortfall Paise"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "title": "Lines",
+          "type": "array"
+        },
+        "spent_today_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Spent Today Paise"
+        },
+        "days_left": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Days Left"
+        },
+        "next_income_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Income Date"
+        },
+        "essentials_set_aside_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Essentials Set Aside Paise"
+        },
+        "essentials_shortfall_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Essentials Shortfall Paise"
+        },
+        "essential_limit_today_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Essential Limit Today Paise"
+        },
+        "daily_guide_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Daily Guide Paise"
+        },
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "As Of"
+        },
+        "balance_age_minutes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balance Age Minutes"
+        },
+        "is_stale": {
+          "title": "Is Stale",
+          "type": "boolean"
+        },
+        "ledger_version": {
+          "minimum": 0,
+          "title": "Ledger Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "home_state",
+        "message_text",
+        "missing",
+        "safe_today_paise",
+        "pool_paise",
+        "shortfall_paise",
+        "lines",
+        "spent_today_paise",
+        "days_left",
+        "next_income_date",
+        "essentials_set_aside_paise",
+        "essentials_shortfall_paise",
+        "essential_limit_today_paise",
+        "daily_guide_paise",
+        "as_of",
+        "balance_age_minutes",
+        "is_stale",
+        "ledger_version"
+      ],
+      "title": "SafeToSpend",
+      "type": "object",
+      "x-lines-sum-to": "pool_paise"
+    },
+    "SpeechRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "verdict_id": {
+          "format": "uuid",
+          "title": "Verdict Id",
+          "type": "string"
+        },
+        "language": {
+          "enum": [
+            "en-IN",
+            "hi-IN",
+            "bn-IN",
+            "ta-IN",
+            "te-IN",
+            "kn-IN",
+            "ml-IN",
+            "mr-IN",
+            "gu-IN",
+            "pa-IN",
+            "od-IN"
+          ],
+          "title": "Language",
+          "type": "string"
+        }
+      },
+      "required": [
+        "verdict_id",
+        "language"
+      ],
+      "title": "SpeechRequest",
+      "type": "object"
+    },
+    "SpeechResponse": {
+      "additionalProperties": false,
+      "description": "Always 200. When audio fails, text still arrives and audio_error says why.",
+      "else": {
+        "properties": {
+          "audio_error": {
+            "type": "null"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "audio_url": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "text": {
+          "maxLength": 600,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "language": {
+          "enum": [
+            "en-IN",
+            "hi-IN",
+            "bn-IN",
+            "ta-IN",
+            "te-IN",
+            "kn-IN",
+            "ml-IN",
+            "mr-IN",
+            "gu-IN",
+            "pa-IN",
+            "od-IN"
+          ],
+          "title": "Language",
+          "type": "string"
+        },
+        "audio_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Audio Url"
+        },
+        "audio_error": {
+          "anyOf": [
+            {
+              "enum": [
+                "SARVAM_UNAVAILABLE",
+                "SPEND_CAP_REACHED",
+                "RATE_LIMITED"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Audio Error"
+        },
+        "is_recorded": {
+          "title": "Is Recorded",
+          "type": "boolean"
+        },
+        "verify_status": {
+          "enum": [
+            "pass",
+            "retry_pass",
+            "fallback"
+          ],
+          "title": "Verify Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "language",
+        "audio_url",
+        "audio_error",
+        "is_recorded",
+        "verify_status"
+      ],
+      "then": {
+        "properties": {
+          "audio_error": {
+            "not": {
+              "type": "null"
+            }
+          },
+          "is_recorded": {
+            "const": false
+          }
+        }
+      },
+      "title": "SpeechResponse",
+      "type": "object"
+    },
+    "Transaction": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "txn_type": {
+          "enum": [
+            "spend",
+            "refund",
+            "cashback",
+            "income",
+            "self_transfer",
+            "atm",
+            "wallet_topup",
+            "card_bill",
+            "emi",
+            "lending",
+            "unknown"
+          ],
+          "title": "Txn Type",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "debit",
+            "credit"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "success",
+            "pending",
+            "failed",
+            "reversed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "amount_paise": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Amount Paise",
+          "type": "integer"
+        },
+        "merchant": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Merchant"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "food",
+                "groceries",
+                "travel",
+                "bills",
+                "rent",
+                "shopping",
+                "health",
+                "education",
+                "entertainment",
+                "transfer",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Category"
+        },
+        "essential": {
+          "title": "Essential",
+          "type": "boolean"
+        },
+        "ref_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ref Id"
+        },
+        "account_last4": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Account Last4"
+        },
+        "event_time": {
+          "format": "date-time",
+          "title": "Event Time",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "notification",
+            "manual",
+            "voice",
+            "image",
+            "statement"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "evidence_count": {
+          "minimum": 1,
+          "title": "Evidence Count",
+          "type": "integer"
+        },
+        "is_demo": {
+          "title": "Is Demo",
+          "type": "boolean"
+        },
+        "deleted_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Deleted At"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "txn_type",
+        "direction",
+        "status",
+        "amount_paise",
+        "merchant",
+        "category",
+        "essential",
+        "ref_id",
+        "account_last4",
+        "event_time",
+        "source",
+        "confidence",
+        "evidence_count",
+        "is_demo",
+        "deleted_at"
+      ],
+      "title": "Transaction",
+      "type": "object"
+    },
+    "TransactionDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "transaction": {
+          "$ref": "#/$defs/Transaction"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "transaction",
+        "evidence"
+      ],
+      "title": "TransactionDetail",
+      "type": "object"
+    },
+    "TransactionList": {
+      "additionalProperties": false,
+      "description": "GET /transactions, and the result of splitting a merged payment.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Transaction"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "TransactionList",
+      "type": "object"
+    }
+  }
+}
