@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private class FakeQueueStore(
+    var epoch: Long = 1L,
     var consent: Boolean = true,
     var demo: Boolean = false,
     var ownerId: String? = "user-1",
@@ -16,23 +17,24 @@ private class FakeQueueStore(
     val permanentErrors = mutableListOf<Pair<QueuedCapture, Int>>()
     var capturedMarks = 0
 
+    override fun sessionEpoch(): Long = epoch
     override fun isConsentGranted(): Boolean = consent
     override fun isDemoSession(): Boolean = demo
     override fun currentOwnerId(): String? = ownerId
     override fun currentToken(): String? = token
     override fun apiBaseUrl(): String = baseUrl
     override fun snapshotPending(): List<QueuedCapture> = pending.toList()
-    override fun removePending(idempotencyKey: String) {
-        pending.removeAll { it.idempotencyKey == idempotencyKey }
+    override fun removePending(idempotencyKey: String, expectedEpoch: Long) {
+        if (expectedEpoch == epoch) pending.removeAll { it.idempotencyKey == idempotencyKey }
     }
-    override fun markConflict(item: QueuedCapture, httpStatus: Int) {
-        conflicts.add(item to httpStatus)
+    override fun markConflict(item: QueuedCapture, httpStatus: Int, expectedEpoch: Long) {
+        if (expectedEpoch == epoch) conflicts.add(item to httpStatus)
     }
-    override fun markPermanentError(item: QueuedCapture, httpStatus: Int) {
-        permanentErrors.add(item to httpStatus)
+    override fun markPermanentError(item: QueuedCapture, httpStatus: Int, expectedEpoch: Long) {
+        if (expectedEpoch == epoch) permanentErrors.add(item to httpStatus)
     }
-    override fun markCapturedNow() {
-        capturedMarks++
+    override fun markCapturedNow(expectedEpoch: Long) {
+        if (expectedEpoch == epoch) capturedMarks++
     }
 }
 
@@ -71,14 +73,38 @@ class UploadProcessorTest {
             store = store,
             poster = { _, _, key, _ ->
                 postedKeys.add(key)
-                store.consent = false // owner revokes consent after first upload
+                store.consent = false
+                store.epoch++
                 201
             },
             allowRemoteUploadsFlag = false
         )
         assertEquals(UploadOutcome.STOPPED_BY_GATE, outcome)
         assertEquals(listOf("k1"), postedKeys)
-        assertEquals(1, store.pending.size)
+        assertEquals(0, store.capturedMarks)
+    }
+
+    @Test
+    fun `stale in-flight 409 or 422 after owner switch or revoke does not repopulate error lists`() {
+        val store = FakeQueueStore(
+            epoch = 1L,
+            consent = true,
+            baseUrl = "http://127.0.0.1:8000",
+            pending = mutableListOf(QueuedCapture("k1", "user-1", "{}"))
+        )
+        val outcome = UploadProcessor.process(
+            store = store,
+            poster = { _, _, _, _ ->
+                store.ownerId = "user-2"
+                store.consent = false
+                store.epoch = 2L
+                422
+            },
+            allowRemoteUploadsFlag = false
+        )
+        assertEquals(UploadOutcome.STOPPED_BY_GATE, outcome)
+        assertTrue(store.conflicts.isEmpty())
+        assertTrue(store.permanentErrors.isEmpty())
     }
 
     @Test

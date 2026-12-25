@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -13,21 +12,24 @@ import android.webkit.WebViewClient
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val TRUSTED_ORIGIN = "https://bachatbol.vercel.app"
+        private const val TRUSTED_ORIGIN = EncryptedCaptureQueue.APPROVED_API_BASE_URL
     }
 
     private lateinit var webView: WebView
-    @Volatile
-    private var currentOriginTrusted: Boolean = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        require(TRUSTED_ORIGIN == "https://bachatbol.vercel.app") {
+            "Unapproved web/API origin"
+        }
 
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -38,14 +40,28 @@ class MainActivity : AppCompatActivity() {
                     val url = request?.url?.toString() ?: return true
                     return !isTrustedOrigin(url)
                 }
+            }
+        }
 
-                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    currentOriginTrusted = url != null && isTrustedOrigin(url)
-                    super.onPageStarted(view, url, favicon)
+        // Origin-scoped main-frame-only WebMessageListener (no addJavascriptInterface).
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(
+                webView,
+                "BachatBolNative",
+                setOf(TRUSTED_ORIGIN)
+            ) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+                if (!isMainFrame || sourceOrigin.toString() != TRUSTED_ORIGIN) {
+                    return@addWebMessageListener
+                }
+                val req = runCatching { JSONObject(message.data ?: "{}") }.getOrNull()
+                    ?: return@addWebMessageListener
+                val reply = handleBridgeMessage(req)
+                if (reply != null) {
+                    replyProxy.postMessage(reply)
                 }
             }
-            addJavascriptInterface(BachatBolNativeBridge(), "BachatBolNative")
         }
+
         setContentView(webView)
         webView.loadUrl(TRUSTED_ORIGIN)
     }
@@ -56,78 +72,72 @@ class MainActivity : AppCompatActivity() {
         return origin == TRUSTED_ORIGIN
     }
 
-    inner class BachatBolNativeBridge {
-        @JavascriptInterface
-        fun getStatusJson(): String {
-            if (!currentOriginTrusted) return "{}"
-            val ctx = applicationContext
-            val listenerEnabled = NotificationManagerCompat.getEnabledListenerPackages(ctx)
-                .contains(ctx.packageName)
-            return JSONObject().apply {
-                put("listenerEnabled", listenerEnabled)
-                put("consentGranted", EncryptedCaptureQueue.isConsentGranted(ctx))
-                put("pendingCount", EncryptedCaptureQueue.listPending(ctx).size)
-                put("conflictCount", EncryptedCaptureQueue.getConflictCount(ctx))
-                put("permanentErrorCount", EncryptedCaptureQueue.getPermanentErrorCount(ctx))
-                put("lastCaptureAtMs", EncryptedCaptureQueue.getLastCaptureAtMs(ctx))
-            }.toString()
-        }
-
-        @JavascriptInterface
-        fun setSession(token: String?, ownerId: String?, isDemo: Boolean) {
-            if (!currentOriginTrusted) return
-            EncryptedCaptureQueue.setSession(applicationContext, token, ownerId, isDemo)
-            if (!token.isNullOrBlank() && !isDemo) {
-                CaptureUploadWorker.enqueue(applicationContext)
+    private fun handleBridgeMessage(req: JSONObject): String? {
+        val ctx = applicationContext
+        return when (req.optString("action")) {
+            "getStatus" -> {
+                val listenerEnabled = NotificationManagerCompat.getEnabledListenerPackages(ctx)
+                    .contains(ctx.packageName)
+                JSONObject().apply {
+                    put("listenerEnabled", listenerEnabled)
+                    put("consentGranted", EncryptedCaptureQueue.isConsentGranted(ctx))
+                    put("pendingCount", EncryptedCaptureQueue.listPending(ctx).size)
+                    put("conflictCount", EncryptedCaptureQueue.getConflictCount(ctx))
+                    put("permanentErrorCount", EncryptedCaptureQueue.getPermanentErrorCount(ctx))
+                    put("lastCaptureAtMs", EncryptedCaptureQueue.getLastCaptureAtMs(ctx))
+                }.toString()
             }
-        }
-
-        @JavascriptInterface
-        fun requestNativeNotificationConsent() {
-            if (!currentOriginTrusted) return
-            runOnUiThread {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Enable UPI notification capture?")
-                    .setMessage("BachatBol parses payment alerts on this device and uploads only parsed transaction fields. OTPs and personal chats are dropped.")
-                    .setPositiveButton("Allow") { _, _ ->
-                        EncryptedCaptureQueue.setConsentGranted(applicationContext, true)
+            "setSession" -> {
+                val token = req.optString("token").takeIf { it.isNotBlank() }
+                val ownerId = req.optString("ownerId").takeIf { it.isNotBlank() }
+                val isDemo = req.optBoolean("isDemo", false)
+                EncryptedCaptureQueue.setSession(ctx, token, ownerId, isDemo)
+                if (token != null && !isDemo) {
+                    CaptureUploadWorker.enqueue(ctx)
+                }
+                null
+            }
+            "requestNativeNotificationConsent" -> {
+                runOnUiThread {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Enable UPI notification capture?")
+                        .setMessage("BachatBol parses payment alerts on this device and uploads only parsed transaction fields. OTPs and personal chats are dropped.")
+                        .setPositiveButton("Allow") { _, _ ->
+                            EncryptedCaptureQueue.setConsentGranted(ctx, true)
+                        }
+                        .setNegativeButton("Disable") { _, _ ->
+                            EncryptedCaptureQueue.setConsentGranted(ctx, false)
+                        }
+                        .show()
+                }
+                null
+            }
+            "logout" -> {
+                EncryptedCaptureQueue.logout(ctx)
+                null
+            }
+            "flushQueue" -> {
+                CaptureUploadWorker.enqueue(ctx)
+                null
+            }
+            "openAppInfo" -> {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", packageName, null)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
-                    .setNegativeButton("Disable") { _, _ ->
-                        EncryptedCaptureQueue.setConsentGranted(applicationContext, false)
+                )
+                null
+            }
+            "openNotificationAccess" -> {
+                startActivity(
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
-                    .show()
+                )
+                null
             }
-        }
-
-        @JavascriptInterface
-        fun logout() {
-            if (!currentOriginTrusted) return
-            EncryptedCaptureQueue.logout(applicationContext)
-        }
-
-        @JavascriptInterface
-        fun flushQueue() {
-            if (!currentOriginTrusted) return
-            CaptureUploadWorker.enqueue(applicationContext)
-        }
-
-        @JavascriptInterface
-        fun openAppInfo() {
-            if (!currentOriginTrusted) return
-            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.fromParts("package", packageName, null)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-        }
-
-        @JavascriptInterface
-        fun openNotificationAccess() {
-            if (!currentOriginTrusted) return
-            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
+            else -> null
         }
     }
 }

@@ -8,16 +8,17 @@ enum class UploadOutcome {
 }
 
 interface UploadQueueStore {
+    fun sessionEpoch(): Long
     fun isConsentGranted(): Boolean
     fun isDemoSession(): Boolean
     fun currentOwnerId(): String?
     fun currentToken(): String?
     fun apiBaseUrl(): String
     fun snapshotPending(): List<QueuedCapture>
-    fun removePending(idempotencyKey: String)
-    fun markConflict(item: QueuedCapture, httpStatus: Int)
-    fun markPermanentError(item: QueuedCapture, httpStatus: Int)
-    fun markCapturedNow()
+    fun removePending(idempotencyKey: String, expectedEpoch: Long)
+    fun markConflict(item: QueuedCapture, httpStatus: Int, expectedEpoch: Long)
+    fun markPermanentError(item: QueuedCapture, httpStatus: Int, expectedEpoch: Long)
+    fun markCapturedNow(expectedEpoch: Long)
 }
 
 fun interface CaptureHttpPoster {
@@ -30,13 +31,14 @@ object UploadProcessor {
         poster: CaptureHttpPoster,
         allowRemoteUploadsFlag: Boolean
     ): UploadOutcome {
+        val startEpoch = store.sessionEpoch()
         val pending = store.snapshotPending()
         if (pending.isEmpty()) return UploadOutcome.DONE
 
         for (item in pending) {
-            // Re-check consent, demo status, build-time gate, and owner before EVERY POST.
             val baseUrl = store.apiBaseUrl()
-            if (!store.isConsentGranted() ||
+            if (store.sessionEpoch() != startEpoch ||
+                !store.isConsentGranted() ||
                 store.isDemoSession() ||
                 !UploadGate.canUploadCapture(true, allowRemoteUploadsFlag, baseUrl)
             ) {
@@ -49,7 +51,7 @@ object UploadProcessor {
                 return UploadOutcome.AUTH_ERROR
             }
             if (item.ownerId != ownerId) {
-                store.removePending(item.idempotencyKey)
+                store.removePending(item.idempotencyKey, startEpoch)
                 continue
             }
 
@@ -59,18 +61,28 @@ object UploadProcessor {
                 idempotencyKey = item.idempotencyKey,
                 bodyJson = item.payloadJson
             )
+
+            // Guard against stale in-flight response after revoke/owner-switch/demo-switch
+            if (store.sessionEpoch() != startEpoch ||
+                !store.isConsentGranted() ||
+                store.isDemoSession() ||
+                store.currentOwnerId() != ownerId
+            ) {
+                return UploadOutcome.STOPPED_BY_GATE
+            }
+
             when (code) {
                 200, 201 -> {
-                    store.removePending(item.idempotencyKey)
-                    store.markCapturedNow()
+                    store.removePending(item.idempotencyKey, startEpoch)
+                    store.markCapturedNow(startEpoch)
                 }
                 409 -> {
-                    store.removePending(item.idempotencyKey)
-                    store.markConflict(item, code)
+                    store.removePending(item.idempotencyKey, startEpoch)
+                    store.markConflict(item, code, startEpoch)
                 }
                 400, 422 -> {
-                    store.removePending(item.idempotencyKey)
-                    store.markPermanentError(item, code)
+                    store.removePending(item.idempotencyKey, startEpoch)
+                    store.markPermanentError(item, code, startEpoch)
                 }
                 401, 403 -> return UploadOutcome.AUTH_ERROR
                 else -> return UploadOutcome.RETRY

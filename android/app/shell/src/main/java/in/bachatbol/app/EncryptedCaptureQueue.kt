@@ -6,8 +6,6 @@ import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.work.WorkManager
-import org.json.JSONArray
-import org.json.JSONObject
 import java.security.SecureRandom
 import java.util.UUID
 
@@ -28,16 +26,6 @@ object EncryptedCaptureQueue {
     private const val PREFS_NAME = "bachatbol_encrypted_queue"
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_HMAC_SECRET = "hmac_secret_b64"
-    private const val KEY_AUTH_TOKEN = "auth_token"
-    private const val KEY_OWNER_ID = "owner_id"
-    private const val KEY_IS_DEMO = "is_demo_session"
-    private const val KEY_CONSENT = "notification_consent_granted"
-    private const val KEY_LAST_CAPTURE_MS = "last_capture_at_ms"
-    private const val KEY_QUEUE = "pending_queue_json"
-    private const val KEY_CONFLICTS = "conflicts_json"
-    private const val KEY_PERMANENT_ERRORS = "permanent_errors_json"
-    private const val KEY_RECENT_EVENTS = "recent_event_keys_json"
-    private const val MAX_RECENT_KEYS = 200
     const val APPROVED_API_BASE_URL = "https://bachatbol.vercel.app"
 
     private fun prefs(context: Context): SharedPreferences {
@@ -51,6 +39,29 @@ object EncryptedCaptureQueue {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
+    }
+
+    private fun state(context: Context): CaptureSessionState {
+        val p = prefs(context)
+        val backing = object : KeyValueBacking {
+            override fun getString(key: String, def: String?): String? = p.getString(key, def)
+            override fun getBoolean(key: String, def: Boolean): Boolean = p.getBoolean(key, def)
+            override fun getLong(key: String, def: Long): Long = p.getLong(key, def)
+            override fun edit(): KeyValueBacking.Editor {
+                val e = p.edit()
+                return object : KeyValueBacking.Editor {
+                    override fun putString(key: String, value: String?) = apply { e.putString(key, value) }
+                    override fun putBoolean(key: String, value: Boolean) = apply { e.putBoolean(key, value) }
+                    override fun putLong(key: String, value: Long) = apply { e.putLong(key, value) }
+                    override fun remove(key: String) = apply { e.remove(key) }
+                    override fun apply() = e.apply()
+                }
+            }
+        }
+        return CaptureSessionState(backing) {
+            WorkManager.getInstance(context.applicationContext)
+                .cancelUniqueWork(CaptureUploadWorker.WORK_NAME)
+        }
     }
 
     @Synchronized
@@ -76,177 +87,29 @@ object EncryptedCaptureQueue {
         return bytes
     }
 
-    @Synchronized
-    fun isConsentGranted(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_CONSENT, false)
-
-    @Synchronized
-    fun setConsentGranted(context: Context, granted: Boolean) {
-        val editor = prefs(context).edit().putBoolean(KEY_CONSENT, granted)
-        if (!granted) {
-            editor.remove(KEY_QUEUE).remove(KEY_RECENT_EVENTS)
-            WorkManager.getInstance(context.applicationContext)
-                .cancelUniqueWork(CaptureUploadWorker.WORK_NAME)
-        }
-        editor.apply()
-    }
-
-    @Synchronized
-    fun getAuthToken(context: Context): String? =
-        prefs(context).getString(KEY_AUTH_TOKEN, null)?.takeIf { it.isNotBlank() }
-
-    @Synchronized
-    fun getOwnerId(context: Context): String? =
-        prefs(context).getString(KEY_OWNER_ID, null)?.takeIf { it.isNotBlank() }
-
-    @Synchronized
-    fun isDemoSession(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_IS_DEMO, false)
-
-    @Synchronized
-    fun setSession(context: Context, token: String?, ownerId: String?, isDemo: Boolean) {
-        val prevOwner = getOwnerId(context)
-        val editor = prefs(context).edit()
-            .putString(KEY_AUTH_TOKEN, token)
-            .putString(KEY_OWNER_ID, ownerId)
-            .putBoolean(KEY_IS_DEMO, isDemo)
-        // Purge queued items on user switch or demo session
-        if (isDemo || (prevOwner != null && prevOwner != ownerId)) {
-            editor.remove(KEY_QUEUE).remove(KEY_RECENT_EVENTS)
-            WorkManager.getInstance(context.applicationContext)
-                .cancelUniqueWork(CaptureUploadWorker.WORK_NAME)
-        }
-        editor.apply()
-    }
-
-    @Synchronized
     fun getApiBaseUrl(): String = APPROVED_API_BASE_URL
-
-    @Synchronized
-    fun getLastCaptureAtMs(context: Context): Long =
-        prefs(context).getLong(KEY_LAST_CAPTURE_MS, 0L)
-
-    @Synchronized
-    fun markCapturedNow(context: Context, epochMs: Long) {
-        prefs(context).edit().putLong(KEY_LAST_CAPTURE_MS, epochMs).apply()
-    }
-
-    @Synchronized
-    fun isExactRetryAndRecord(context: Context, eventKey: String): Boolean {
-        val p = prefs(context)
-        val arr = runCatching { JSONArray(p.getString(KEY_RECENT_EVENTS, "[]")) }
-            .getOrNull() ?: JSONArray()
-        val list = ArrayList<String>(arr.length() + 1)
-        for (i in 0 until arr.length()) {
-            val item = arr.optString(i)
-            if (item == eventKey) return true
-            if (item.isNotBlank()) list.add(item)
-        }
-        list.add(eventKey)
-        val trimmed = if (list.size > MAX_RECENT_KEYS) list.takeLast(MAX_RECENT_KEYS) else list
-        val next = JSONArray()
-        trimmed.forEach { next.put(it) }
-        p.edit().putString(KEY_RECENT_EVENTS, next.toString()).apply()
-        return false
-    }
-
-    @Synchronized
-    fun enqueue(context: Context, item: QueuedCapture) {
-        val p = prefs(context)
-        val arr = runCatching { JSONArray(p.getString(KEY_QUEUE, "[]")) }
-            .getOrNull() ?: JSONArray()
-        arr.put(
-            JSONObject().apply {
-                put("idempotencyKey", item.idempotencyKey)
-                put("ownerId", item.ownerId)
-                put("payloadJson", item.payloadJson)
-            }
-        )
-        p.edit().putString(KEY_QUEUE, arr.toString()).apply()
-    }
-
-    @Synchronized
-    fun listPending(context: Context): List<QueuedCapture> = readQueue(context, KEY_QUEUE)
-
-    @Synchronized
-    fun removeByKey(context: Context, idempotencyKey: String) {
-        val remaining = listPending(context).filterNot { it.idempotencyKey == idempotencyKey }
-        writeQueue(context, KEY_QUEUE, remaining)
-    }
-
-    @Synchronized
-    fun recordConflict(context: Context, item: QueuedCapture, status: Int) {
-        appendFailed(context, KEY_CONFLICTS, FailedCapture(item.idempotencyKey, item.ownerId, status, item.payloadJson))
-    }
-
-    @Synchronized
-    fun recordPermanentError(context: Context, item: QueuedCapture, status: Int) {
-        appendFailed(context, KEY_PERMANENT_ERRORS, FailedCapture(item.idempotencyKey, item.ownerId, status, item.payloadJson))
-    }
-
-    @Synchronized
-    fun getConflictCount(context: Context): Int =
-        runCatching { JSONArray(prefs(context).getString(KEY_CONFLICTS, "[]")).length() }.getOrDefault(0)
-
-    @Synchronized
-    fun getPermanentErrorCount(context: Context): Int =
-        runCatching { JSONArray(prefs(context).getString(KEY_PERMANENT_ERRORS, "[]")).length() }.getOrDefault(0)
-
-    @Synchronized
-    fun logout(context: Context) {
-        WorkManager.getInstance(context.applicationContext)
-            .cancelUniqueWork(CaptureUploadWorker.WORK_NAME)
-        prefs(context).edit()
-            .remove(KEY_AUTH_TOKEN)
-            .remove(KEY_OWNER_ID)
-            .remove(KEY_IS_DEMO)
-            .remove(KEY_QUEUE)
-            .remove(KEY_RECENT_EVENTS)
-            .putBoolean(KEY_CONSENT, false)
-            .apply()
-    }
-
-    private fun readQueue(context: Context, key: String): List<QueuedCapture> {
-        val raw = prefs(context).getString(key, null) ?: return emptyList()
-        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
-        val out = ArrayList<QueuedCapture>(arr.length())
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val k = obj.optString("idempotencyKey")
-            val owner = obj.optString("ownerId")
-            val body = obj.optString("payloadJson")
-            if (k.isNotBlank() && owner.isNotBlank() && body.isNotBlank()) {
-                out.add(QueuedCapture(k, owner, body))
-            }
-        }
-        return out
-    }
-
-    private fun writeQueue(context: Context, key: String, items: List<QueuedCapture>) {
-        val arr = JSONArray()
-        for (item in items) {
-            arr.put(
-                JSONObject().apply {
-                    put("idempotencyKey", item.idempotencyKey)
-                    put("ownerId", item.ownerId)
-                    put("payloadJson", item.payloadJson)
-                }
-            )
-        }
-        prefs(context).edit().putString(key, arr.toString()).apply()
-    }
-
-    private fun appendFailed(context: Context, key: String, item: FailedCapture) {
-        val p = prefs(context)
-        val arr = runCatching { JSONArray(p.getString(key, "[]")) }.getOrNull() ?: JSONArray()
-        arr.put(
-            JSONObject().apply {
-                put("idempotencyKey", item.idempotencyKey)
-                put("ownerId", item.ownerId)
-                put("httpStatus", item.httpStatus)
-                put("payloadJson", item.payloadJson)
-            }
-        )
-        p.edit().putString(key, arr.toString()).apply()
-    }
+    fun getSessionEpoch(context: Context): Long = state(context).getSessionEpoch()
+    fun isConsentGranted(context: Context): Boolean = state(context).isConsentGranted()
+    fun setConsentGranted(context: Context, granted: Boolean) = state(context).setConsentGranted(granted)
+    fun getAuthToken(context: Context): String? = state(context).getAuthToken()
+    fun getOwnerId(context: Context): String? = state(context).getOwnerId()
+    fun isDemoSession(context: Context): Boolean = state(context).isDemoSession()
+    fun setSession(context: Context, token: String?, ownerId: String?, isDemo: Boolean) =
+        state(context).setSession(token, ownerId, isDemo)
+    fun getLastCaptureAtMs(context: Context): Long = state(context).getLastCaptureAtMs()
+    fun markCapturedNow(context: Context, epochMs: Long, expectedEpoch: Long? = null) =
+        state(context).markCapturedNow(epochMs, expectedEpoch)
+    fun isExactRetryAndRecord(context: Context, eventKey: String): Boolean =
+        state(context).isExactRetryAndRecord(eventKey)
+    fun enqueue(context: Context, item: QueuedCapture) = state(context).enqueue(item)
+    fun listPending(context: Context): List<QueuedCapture> = state(context).listPending()
+    fun removeByKey(context: Context, idempotencyKey: String, expectedEpoch: Long? = null) =
+        state(context).removeByKey(idempotencyKey, expectedEpoch)
+    fun recordConflict(context: Context, item: QueuedCapture, status: Int, expectedEpoch: Long? = null) =
+        state(context).recordConflict(item, status, expectedEpoch)
+    fun recordPermanentError(context: Context, item: QueuedCapture, status: Int, expectedEpoch: Long? = null) =
+        state(context).recordPermanentError(item, status, expectedEpoch)
+    fun getConflictCount(context: Context): Int = state(context).getConflictCount()
+    fun getPermanentErrorCount(context: Context): Int = state(context).getPermanentErrorCount()
+    fun logout(context: Context) = state(context).logout()
 }
