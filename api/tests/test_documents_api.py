@@ -183,6 +183,7 @@ def _img_meta(kind: str = "receipt") -> str:
 
 def test_docs_pre_provider_rejections_locked_huge_bad_magic_and_pages(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "500")
     db = _FakeDocDB()
     uid = str(uuid4())
     db.consents[(uid, "sarvam_image")] = True
@@ -203,6 +204,11 @@ def test_docs_pre_provider_rejections_locked_huge_bad_magic_and_pages(monkeypatc
     r_lock = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("s.pdf", locked, "application/pdf")})
     assert r_lock.status_code == 422
 
+    # Compressed/0-page PDF -> refused 422 before provider call
+    zero_page_pdf = b"%PDF-1.4\n1 0 obj << /Filter /FlateDecode >> endobj\n"
+    r_zero = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("z.pdf", zero_page_pdf, "application/pdf")})
+    assert r_zero.status_code == 422
+
     # Too many pages (>50)
     many_pages = b"%PDF-1.4\n" + (b"/Type /Page\n" * 51)
     r_pages = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("s.pdf", many_pages, "application/pdf")})
@@ -213,6 +219,7 @@ def test_docs_pre_provider_rejections_locked_huge_bad_magic_and_pages(monkeypatc
 
 def test_docs_blurry_not_receipt_and_cap_zero(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "0")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "0")
     db = _FakeDocDB()
     uid = str(uuid4())
     active = {"id": uid}
@@ -224,11 +231,29 @@ def test_docs_blurry_not_receipt_and_cap_zero(monkeypatch: pytest.MonkeyPatch) -
     assert r_nc.json()["error"]["code"] == "CONSENT_REQUIRED"
 
     db.consents[(uid, "sarvam_image")] = True
-    c_cap = _build_client(db, active, provider=_FakeProvider("x"))
+    cap_zero = InMemorySpendCapStore(daily_cap_paise=500)
+    c_cap = _build_client(db, active, provider=_FakeProvider("x"), cap_store=cap_zero)
     r_cap = c_cap.post("/captures/image", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
-    assert r_cap.status_code == 429
+    assert r_cap.status_code == 503
+    assert cap_zero.spent_today_paise() == 0
 
+    # No reader configured with positive caps -> 503 BEFORE quota/reservation/requests
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "500")
+    cap_noreader = InMemorySpendCapStore(daily_cap_paise=500)
+    c_noreader = _build_client(db, active, provider=None, cap_store=cap_noreader)
+    r_nr = c_noreader.post("/captures/image", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _img_meta()}, files={"file": ("r0.png", _FAKE_PNG, "image/png")})
+    assert r_nr.status_code == 503
+    assert cap_noreader.spent_today_paise() == 0
+    assert db.requests == {}
+
+    # SpendCapExceededError -> 429 SPEND_CAP_REACHED (not 500)
+    cap_tiny = InMemorySpendCapStore(daily_cap_paise=10)
+    c_tiny = _build_client(db, active, provider=_FakeProvider("x"), cap_store=cap_tiny)
+    r_tiny = c_tiny.post("/captures/image", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _img_meta()}, files={"file": ("r0.png", _FAKE_PNG, "image/png")})
+    assert r_tiny.status_code == 429
+    assert r_tiny.json()["error"]["code"] == "SPEND_CAP_REACHED"
+
     c_blur = _build_client(db, active, provider=_FakeProvider("!!! ???"))
     r_blur = c_blur.post("/captures/image", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _img_meta()}, files={"file": ("r1.png", _FAKE_PNG + b"1", "image/png")})
     assert r_blur.status_code == 202
@@ -242,6 +267,7 @@ def test_docs_blurry_not_receipt_and_cap_zero(monkeypatch: pytest.MonkeyPatch) -
 
 def test_docs_same_file_twice_overlap_and_cross_user_404(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "500")
     db = _FakeDocDB()
     user_a = str(uuid4())
     user_b = str(uuid4())
@@ -283,6 +309,7 @@ def test_docs_same_file_twice_overlap_and_cross_user_404(monkeypatch: pytest.Mon
 
 def test_docs_spend_reservation_and_failed_read_can_be_retried(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "500")
     db = _FakeDocDB()
     uid = str(uuid4())
     db.consents[(uid, "sarvam_image")] = True
@@ -304,16 +331,18 @@ def test_docs_spend_reservation_and_failed_read_can_be_retried(monkeypatch: pyte
     r1 = client.post("/captures/image", headers={"Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
     assert r1.status_code == 503
     assert (uid, idem) not in db.requests  # Cleaned up so retry works!
+    assert cap.spent_today_paise() == 0  # Released on failed upload
 
     r2 = client.post("/captures/image", headers={"Idempotency-Key": idem}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
     assert r2.status_code == 202
     assert r2.json()["results"][0]["outcome"] == "review"
-    assert cap.spent_today_paise() == 100  # 50 uncertain retained + 50 settled
+    assert cap.spent_today_paise() == 50  # Only the successful call is charged
 
 
 @pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not set")
 def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "500")
     from api.db import Settings
     from api.main import create_app
 

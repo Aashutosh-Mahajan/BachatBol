@@ -33,6 +33,7 @@ from agents.documents import (
     compute_file_fingerprint,
     process_document,
 )
+from agents.sarvam.models import SpendCapExceededError
 from contracts import models as m
 
 from .db import set_owner
@@ -89,6 +90,8 @@ def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> None:
         if mime not in _ALLOWED_PDF_MIMES or not data.startswith(b"%PDF-"):
             raise ApiError(415, "VALIDATION", "Statement upload must be a valid PDF file")
         pages = len(_PDF_PAGE_RE.findall(data))
+        if pages == 0:
+            raise ApiError(422, "VALIDATION", "Could not determine PDF page count. Please upload a standard PDF.")
         if pages > MAX_PDF_PAGES:
             raise ApiError(422, "VALIDATION", f"PDF exceeds {MAX_PDF_PAGES} page limit")
     else:
@@ -291,14 +294,17 @@ def _process_upload(
         t.db.execute("INSERT INTO captures(id, user_id, idempotency_key, fingerprint, result) VALUES (%s, %s, %s, %s, %s)", (capture_id, t.user_id, key, fp, Jsonb(payload)))
         return payload
 
-    # 4. Daily spend cap check: cap 0 -> clear unavailable (manual entry still works).
-    cap_paise = int(os.getenv("SARVAM_DAILY_CAP_PAISE", "0"))
-    if cap_paise <= 0:
+    # 4. Require a configured reader AND positive document/global caps BEFORE quota, reservation, or requests insert.
+    provider = getattr(request.app.state, "document_provider", None)
+    global_cap_paise = int(os.getenv("SARVAM_DAILY_CAP_PAISE", "0"))
+    docs_cap_paise = int(os.getenv("DOCUMENTS_DAILY_CAP_PAISE", "0"))
+    if provider is None or global_cap_paise <= 0 or docs_cap_paise <= 0:
         raise ApiError(
-            429,
-            "SPEND_CAP_REACHED",
+            503,
+            "SARVAM_UNAVAILABLE",
             "Document reading is unavailable right now. Please use manual entry.",
         )
+    cap_paise = min(global_cap_paise, docs_cap_paise)
 
     # 5. Per-user and per-IP hourly rate limits.
     settings = request.app.state.settings
@@ -312,10 +318,17 @@ def _process_upload(
             raise ApiError(429, "RATE_LIMITED", "Document upload rate limit exceeded", retry_after=3600)
 
     # Reserve idempotency row and spend budget BEFORE releasing DB lock & calling provider.
-    page_count = max(1, len(_PDF_PAGE_RE.findall(file_bytes))) if kind == "statement" else 1
+    page_count = len(_PDF_PAGE_RE.findall(file_bytes)) if kind == "statement" else 1
     est_cost_paise = page_count * DOC_ESTIMATED_COST_PAISE_PER_PAGE
     budget = getattr(request.app.state, "document_spend_cap", None) or PostgresSpendCapStore(settings, cap_paise)
-    reservation = budget.reserve(est_cost_paise, purpose="document_ai")
+    try:
+        reservation = budget.reserve(est_cost_paise, purpose="document_ai")
+    except SpendCapExceededError as exc:
+        raise ApiError(
+            429,
+            "SPEND_CAP_REACHED",
+            "Daily document reading limit reached. Please use manual entry.",
+        ) from exc
 
     t.db.execute("INSERT INTO requests(user_id, key, request_hash) VALUES (%s, %s, %s)", (t.user_id, key, req_hash))
     if hasattr(t.db, "commit"):
@@ -349,7 +362,6 @@ def _process_upload(
         return txns
 
     # 6. Process via agents.documents (never stores/logs file bytes, password, or OCR text).
-    provider = getattr(request.app.state, "document_provider", None) or _fail_closed_provider()
     try:
         existing_txns = _load_existing_txns_and_release()
         parsed = process_document(
@@ -362,12 +374,12 @@ def _process_upload(
             seen_fingerprints=seen_fps,
             existing_txns=existing_txns,
         )
-    except ApiError as exc:
-        if exc.status in (400, 413, 415, 422, 429):
-            budget.release(reservation)
+    except ApiError:
+        budget.release(reservation)
         _cleanup_failed_request()
         raise
     except Exception as exc:
+        budget.release(reservation)
         _cleanup_failed_request()
         raise ApiError(
             503,
