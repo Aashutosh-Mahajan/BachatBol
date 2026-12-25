@@ -32,7 +32,7 @@ python -m contracts.export --check
 DATABASE_URL="$TEST_DATABASE_URL" python -m uvicorn api.main:create_app --factory
 ```
 
-Set STATIC_DIR to the exported web directory to serve it on the same origin. The API registers its routes first. DEMO_SESSIONS_PER_HOUR defaults to 20 per client IP. Only trust forwarded IPs from a configured reverse proxy.
+Set STATIC_DIR to the exported web directory to serve it on the same origin. The API registers its routes first. For shared Wi-Fi, DEMO_SESSIONS_PER_HOUR defaults to 100 sessions per IP and SPEECH_PER_IP_PER_HOUR to 300 attempts per IP, enough for 100 visitors trying three verdicts each. SPEECH_PER_USER_PER_HOUR stays at 5. These limits reset on the UTC hour. Zero blocks that operation. The independent daily spending cap stays at zero by default. Only trust forwarded IPs from a configured reverse proxy.
 
 Startup applies ordered SQL migrations in one transaction under an advisory lock. Add a new migration for schema changes. Existing migration checksums must match. The application rejects superusers and roles with BYPASSRLS. All tenant queries run in a transaction with a local owner ID. The server derives this ID from a hashed Bearer token. Demo sessions expire after 24 hours.
 

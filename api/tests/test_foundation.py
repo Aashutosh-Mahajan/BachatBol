@@ -176,3 +176,36 @@ def test_expired_and_rate_limit(client, settings):
 def test_no_test_routes_in_app(settings):
     with TestClient(create_app(settings)) as c:
         assert c.get("/test/session").status_code == 404
+
+
+def test_shared_wifi_limits(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "unused")
+    for name in (
+        "DEMO_SESSIONS_PER_HOUR",
+        "SPEECH_PER_IP_PER_HOUR",
+        "SPEECH_PER_USER_PER_HOUR",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    assert Settings.from_env() == Settings(
+        "unused", Settings.from_env().static_dir, 100, 300, 5
+    )
+    monkeypatch.setenv("DEMO_SESSIONS_PER_HOUR", "10")
+    monkeypatch.setenv("SPEECH_PER_IP_PER_HOUR", "2")
+    monkeypatch.setenv("SPEECH_PER_USER_PER_HOUR", "0")
+    limits = Settings.from_env()
+    assert (limits.demo_limit, limits.speech_ip_limit, limits.speech_user_limit) == (
+        10,
+        2,
+        0,
+    )
+
+
+def test_speech_bucket(settings, client):
+    from api.speech import allow_request
+
+    with settings.connect() as db:
+        scope = "speech:ip:" + str(uuid4())
+        assert not allow_request(db, scope, 0)
+        assert allow_request(db, scope, 1)
+        assert not allow_request(db, scope, 1)
+        assert allow_request(db, scope + "other", 1)
