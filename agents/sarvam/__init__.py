@@ -1,5 +1,13 @@
 """Sarvam AI client package for BachatBol."""
-from .client import DEFAULT_BASE_URL, SarvamClient, SarvamConfig, SpeechResult
+from .client import (
+    DEFAULT_BASE_URL,
+    DEFAULT_MAX_RETRY_WAIT_S,
+    DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS,
+    SarvamClient,
+    SarvamConfig,
+    SpeechResult,
+    estimate_tts_cost_paise,
+)
 from .models import (
     DOC_URLS,
     MODELS,
@@ -24,6 +32,8 @@ from .spend_cap import InMemorySpendCapStore, Reservation, SpendCapStore, today_
 __all__ = [
     "ContractAudioError",
     "DEFAULT_BASE_URL",
+    "DEFAULT_MAX_RETRY_WAIT_S",
+    "DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS",
     "DOC_URLS",
     "InMemorySpendCapStore",
     "InvalidInputError",
@@ -45,6 +55,7 @@ __all__ = [
     "SpeechResult",
     "TTS_REST_MAX_CHARS",
     "TTS_STREAM_MAX_CHARS",
+    "estimate_tts_cost_paise",
     "normalize_language_code",
     "today_ist",
 ]

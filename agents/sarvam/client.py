@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass, field
+import math
 import os
 import time
 from typing import Any, Callable, Optional
@@ -37,31 +38,44 @@ from .spend_cap import InMemorySpendCapStore, SpendCapStore
 DEFAULT_BASE_URL = "https://api.sarvam.ai"
 DEFAULT_TTS_MODEL = MODELS["tts"]
 DEFAULT_TTS_SPEAKER = "shubh_enhi_ads"
-DEFAULT_TTS_ESTIMATED_COST_PAISE = 10  # conservative pre-call reservation
+# Sarvam pricing (docs.sarvam.ai/api/getting-started/pricing.md, 25 Dec 2026):
+# Bulbul v4 Flash is Rs 2.00 per 1,000 characters = 200 paise per 1,000 chars.
+DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS = 200
+DEFAULT_MAX_RETRY_WAIT_S = 2.0
+
+
+def estimate_tts_cost_paise(char_count: int, price_paise_per_1k_chars: int = DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS) -> int:
+    """Return ceil(char_count * price_paise_per_1k_chars / 1000) in integer paise."""
+    if char_count <= 0:
+        return 0
+    return math.ceil((char_count * price_paise_per_1k_chars) / 1000)
 
 
 @dataclass(frozen=True)
 class SarvamConfig:
     api_key: Optional[str] = field(default=None, repr=False)
     base_url: str = DEFAULT_BASE_URL
-    timeout_s: float = 15.0
-    max_retries: int = 2
+    timeout_s: float = 6.0
+    max_retries: int = 1
     backoff_base_s: float = 0.25
+    max_retry_wait_s: float = DEFAULT_MAX_RETRY_WAIT_S
     tts_model: str = DEFAULT_TTS_MODEL
     tts_speaker: str = DEFAULT_TTS_SPEAKER
-    tts_estimated_cost_paise: int = DEFAULT_TTS_ESTIMATED_COST_PAISE
+    tts_price_paise_per_1k_chars: int = DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS
 
     @classmethod
     def from_env(cls) -> SarvamConfig:
-        raw_cap = os.getenv("SARVAM_DAILY_CAP_PAISE", "0")
-        _ = raw_cap  # read by InMemorySpendCapStore helper below
         return cls(
             api_key=os.getenv("SARVAM_API_KEY") or None,
             base_url=os.getenv("SARVAM_BASE_URL", DEFAULT_BASE_URL).rstrip("/"),
-            timeout_s=float(os.getenv("SARVAM_TIMEOUT_S", "15")),
-            max_retries=int(os.getenv("SARVAM_MAX_RETRIES", "2")),
+            timeout_s=float(os.getenv("SARVAM_TIMEOUT_S", "6")),
+            max_retries=int(os.getenv("SARVAM_MAX_RETRIES", "1")),
+            max_retry_wait_s=float(os.getenv("SARVAM_MAX_RETRY_WAIT_S", str(DEFAULT_MAX_RETRY_WAIT_S))),
             tts_model=os.getenv("SARVAM_TTS_MODEL", DEFAULT_TTS_MODEL),
             tts_speaker=os.getenv("SARVAM_TTS_SPEAKER", DEFAULT_TTS_SPEAKER),
+            tts_price_paise_per_1k_chars=int(
+                os.getenv("SARVAM_TTS_PRICE_PAISE_PER_1K_CHARS", str(DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS))
+            ),
         )
 
 
@@ -146,94 +160,104 @@ class SarvamClient:
         estimated_cost_paise: int,
     ) -> dict[str, Any]:
         api_key = self._require_api_key()
-        # Reserve BEFORE any outbound HTTP request leaves this process.
-        reservation = self.spend_cap.reserve(estimated_cost_paise, purpose=purpose)
         headers = {
             "api-subscription-key": api_key,
             "Content-Type": "application/json",
         }
         last_error: Optional[SarvamError] = None
-        charged = False
 
-        try:
-            for attempt in range(self.config.max_retries + 1):
+        for attempt in range(self.config.max_retries + 1):
+            # Reserve BEFORE each outbound HTTP attempt leaves this process.
+            reservation = self.spend_cap.reserve(estimated_cost_paise, purpose=purpose)
+            try:
+                response = self._http.request(
+                    method,
+                    path,
+                    headers=headers,
+                    json=json_body,
+                )
+            except httpx.TimeoutException as exc:
+                # Uncertain outcome: Sarvam may have completed and billed the call.
+                # Keep the reservation and do not retry a timeout.
+                raise SarvamTimeoutError(
+                    f"Sarvam request timed out: {type(exc).__name__}"
+                ) from exc
+            except httpx.HTTPError as exc:
+                # Broken connection / transport failure: outcome is uncertain, keep charge.
+                raise ServiceUnavailableError(
+                    f"Sarvam transport error: {type(exc).__name__}",
+                    status_code=None,
+                ) from exc
+
+            req_id = response.headers.get("x-request-id")
+            if 200 <= response.status_code < 300:
                 try:
-                    response = self._http.request(
-                        method,
-                        path,
-                        headers=headers,
-                        json=json_body,
+                    data = response.json()
+                except ValueError as exc:
+                    # Server responded 2xx, so keep the charge.
+                    raise SarvamError(
+                        "Sarvam returned invalid JSON",
+                        status_code=response.status_code,
+                        retryable=False,
+                        request_id=req_id,
+                    ) from exc
+                if not isinstance(data, dict):
+                    raise SarvamError(
+                        "Sarvam returned unexpected JSON payload",
+                        status_code=response.status_code,
+                        retryable=False,
+                        request_id=req_id,
                     )
-                except httpx.TimeoutException as exc:
-                    last_error = SarvamTimeoutError(f"Sarvam request timed out: {type(exc).__name__}")
-                except httpx.HTTPError as exc:
-                    last_error = ServiceUnavailableError(
-                        f"Sarvam transport error: {type(exc).__name__}",
-                        status_code=None,
-                    )
-                else:
-                    req_id = response.headers.get("x-request-id")
-                    if 200 <= response.status_code < 300:
-                        try:
-                            data = response.json()
-                        except ValueError as exc:
-                            raise SarvamError(
-                                "Sarvam returned invalid JSON",
-                                status_code=response.status_code,
-                                retryable=False,
-                                request_id=req_id,
-                            ) from exc
-                        if not isinstance(data, dict):
-                            raise SarvamError(
-                                "Sarvam returned unexpected JSON payload",
-                                status_code=response.status_code,
-                                retryable=False,
-                                request_id=req_id,
-                            )
-                        charged = True
-                        return data
+                return data
 
-                    if response.status_code == 402:
-                        raise QuotaExhaustedError(
-                            _extract_error_message(response, "Sarvam quota exhausted (402)"),
-                            request_id=req_id,
-                        )
-                    if response.status_code == 429:
-                        retry_after = _parse_retry_after(response.headers.get("retry-after"))
-                        last_error = RateLimitedError(
-                            _extract_error_message(response, "Sarvam rate limit exceeded (429)"),
-                            retry_after_s=retry_after,
-                            request_id=req_id,
-                        )
-                    elif response.status_code in (502, 503, 504):
-                        retry_after = _parse_retry_after(response.headers.get("retry-after"))
-                        last_error = ServiceUnavailableError(
-                            _extract_error_message(response, f"Sarvam unavailable ({response.status_code})"),
-                            status_code=response.status_code,
-                            retry_after_s=retry_after,
-                            request_id=req_id,
-                        )
-                    else:
-                        raise SarvamError(
-                            _extract_error_message(response, f"Sarvam error ({response.status_code})"),
-                            status_code=response.status_code,
-                            retryable=False,
-                            request_id=req_id,
-                        )
+            # Explicit non-2xx HTTP error: safe to release this attempt's reservation.
+            self.spend_cap.release(reservation)
 
-                if attempt < self.config.max_retries:
-                    delay = (
-                        float(last_error.retry_after_s)
-                        if last_error.retry_after_s is not None
-                        else self.config.backoff_base_s * (2**attempt)
-                    )
-                    self._sleep(delay)
+            if response.status_code == 402:
+                raise QuotaExhaustedError(
+                    _extract_error_message(response, "Sarvam quota exhausted (402)"),
+                    request_id=req_id,
+                )
+            if response.status_code == 429:
+                retry_after = _parse_retry_after(response.headers.get("retry-after"))
+                last_error = RateLimitedError(
+                    _extract_error_message(response, "Sarvam rate limit exceeded (429)"),
+                    retry_after_s=retry_after,
+                    request_id=req_id,
+                )
+                if retry_after is not None and retry_after > self.config.max_retry_wait_s:
+                    raise last_error
+            elif response.status_code in (502, 503, 504):
+                retry_after = _parse_retry_after(response.headers.get("retry-after"))
+                last_error = ServiceUnavailableError(
+                    _extract_error_message(response, f"Sarvam unavailable ({response.status_code})"),
+                    status_code=response.status_code,
+                    retry_after_s=retry_after,
+                    request_id=req_id,
+                )
+                if retry_after is not None and retry_after > self.config.max_retry_wait_s:
+                    raise last_error
+            else:
+                # 4xx (other than 402/429) and 500 are not retried.
+                raise SarvamError(
+                    _extract_error_message(response, f"Sarvam error ({response.status_code})"),
+                    status_code=response.status_code,
+                    retryable=False,
+                    request_id=req_id,
+                )
 
-            assert last_error is not None
-            raise last_error
-        finally:
-            if not charged:
-                self.spend_cap.release(reservation)
+            if attempt < self.config.max_retries:
+                delay = (
+                    float(last_error.retry_after_s)
+                    if last_error.retry_after_s is not None
+                    else self.config.backoff_base_s * (2**attempt)
+                )
+                if delay > self.config.max_retry_wait_s:
+                    raise last_error
+                self._sleep(delay)
+
+        assert last_error is not None
+        raise last_error
 
     def synthesize_speech(
         self,
@@ -258,7 +282,7 @@ class SarvamClient:
 
         norm_lang = normalize_language_code(language_code, service="tts")
         cost = (
-            self.config.tts_estimated_cost_paise
+            estimate_tts_cost_paise(len(cleaned), self.config.tts_price_paise_per_1k_chars)
             if estimated_cost_paise is None
             else estimated_cost_paise
         )

@@ -22,10 +22,12 @@ from agents.sarvam import (
     RateLimitedError,
     SarvamClient,
     SarvamConfig,
+    SarvamError,
     SarvamTimeoutError,
     ServiceUnavailableError,
     SpendCapExceededError,
     TTS_REST_MAX_CHARS,
+    estimate_tts_cost_paise,
     normalize_language_code,
 )
 from contracts.models import SpeechResponse
@@ -39,8 +41,9 @@ def _make_client(
     handler,
     *,
     api_key: str | None = "test-fake-key",
-    daily_cap_paise: int = 100,
-    max_retries: int = 2,
+    daily_cap_paise: int = 1000,
+    max_retries: int = 1,
+    max_retry_wait_s: float = 2.0,
     clock=None,
 ) -> tuple[SarvamClient, InMemorySpendCapStore, list[float]]:
     sleeps: list[float] = []
@@ -48,10 +51,10 @@ def _make_client(
     cfg = SarvamConfig(
         api_key=api_key,
         base_url="https://fake.sarvam.test",
-        timeout_s=2.0,
+        timeout_s=6.0,
         max_retries=max_retries,
         backoff_base_s=0.01,
-        tts_estimated_cost_paise=10,
+        max_retry_wait_s=max_retry_wait_s,
     )
     client = SarvamClient(
         cfg,
@@ -60,6 +63,52 @@ def _make_client(
         sleep_fn=sleeps.append,
     )
     return client, cap, sleeps
+
+
+def test_config_defaults_match_safe_speech_budget() -> None:
+    cfg = SarvamConfig()
+    assert cfg.timeout_s == 6.0
+    assert cfg.max_retries == 1
+    assert cfg.max_retry_wait_s == 2.0
+    assert cfg.tts_price_paise_per_1k_chars == 200
+
+
+def test_tts_cost_scales_with_length_and_refuses_over_cap() -> None:
+    assert estimate_tts_cost_paise(10) == 2
+    assert estimate_tts_cost_paise(1) == 1
+    assert estimate_tts_cost_paise(1000) == 200
+    assert estimate_tts_cost_paise(2500) == 500
+
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, json={"request_id": f"r-{calls}", "audios": [FAKE_AUDIO_B64]})
+
+    # Short text: 10 chars -> 2 paise.
+    client_short, cap_short, _ = _make_client(handler, daily_cap_paise=100)
+    with client_short:
+        client_short.synthesize_speech("0123456789", "en-IN")
+    assert calls == 1
+    assert cap_short.spent_today_paise() == 2
+
+    # Long text: 2,500 chars -> 500 paise. Refused against a 100-paise cap before HTTP.
+    calls = 0
+    client_long, cap_long, _ = _make_client(handler, daily_cap_paise=100)
+    with client_long:
+        with pytest.raises(SpendCapExceededError) as exc_info:
+            client_long.synthesize_speech("a" * 2500, "en-IN")
+    assert calls == 0
+    assert exc_info.value.requested_paise == 500
+    assert cap_long.spent_today_paise() == 0
+
+    # With a 500-paise cap, one 2,500-char call succeeds and consumes all 500 paise.
+    client_ok, cap_ok, _ = _make_client(handler, daily_cap_paise=500)
+    with client_ok:
+        client_ok.synthesize_speech("a" * 2500, "en-IN")
+    assert calls == 1
+    assert cap_ok.spent_today_paise() == 500
 
 
 def test_tts_success_sends_expected_request_and_decodes_audio() -> None:
@@ -75,9 +124,10 @@ def test_tts_success_sends_expected_request_and_decodes_audio() -> None:
             json={"request_id": "req-123", "audios": [FAKE_AUDIO_B64]},
         )
 
+    text = "अभी रुकिए।"
     client, cap, _ = _make_client(handler, daily_cap_paise=50)
     with client:
-        result = client.synthesize_speech("अभी रुकिए।", "hi-IN")
+        result = client.synthesize_speech(text, "hi-IN")
 
     assert seen["method"] == "POST"
     assert seen["path"] == "/text-to-speech"
@@ -86,12 +136,12 @@ def test_tts_success_sends_expected_request_and_decodes_audio() -> None:
     assert isinstance(body, dict)
     assert body["model"] == MODELS["tts"] == "bulbul:v4-flash"
     assert body["language_code"] == "hi-IN"
-    assert body["text"] == "अभी रुकिए।"
+    assert body["text"] == text
     assert result.audio_bytes == FAKE_AUDIO
     assert result.audio_base64 == FAKE_AUDIO_B64
     assert result.request_id == "req-123"
     assert result.language_code == "hi-IN"
-    assert cap.spent_today_paise() == 10
+    assert cap.spent_today_paise() == estimate_tts_cost_paise(len(text))
 
 
 def test_tts_against_real_local_http_server() -> None:
@@ -157,7 +207,6 @@ def test_default_spend_cap_is_zero_and_refuses_before_http() -> None:
     assert exc_info.value.audio_error == "SPEND_CAP_REACHED"
     assert res is None
     assert err == "SPEND_CAP_REACHED"
-    # Verify contract SpeechResponse accepts this error code.
     contract = SpeechResponse(
         text="Hello",
         language="en-IN",
@@ -175,15 +224,15 @@ def test_spend_cap_resets_on_new_ist_day() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"audios": [FAKE_AUDIO_B64]})
 
-    client, cap, _ = _make_client(handler, daily_cap_paise=10, clock=lambda: now[0])
+    # "Hello" -> 5 chars -> 1 paisa; cap=1 allows exactly 1 call per IST day.
+    client, cap, _ = _make_client(handler, daily_cap_paise=1, clock=lambda: now[0])
     with client:
-        client.synthesize_speech("First", "en-IN")
+        client.synthesize_speech("Hello", "en-IN")
         with pytest.raises(SpendCapExceededError):
-            client.synthesize_speech("Second same IST day", "en-IN")
-        # 10 minutes later is 26 Dec IST.
+            client.synthesize_speech("Hello", "en-IN")
         now[0] = datetime(2026, 12, 26, 0, 5, tzinfo=IST)
         assert cap.spent_today_paise() == 0
-        res = client.synthesize_speech("First next IST day", "en-IN")
+        res = client.synthesize_speech("Hello", "en-IN")
         assert res.audio_bytes == FAKE_AUDIO
 
 
@@ -222,7 +271,7 @@ def test_402_quota_exhausted_no_retry_and_releases_cap() -> None:
         calls += 1
         return httpx.Response(402, json={"error": {"message": "Insufficient quota"}})
 
-    client, cap, sleeps = _make_client(handler, daily_cap_paise=50, max_retries=2)
+    client, cap, sleeps = _make_client(handler, daily_cap_paise=50, max_retries=1)
     with client:
         with pytest.raises(QuotaExhaustedError) as exc_info:
             client.synthesize_speech("Hello", "en-IN")
@@ -231,6 +280,25 @@ def test_402_quota_exhausted_no_retry_and_releases_cap() -> None:
     assert sleeps == []
     assert exc_info.value.status_code == 402
     assert exc_info.value.audio_error == "SARVAM_UNAVAILABLE"
+    assert cap.spent_today_paise() == 0
+
+
+def test_500_is_not_retried_and_releases_cap() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(500, json={"message": "Internal error"})
+
+    client, cap, sleeps = _make_client(handler, daily_cap_paise=50, max_retries=1)
+    with client:
+        with pytest.raises(SarvamError) as exc_info:
+            client.synthesize_speech("Hello", "en-IN")
+
+    assert calls == 1
+    assert sleeps == []
+    assert exc_info.value.status_code == 500
     assert cap.spent_today_paise() == 0
 
 
@@ -244,31 +312,34 @@ def test_429_rate_limited_retries_with_retry_after_then_succeeds() -> None:
             return httpx.Response(429, headers={"Retry-After": "1"}, json={"message": "Rate limited"})
         return httpx.Response(200, json={"request_id": "ok-after-429", "audios": [FAKE_AUDIO_B64]})
 
-    client, cap, sleeps = _make_client(handler, daily_cap_paise=50, max_retries=2)
+    text = "0123456789"  # 2 paise
+    client, cap, sleeps = _make_client(handler, daily_cap_paise=50, max_retries=1)
     with client:
-        res = client.synthesize_speech("Hello", "en-IN")
+        res = client.synthesize_speech(text, "en-IN")
 
     assert calls == 2
     assert sleeps == [1.0]
     assert res.request_id == "ok-after-429"
-    assert cap.spent_today_paise() == 10
+    # First attempt released, second attempt kept.
+    assert cap.spent_today_paise() == 2
 
 
-def test_429_exhausted_raises_and_releases_cap() -> None:
+def test_429_large_retry_after_fails_fast_without_sleeping() -> None:
     calls = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
-        return httpx.Response(429, headers={"Retry-After": "2"}, json={"message": "Still limited"})
+        return httpx.Response(429, headers={"Retry-After": "3600"}, json={"message": "Try later"})
 
-    client, cap, _ = _make_client(handler, daily_cap_paise=50, max_retries=1)
+    client, cap, sleeps = _make_client(handler, daily_cap_paise=50, max_retries=1, max_retry_wait_s=2.0)
     with client:
         with pytest.raises(RateLimitedError) as exc_info:
             client.synthesize_speech("Hello", "en-IN")
 
-    assert calls == 2
-    assert exc_info.value.retry_after_s == 2
+    assert calls == 1
+    assert sleeps == []
+    assert exc_info.value.retry_after_s == 3600
     assert exc_info.value.audio_error == "RATE_LIMITED"
     assert cap.spent_today_paise() == 0
 
@@ -281,19 +352,19 @@ def test_503_service_unavailable_retries_and_releases_cap() -> None:
         calls += 1
         return httpx.Response(503, json={"message": "Down for maintenance"})
 
-    client, cap, sleeps = _make_client(handler, daily_cap_paise=50, max_retries=2)
+    client, cap, sleeps = _make_client(handler, daily_cap_paise=50, max_retries=1)
     with client:
         with pytest.raises(ServiceUnavailableError) as exc_info:
             client.synthesize_speech("Hello", "en-IN")
 
-    assert calls == 3
-    assert sleeps == [0.01, 0.02]
+    assert calls == 2
+    assert sleeps == [0.01]
     assert exc_info.value.status_code == 503
     assert exc_info.value.audio_error == "SARVAM_UNAVAILABLE"
     assert cap.spent_today_paise() == 0
 
 
-def test_timeout_retries_and_releases_cap() -> None:
+def test_timeout_keeps_uncertain_charge_and_does_not_retry() -> None:
     calls = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -301,15 +372,36 @@ def test_timeout_retries_and_releases_cap() -> None:
         calls += 1
         raise httpx.ReadTimeout("timed out")
 
+    text = "a" * 100  # 20 paise
     client, cap, sleeps = _make_client(handler, daily_cap_paise=50, max_retries=1)
     with client:
         with pytest.raises(SarvamTimeoutError) as exc_info:
-            client.synthesize_speech("Hello", "en-IN")
+            client.synthesize_speech(text, "en-IN")
 
-    assert calls == 2
-    assert sleeps == [0.01]
+    assert calls == 1
+    assert sleeps == []
     assert exc_info.value.audio_error == "SARVAM_UNAVAILABLE"
-    assert cap.spent_today_paise() == 0
+    assert cap.spent_today_paise() == 20
+
+
+def test_transport_error_keeps_uncertain_charge_and_does_not_retry() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ConnectError("connection reset")
+
+    text = "a" * 100  # 20 paise
+    client, cap, sleeps = _make_client(handler, daily_cap_paise=50, max_retries=1)
+    with client:
+        with pytest.raises(ServiceUnavailableError) as exc_info:
+            client.synthesize_speech(text, "en-IN")
+
+    assert calls == 1
+    assert sleeps == []
+    assert exc_info.value.audio_error == "SARVAM_UNAVAILABLE"
+    assert cap.spent_today_paise() == 20
 
 
 def test_odia_language_code_normalization_and_fallback() -> None:
