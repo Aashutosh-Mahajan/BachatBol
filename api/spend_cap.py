@@ -1,5 +1,6 @@
 """Global Sarvam budget. Commit each reservation before leaving the server."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -60,7 +61,7 @@ class PostgresSpendCapStore:
                 id=key.hex, day_ist=day, amount_paise=amount, purpose=purpose
             )
 
-    def settle(self, reservation: Reservation, actual_paise: int) -> None:
+    def settle(self, reservation: Reservation, actual_paise: int) -> bool:
         actual = _amount(actual_paise)
         with self.settings.connect() as db:
             # Resolve against the original day even after midnight. A second
@@ -76,6 +77,73 @@ class PostgresSpendCapStore:
                     "UPDATE spend_days SET used_paise=used_paise+%s WHERE day_ist=%s",
                     (actual - reserved, day),
                 )
+                return True
+        return False
 
     def release(self, reservation: Reservation) -> None:
         self.settle(reservation, 0)
+
+
+class ScopedSpendCapStore(PostgresSpendCapStore):
+    """The shared daily budget plus a smaller per-feature budget in the quota table.
+
+    Example scopes: 'voice:paise', 'docs:paise'. Neither is deleted on DELETE /account,
+    so deleting an account cannot reset a daily spend limit.
+    """
+
+    def __init__(
+        self,
+        settings: Settings,
+        daily_cap_paise=0,
+        *,
+        scope: str,
+        sub_cap_paise: int = 0,
+        clock=None,
+    ):
+        super().__init__(settings, daily_cap_paise, clock=clock)
+        self.scope = scope
+        self.sub_cap_paise = _amount(sub_cap_paise)
+
+    def _adjust_scope(self, day_ist: str, change: int, cap: int | None = None) -> bool:
+        with self.settings.connect() as db:
+            row = db.execute(
+                """INSERT INTO quota(scope,bucket,used) VALUES (%s,%s,greatest(%s,0))
+                ON CONFLICT(scope,bucket) DO UPDATE SET used=greatest(quota.used+%s,0)
+                WHERE %s::int IS NULL OR quota.used+%s <= %s RETURNING used""",
+                (
+                    self.scope,
+                    datetime.fromisoformat(f"{day_ist}T00:00:00+05:30"),
+                    change,
+                    change,
+                    cap,
+                    change,
+                    cap,
+                ),
+            ).fetchone()
+        return row is not None
+
+    def reserve(self, amount_paise: int, purpose: str) -> Reservation:
+        amount = _amount(amount_paise)
+        cap, day = self.sub_cap_paise, today_ist(self.clock())
+        if amount > cap or not self._adjust_scope(day, amount, cap):
+            raise SpendCapExceededError(
+                f"Daily {self.scope} cap reached",
+                requested_paise=amount,
+                spent_paise=cap,
+                cap_paise=cap,
+                day_ist=day,
+            )
+        try:
+            reservation = super().reserve(amount, purpose)
+        except BaseException:
+            self._adjust_scope(day, -amount)
+            raise
+        return replace(reservation, day_ist=day)
+
+    def settle(self, reservation: Reservation, actual_paise: int) -> bool:
+        changed = super().settle(reservation, actual_paise)
+        if changed and actual_paise != reservation.amount_paise:
+            self._adjust_scope(
+                reservation.day_ist, actual_paise - reservation.amount_paise
+            )
+        return changed

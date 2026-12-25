@@ -41,7 +41,7 @@ from .errors import ApiError
 from .hosting import visitor
 from .session import Tenant, current_tenant
 from .speech import allow_request
-from .spend_cap import PostgresSpendCapStore
+from .spend_cap import ScopedSpendCapStore
 from .store import Store
 
 documents_router = APIRouter()
@@ -304,7 +304,6 @@ def _process_upload(
             "SARVAM_UNAVAILABLE",
             "Document reading is unavailable right now. Please use manual entry.",
         )
-    cap_paise = min(global_cap_paise, docs_cap_paise)
 
     # 5. Per-user and per-IP hourly rate limits.
     settings = request.app.state.settings
@@ -317,10 +316,16 @@ def _process_upload(
         ):
             raise ApiError(429, "RATE_LIMITED", "Document upload rate limit exceeded", retry_after=3600)
 
-    # Reserve idempotency row and spend budget BEFORE releasing DB lock & calling provider.
+    # Reserve idempotency row and spend budget (separate docs:paise sub-cap + shared SARVAM_DAILY_CAP_PAISE)
+    # BEFORE releasing DB lock & calling provider.
     page_count = len(_PDF_PAGE_RE.findall(file_bytes)) if kind == "statement" else 1
     est_cost_paise = page_count * DOC_ESTIMATED_COST_PAISE_PER_PAGE
-    budget = getattr(request.app.state, "document_spend_cap", None) or PostgresSpendCapStore(settings, cap_paise)
+    budget = getattr(request.app.state, "document_spend_cap", None) or ScopedSpendCapStore(
+        settings,
+        global_cap_paise,
+        scope="docs:paise",
+        sub_cap_paise=docs_cap_paise,
+    )
     try:
         reservation = budget.reserve(est_cost_paise, purpose="document_ai")
     except SpendCapExceededError as exc:

@@ -510,3 +510,106 @@ def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
         assert r3.status_code == 202
         assert r3.json() == body
         assert calls == 2
+
+
+def test_scoped_spend_cap_isolates_voice_and_documents() -> None:
+    """Voice at 2,000 paise must not block receipts; docs at 2,000 paise must not block voice."""
+    from agents.sarvam.models import SpendCapExceededError
+    from api.spend_cap import ScopedSpendCapStore
+
+    class _C:
+        def __init__(self, rows: list[tuple[Any, ...]]) -> None:
+            self._rows = rows
+
+        def fetchone(self) -> Optional[tuple[Any, ...]]:
+            return self._rows[0] if self._rows else None
+
+    class _FakeBudgetDB:
+        def __init__(self) -> None:
+            self.quota: dict[tuple[str, Any], int] = {}
+            self.days: dict[str, int] = {}
+            self.res: dict[str, tuple[str, int, Optional[int]]] = {}
+
+        def execute(self, sql: str, params: tuple[Any, ...] = ()) -> _C:
+            q = " ".join(sql.split())
+            if q.startswith("INSERT INTO quota(scope,bucket,used)"):
+                scope, bucket, change, _c1, cap, _c2, _c3 = params
+                cur = self.quota.get((scope, bucket))
+                if cur is None:
+                    self.quota[(scope, bucket)] = max(change, 0)
+                    return _C([(self.quota[(scope, bucket)],)])
+                if cap is not None and cur + change > cap:
+                    return _C([])
+                nxt = max(cur + change, 0)
+                self.quota[(scope, bucket)] = nxt
+                return _C([(nxt,)])
+            if q.startswith("INSERT INTO spend_days(day_ist)"):
+                (day,) = params
+                self.days.setdefault(day, 0)
+                return _C([])
+            if q.startswith("SELECT used_paise FROM spend_days"):
+                (day,) = params
+                return _C([(self.days.get(day, 0),)])
+            if q.startswith("UPDATE spend_days SET used_paise=used_paise+%s"):
+                delta, day = params
+                self.days[day] = self.days.get(day, 0) + delta
+                return _C([])
+            if q.startswith("INSERT INTO spend_reservations"):
+                rid, day, amt = params
+                self.res[rid.hex] = (day, amt, None)
+                return _C([])
+            if q.startswith("UPDATE spend_reservations SET actual_paise=%s"):
+                actual, rid = params
+                entry = self.res.get(rid)
+                if entry is None or entry[2] is not None:
+                    return _C([])
+                day, reserved, _ = entry
+                self.res[rid] = (day, reserved, actual)
+                return _C([(day, reserved)])
+            raise AssertionError(f"Unexpected SQL: {q}")
+
+        def __enter__(self) -> _FakeBudgetDB:
+            return self
+
+        def __exit__(self, *_: Any) -> None:
+            return None
+
+    class _FakeSettings:
+        def __init__(self, db: _FakeBudgetDB) -> None:
+            self._db = db
+
+        def connect(self) -> _FakeBudgetDB:
+            return self._db
+
+    shared = _FakeBudgetDB()
+    settings = _FakeSettings(shared)
+    voice = ScopedSpendCapStore(settings, 8000, scope="voice:paise", sub_cap_paise=2000)
+    docs = ScopedSpendCapStore(settings, 8000, scope="docs:paise", sub_cap_paise=2000)
+
+    # 1. Fill voice to its full 2,000 paise limit -> receipt is STILL accepted.
+    rv = voice.reserve(2000, purpose="stt")
+    voice.settle(rv, 2000)
+    with pytest.raises(SpendCapExceededError):
+        voice.reserve(10, purpose="stt")
+
+    rd = docs.reserve(50, purpose="document_ai")
+    docs.settle(rd, 50)
+    assert docs.spent_today_paise() == 2050
+    # Double release after settle must not subtract from either counter.
+    docs.release(rd)
+    docs.release(rd)
+    assert docs.spent_today_paise() == 2050
+    assert list(shared.quota.values()) in ([2000, 50], [50, 2000])
+
+    # 2. Fill documents to 2,000 paise (using a fresh day/store where voice has headroom).
+    shared2 = _FakeBudgetDB()
+    settings2 = _FakeSettings(shared2)
+    voice2 = ScopedSpendCapStore(settings2, 8000, scope="voice:paise", sub_cap_paise=2000)
+    docs2 = ScopedSpendCapStore(settings2, 8000, scope="docs:paise", sub_cap_paise=2000)
+    rd2 = docs2.reserve(2000, purpose="document_ai")
+    docs2.settle(rd2, 2000)
+    with pytest.raises(SpendCapExceededError):
+        docs2.reserve(50, purpose="document_ai")
+    rv2 = voice2.reserve(100, purpose="stt")
+    voice2.settle(rv2, 100)
+    assert voice2.spent_today_paise() == 2100
