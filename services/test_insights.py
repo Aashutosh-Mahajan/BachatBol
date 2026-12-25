@@ -8,7 +8,16 @@ from uuid import UUID
 import pytest
 
 from contracts.models import ForecastPurchase, Profile, Transaction
-from services import Bill, Ledger, LedgerError, forecast, leaks, safe, spending
+from services import (
+    Bill,
+    Ledger,
+    LedgerError,
+    demo_history,
+    forecast,
+    leaks,
+    safe,
+    spending,
+)
 from services.money import IST, TEXT
 
 EXAMPLES = Path(__file__).parents[1] / "contracts" / "examples" / "valid"
@@ -406,3 +415,31 @@ def test_spending_examples():
     assert got.finding_text == "Food: ₹120 more than by this day last month."
     first = spending(book.model_copy(update={"transactions": book.transactions[1:]}), at(today))
     assert first.status == "not_enough_data" and first.items[0].last_month_paise is None
+
+
+# ---------- demo history ----------
+
+
+def test_demo_history_shows_the_same_leaks_on_any_day_and_changes_no_balance():
+    for n in range(800):
+        today = date(2026, 12, 1) + n * DAY
+        now = at(today, 0) + timedelta(minutes=n % 60)
+        p = profile(today, today + 10 * DAY).model_copy(
+            update={"balance_as_of": now - timedelta(minutes=10)}
+        )
+        empty = Ledger(profile=p, goal_paise=200000)
+        book = empty.model_copy(update={"transactions": demo_history(now)})
+        assert safe(book, now) == safe(empty, now)
+        assert forecast(book, now) == forecast(empty, now)
+        got = leaks(book, now)
+        assert [(x.kind, x.monthly_paise) for x in got.items] == [
+            ("small_daily_spends", 40000),
+            ("repeat_autopay", 11900),
+            ("fee", 11800),
+            ("price_rise", 10000),
+        ]
+        month = spending(book, now)
+        # On the 1st only one day of last month is compared, and it may have no payment.
+        assert month.status == "ok"
+        assert month.last_month_total_paise > 0 or today.day == 1
+    assert all(t.is_demo for t in demo_history(at(TODAY)))
