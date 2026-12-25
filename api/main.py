@@ -8,6 +8,7 @@ from .db import Settings, migrate
 from .errors import register_errors
 from .hosting import origins
 from .routes import router
+from .voice import voice_router
 
 
 def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
@@ -44,6 +45,7 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(router)
+    app.include_router(voice_router)
     if configure:
         configure(app)
     # Mount last so web files never shadow registered endpoints.
