@@ -358,3 +358,9 @@ input, select {
   .tile, .pill { border: 1px solid CanvasText; }
   .seg i, .swatch, .track i, .stack i, .col > .short, .start-bars i { forced-color-adjust: none; }
 }
+
+/* Privacy and account deletion */
+.legal { max-width: 760px; }
+.legal .tile p { margin-top: 10px; line-height: 1.5; }
+.legal-links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 6px 10px; }
+.legal-links a { display: inline-flex; align-items: center; min-height: 44px; }

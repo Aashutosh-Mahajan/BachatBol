@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ProfileForm } from "@/components/ProfileForm";
+import { LegalLinks } from "@/components/Legal";
 import { Shell, useLang } from "@/components/Shell";
 import { BillsScreen } from "@/app/bills/screen";
 import { GoalsScreen } from "@/app/goals/screen";
@@ -411,6 +412,7 @@ function Settings() {
           </button>
         </div>
       ) : null}
+      <LegalLinks lang={lang} />
     </div>
   );
 }
