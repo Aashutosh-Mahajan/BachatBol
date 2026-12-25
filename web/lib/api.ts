@@ -1,7 +1,9 @@
 import type { Lang } from "./copy";
+import { joinApiUrl } from "./apiUrl";
 import { mockFetch } from "./mock";
 import { getToken } from "./session";
-import { uuid as makeId } from "./format";
+
+export { joinApiUrl };
 
 export class ApiError extends Error {
   status: number;
@@ -13,7 +15,8 @@ export class ApiError extends Error {
 
 function apiBase(): string | null {
   const base = process.env.NEXT_PUBLIC_API_BASE;
-  return base && base.length > 0 ? base.replace(/\/$/, "") : null;
+  if (!base) return null;
+  return base.replace(/\/+$/, "");
 }
 
 export function usingMock(): boolean {
@@ -27,31 +30,39 @@ export async function api<T>(
     body?: unknown;
     lang: Lang;
     idempotent?: boolean;
+    idempotencyKey?: string;
     version?: number;
   },
 ): Promise<T> {
-  if (typeof navigator !== "undefined" && navigator.onLine === false && usingMock()) {
-    return mockFetch(path, { method: options.method, body: options.body ? JSON.stringify(options.body) : undefined }, options.lang) as Promise<T>;
-  }
-
-  if (usingMock()) {
-    return mockFetch(
-      path,
-      { method: options.method, body: options.body ? JSON.stringify(options.body) : undefined },
-      options.lang,
-    ) as Promise<T>;
-  }
-
   const headers: Record<string, string> = {
     Accept: "application/json",
   };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  if (options.idempotent) headers["Idempotency-Key"] = makeId();
+  if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+  else if (options.idempotent) {
+    throw new Error("IDEMPOTENCY_KEY_REQUIRED");
+  }
   if (options.version != null) headers["If-Match"] = String(options.version);
 
-  const response = await fetch(`${apiBase()}${path}`, {
+  if (typeof navigator !== "undefined" && navigator.onLine === false && usingMock()) {
+    return mockFetch(
+      path,
+      { method: options.method, headers, body: options.body ? JSON.stringify(options.body) : undefined },
+      options.lang,
+    ) as Promise<T>;
+  }
+
+  if (usingMock()) {
+    return mockFetch(
+      path,
+      { method: options.method, headers, body: options.body ? JSON.stringify(options.body) : undefined },
+      options.lang,
+    ) as Promise<T>;
+  }
+
+  const response = await fetch(joinApiUrl(apiBase() ?? "", path), {
     method: options.method ?? "GET",
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

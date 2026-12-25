@@ -1,11 +1,12 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { CaptureManual, CaptureResult } from "@/lib/contracts";
+import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const CATEGORIES = [
   "food",
@@ -46,6 +47,12 @@ function AddForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const eventTime = useRef<string | null>(null);
+
+  function editForm() {
+    eventTime.current = null;
+    finishWrite("captures/manual");
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -56,18 +63,36 @@ function AddForm() {
     }
     setBusy(true);
     setError(null);
-    const body: CaptureManual = {
-      txn_type: "spend",
-      direction: "debit",
+    const form = {
       amount_paise,
       merchant: merchant.trim() || null,
       category,
       essential,
+    };
+    const key = beginWrite("captures/manual", form);
+    if (!eventTime.current) {
+      eventTime.current = new Date().toISOString().replace("Z", "+05:30");
+    }
+    const body: CaptureManual = {
+      txn_type: "spend",
+      direction: "debit",
+      amount_paise: form.amount_paise,
+      merchant: form.merchant,
+      category: form.category,
+      essential: form.essential,
       account_last4: null,
-      event_time: new Date().toISOString().replace("Z", "+05:30"),
+      event_time: eventTime.current,
     };
     try {
-      await api<CaptureResult>("/captures/manual", { method: "POST", body, lang, idempotent: true });
+      await api<CaptureResult>("/captures/manual", {
+        method: "POST",
+        body,
+        lang,
+        idempotent: true,
+        idempotencyKey: key,
+      });
+      finishWrite("captures/manual");
+      eventTime.current = null;
       setSaved(true);
       router.push("/home/");
     } catch (err) {
@@ -80,11 +105,33 @@ function AddForm() {
   return (
     <form className="card" onSubmit={onSubmit}>
       <label htmlFor="amount">{t(lang, "amount")}</label>
-      <input id="amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <input
+        id="amount"
+        inputMode="decimal"
+        value={amount}
+        onChange={(e) => {
+          editForm();
+          setAmount(e.target.value);
+        }}
+      />
       <label htmlFor="merchant">{t(lang, "merchant")}</label>
-      <input id="merchant" value={merchant} onChange={(e) => setMerchant(e.target.value)} />
+      <input
+        id="merchant"
+        value={merchant}
+        onChange={(e) => {
+          editForm();
+          setMerchant(e.target.value);
+        }}
+      />
       <label htmlFor="category">{t(lang, "category")}</label>
-      <select id="category" value={category} onChange={(e) => setCategory(e.target.value as (typeof CATEGORIES)[number])}>
+      <select
+        id="category"
+        value={category}
+        onChange={(e) => {
+          editForm();
+          setCategory(e.target.value as (typeof CATEGORIES)[number]);
+        }}
+      >
         {CATEGORIES.map((key) => (
           <option key={key} value={key}>
             {t(lang, key)}
@@ -92,7 +139,14 @@ function AddForm() {
         ))}
       </select>
       <label className="check">
-        <input type="checkbox" checked={essential} onChange={(e) => setEssential(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={essential}
+          onChange={(e) => {
+            editForm();
+            setEssential(e.target.checked);
+          }}
+        />
         {t(lang, "essential")}
       </label>
       <div style={{ marginTop: 16 }}>

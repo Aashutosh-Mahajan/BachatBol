@@ -9,7 +9,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "npx --yes serve out -l 4173",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:retry": "node --experimental-strip-types scripts/retry-key.test.mjs"
   },
   "dependencies": {
     "next": "15.5.9",

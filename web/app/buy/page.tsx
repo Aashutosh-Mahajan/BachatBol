@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { missingLabel, t } from "@/lib/copy";
 import type { AffordabilityRequest, AffordabilityResponse, SpeechResponse } from "@/lib/contracts";
 import { formatPaise } from "@/lib/format";
+import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const SAMPLES = [
   { item: "headphones", rupees: "2000", essential: false },
@@ -61,12 +62,15 @@ function Buy() {
       language: lang,
     };
     try {
+      const key = beginWrite("affordability", body);
       const response = await api<AffordabilityResponse>("/affordability", {
         method: "POST",
         body,
         lang,
         idempotent: true,
+        idempotencyKey: key,
       });
+      finishWrite("affordability");
       setResult(response);
     } catch (err) {
       const message = err instanceof Error ? err.message : "error";
@@ -84,12 +88,15 @@ function Buy() {
 
   async function speak() {
     if (!result) return;
+    const speechBody = { verdict_id: result.verdict_id, language: lang };
     const speech = await api<SpeechResponse>("/speech", {
       method: "POST",
-      body: { verdict_id: result.verdict_id, language: lang },
+      body: speechBody,
       lang,
       idempotent: true,
+      idempotencyKey: beginWrite("speech", speechBody),
     });
+    finishWrite("speech");
     if (speech.audio_error === "CONSENT_REQUIRED") {
       setNeedConsent(true);
       setSpeechNote(t(lang, "consentSpeech"));
@@ -105,17 +112,20 @@ function Buy() {
   }
 
   async function allowSpeech() {
+    const consentBody = {
+      purpose: "sarvam_text",
+      granted: true,
+      policy_version: "1",
+      language: lang,
+    };
     await api("/consents", {
       method: "POST",
-      body: {
-        purpose: "sarvam_text",
-        granted: true,
-        policy_version: "1",
-        language: lang,
-      },
+      body: consentBody,
       lang,
       idempotent: true,
+      idempotencyKey: beginWrite("consents", consentBody),
     });
+    finishWrite("consents");
     setNeedConsent(false);
     await speak();
   }
@@ -124,11 +134,33 @@ function Buy() {
     <>
       <form className="card" onSubmit={(e) => void ask(e)}>
         <label htmlFor="item">{t(lang, "item")}</label>
-        <input id="item" value={item} onChange={(e) => setItem(e.target.value)} />
+        <input
+          id="item"
+          value={item}
+          onChange={(e) => {
+            finishWrite("affordability");
+            setItem(e.target.value);
+          }}
+        />
         <label htmlFor="price">{t(lang, "price")}</label>
-        <input id="price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+        <input
+          id="price"
+          inputMode="decimal"
+          value={price}
+          onChange={(e) => {
+            finishWrite("affordability");
+            setPrice(e.target.value);
+          }}
+        />
         <label className="check">
-          <input type="checkbox" checked={essential} onChange={(e) => setEssential(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={essential}
+            onChange={(e) => {
+              finishWrite("affordability");
+              setEssential(e.target.checked);
+            }}
+          />
           {t(lang, "essential")}
         </label>
         <p className="muted">{t(lang, "sampleHint")}</p>
@@ -138,6 +170,7 @@ function Buy() {
               key={sample.item + sample.rupees}
               type="button"
               onClick={() => {
+                finishWrite("affordability");
                 setItem(sample.item);
                 setPrice(sample.rupees);
                 setEssential(sample.essential);

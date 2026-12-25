@@ -8,6 +8,7 @@ import type { SafeToSpend, Transaction, TransactionList } from "@/lib/contracts"
 import { formatAge, formatPaise, formatWhen } from "@/lib/format";
 import { setHomeCase, type HomeCase } from "@/lib/mock";
 import { usingMock } from "@/lib/api";
+import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 export default function HomePage() {
   return (
@@ -46,13 +47,39 @@ function Home() {
   }, [load]);
 
   async function undo(tx: Transaction) {
-    await api(`/transactions/${tx.id}/undo`, { method: "POST", lang, idempotent: true, version: tx.version });
-    await load();
+    const scope = `undo:${tx.id}:${tx.version}`;
+    const key = beginWrite(scope, { id: tx.id, version: tx.version });
+    try {
+      await api(`/transactions/${tx.id}/undo`, {
+        method: "POST",
+        lang,
+        idempotent: true,
+        idempotencyKey: key,
+        version: tx.version,
+      });
+      finishWrite(scope);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "error");
+    }
   }
 
   async function split(tx: Transaction) {
-    await api(`/transactions/${tx.id}/split`, { method: "POST", lang, idempotent: true, version: tx.version });
-    await load();
+    const scope = `split:${tx.id}:${tx.version}`;
+    const key = beginWrite(scope, { id: tx.id, version: tx.version });
+    try {
+      await api(`/transactions/${tx.id}/split`, {
+        method: "POST",
+        lang,
+        idempotent: true,
+        idempotencyKey: key,
+        version: tx.version,
+      });
+      finishWrite(scope);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "error");
+    }
   }
 
   function changeCase(homeCase: HomeCase) {

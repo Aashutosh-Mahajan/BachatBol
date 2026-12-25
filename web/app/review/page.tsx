@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { CaptureManual, Draft, DraftConfirm, DraftList } from "@/lib/contracts";
 import { formatPaise } from "@/lib/format";
+import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 export default function ReviewPage() {
   return (
@@ -61,24 +62,40 @@ function Review() {
       event_time: draft.proposed.event_time ?? new Date().toISOString(),
     };
     const body: DraftConfirm = { final, merge_into: draft.possible_duplicate_of };
-    await api(`/drafts/${draft.id}/confirm`, {
-      method: "POST",
-      body,
-      lang,
-      idempotent: true,
-      version: draft.version,
-    });
-    await load();
+    const scope = `confirm:${draft.id}`;
+    const key = beginWrite(scope, { version: draft.version, body });
+    try {
+      await api(`/drafts/${draft.id}/confirm`, {
+        method: "POST",
+        body,
+        lang,
+        idempotent: true,
+        idempotencyKey: key,
+        version: draft.version,
+      });
+      finishWrite(scope);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "error");
+    }
   }
 
   async function reject(draft: Draft) {
-    await api(`/drafts/${draft.id}/reject`, {
-      method: "POST",
-      lang,
-      idempotent: true,
-      version: draft.version,
-    });
-    await load();
+    const scope = `reject:${draft.id}`;
+    const key = beginWrite(scope, { version: draft.version });
+    try {
+      await api(`/drafts/${draft.id}/reject`, {
+        method: "POST",
+        lang,
+        idempotent: true,
+        idempotencyKey: key,
+        version: draft.version,
+      });
+      finishWrite(scope);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "error");
+    }
   }
 
   if (loading) return <p className="card">{t(lang, "loading")}</p>;
@@ -112,7 +129,10 @@ function Review() {
                 inputMode="decimal"
                 placeholder={t(lang, "amount")}
                 value={amountById[draft.id] ?? ""}
-                onChange={(e) => setAmountById((prev) => ({ ...prev, [draft.id]: e.target.value }))}
+                onChange={(e) => {
+                  finishWrite(`confirm:${draft.id}`);
+                  setAmountById((prev) => ({ ...prev, [draft.id]: e.target.value }));
+                }}
               />
             )}
           </div>

@@ -52,6 +52,7 @@ type MockState = {
   transactions: Transaction[];
   drafts: Draft[];
   lastVerdict: AffordabilityResponse | null;
+  idempotency: Record<string, unknown>;
 };
 
 const STATE_KEY = "bachatbol.mock";
@@ -71,6 +72,7 @@ function defaultState(): MockState {
     transactions: items,
     drafts: clone((draftsOpen as DraftList).items),
     lastVerdict: null,
+    idempotency: {},
   };
 }
 
@@ -82,7 +84,31 @@ function loadState(): MockState {
     sessionStorage.setItem(STATE_KEY, JSON.stringify(state));
     return state;
   }
-  return JSON.parse(raw) as MockState;
+  const state = JSON.parse(raw) as MockState;
+  if (!state.idempotency) state.idempotency = {};
+  return state;
+}
+
+function headerValue(init: RequestInit, name: string): string | null {
+  const headers = init.headers;
+  if (!headers) return null;
+  if (typeof Headers !== "undefined" && headers instanceof Headers) return headers.get(name);
+  if (Array.isArray(headers)) {
+    const found = headers.find(([key]) => key.toLowerCase() === name.toLowerCase());
+    return found ? found[1] : null;
+  }
+  const record = headers as Record<string, string>;
+  return record[name] ?? record[name.toLowerCase()] ?? null;
+}
+
+function replayWrite<T>(state: MockState, key: string | null, compute: () => T): T {
+  if (key && Object.prototype.hasOwnProperty.call(state.idempotency, key)) {
+    return clone(state.idempotency[key]) as T;
+  }
+  const result = compute();
+  if (key) state.idempotency[key] = result;
+  saveState(state);
+  return clone(result) as T;
 }
 
 function saveState(state: MockState) {
@@ -253,63 +279,69 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
 
   const undoMatch = path.match(/^\/transactions\/([^/]+)\/undo$/);
   if (undoMatch && method === "POST") {
-    const tx = state.transactions.find((item) => item.id === undoMatch[1]);
-    if (!tx) throw Object.assign(new Error("NOT_FOUND"), { status: 404 });
-    tx.deleted_at = "2026-12-26T09:20:00+05:30";
-    tx.version += 1;
-    saveState(state);
-    return {
-      transaction: tx,
-      evidence: [],
-    } satisfies TransactionDetail;
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
+      const tx = state.transactions.find((item) => item.id === undoMatch[1]);
+      if (!tx) throw Object.assign(new Error("NOT_FOUND"), { status: 404 });
+      tx.deleted_at = "2026-12-26T09:20:00+05:30";
+      tx.version += 1;
+      saveState(state);
+      return {
+        transaction: tx,
+        evidence: [],
+      } satisfies TransactionDetail;
+    });
   }
 
   const splitMatch = path.match(/^\/transactions\/([^/]+)\/split$/);
   if (splitMatch && method === "POST") {
-    const tx = state.transactions.find((item) => item.id === splitMatch[1]);
-    if (!tx) throw Object.assign(new Error("NOT_FOUND"), { status: 404 });
-    tx.evidence_count = 1;
-    tx.version += 1;
-    const copyTx: Transaction = {
-      ...tx,
-      id: uuid(),
-      evidence_count: 1,
-      merchant: tx.merchant,
-    };
-    state.transactions = [copyTx, ...state.transactions];
-    saveState(state);
-    return { items: state.transactions.filter((item) => !item.deleted_at) } satisfies TransactionList;
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
+      const tx = state.transactions.find((item) => item.id === splitMatch[1]);
+      if (!tx) throw Object.assign(new Error("NOT_FOUND"), { status: 404 });
+      tx.evidence_count = 1;
+      tx.version += 1;
+      const copyTx: Transaction = {
+        ...tx,
+        id: uuid(),
+        evidence_count: 1,
+        merchant: tx.merchant,
+      };
+      state.transactions = [copyTx, ...state.transactions];
+      saveState(state);
+      return { items: state.transactions.filter((item) => !item.deleted_at) } satisfies TransactionList;
+    });
   }
 
   if (path === "/captures/manual" && method === "POST") {
-    const body = JSON.parse(String(init.body ?? "{}")) as CaptureManual;
-    const created = clone(captureCreated) as CaptureResult;
-    const tx: Transaction = {
-      id: uuid(),
-      version: 1,
-      txn_type: body.txn_type,
-      direction: body.direction,
-      status: "success",
-      amount_paise: body.amount_paise,
-      merchant: body.merchant,
-      category: body.category,
-      essential: body.essential,
-      ref_id: null,
-      account_last4: body.account_last4,
-      event_time: body.event_time,
-      source: "manual",
-      confidence: 1,
-      evidence_count: 1,
-      is_demo: true,
-      deleted_at: null,
-    };
-    created.capture_id = uuid();
-    created.reason = "user_entered";
-    created.transaction = tx;
-    created.undo_until = "2026-12-26T09:25:04+05:30";
-    state.transactions = [tx, ...state.transactions];
-    saveState(state);
-    return created;
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
+      const body = JSON.parse(String(init.body ?? "{}")) as CaptureManual;
+      const created = clone(captureCreated) as CaptureResult;
+      const tx: Transaction = {
+        id: uuid(),
+        version: 1,
+        txn_type: body.txn_type,
+        direction: body.direction,
+        status: "success",
+        amount_paise: body.amount_paise,
+        merchant: body.merchant,
+        category: body.category,
+        essential: body.essential,
+        ref_id: null,
+        account_last4: body.account_last4,
+        event_time: body.event_time,
+        source: "manual",
+        confidence: 1,
+        evidence_count: 1,
+        is_demo: true,
+        deleted_at: null,
+      };
+      created.capture_id = uuid();
+      created.reason = "user_entered";
+      created.transaction = tx;
+      created.undo_until = "2026-12-26T09:25:04+05:30";
+      state.transactions = [tx, ...state.transactions];
+      saveState(state);
+      return created;
+    });
   }
 
   if (path === "/drafts" && method === "GET") {
@@ -318,52 +350,58 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
 
   const confirmMatch = path.match(/^\/drafts\/([^/]+)\/confirm$/);
   if (confirmMatch && method === "POST") {
-    const draft = state.drafts.find((item) => item.id === confirmMatch[1]);
-    if (!draft) throw Object.assign(new Error("NOT_FOUND"), { status: 404 });
-    const body = JSON.parse(String(init.body ?? "{}")) as DraftConfirm;
-    draft.status = "confirmed";
-    const created = clone(captureCreated) as CaptureResult;
-    created.transaction = {
-      id: uuid(),
-      version: 1,
-      txn_type: body.final.txn_type,
-      direction: body.final.direction,
-      status: "success",
-      amount_paise: body.final.amount_paise,
-      merchant: body.final.merchant,
-      category: body.final.category,
-      essential: body.final.essential,
-      ref_id: null,
-      account_last4: body.final.account_last4,
-      event_time: body.final.event_time,
-      source: "manual",
-      confidence: 1,
-      evidence_count: 1,
-      is_demo: true,
-      deleted_at: null,
-    };
-    if (created.transaction) state.transactions = [created.transaction, ...state.transactions];
-    saveState(state);
-    return created;
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
+      const draft = state.drafts.find((item) => item.id === confirmMatch[1]);
+      if (!draft) throw Object.assign(new Error("NOT_FOUND"), { status: 404 });
+      const body = JSON.parse(String(init.body ?? "{}")) as DraftConfirm;
+      draft.status = "confirmed";
+      const created = clone(captureCreated) as CaptureResult;
+      created.transaction = {
+        id: uuid(),
+        version: 1,
+        txn_type: body.final.txn_type,
+        direction: body.final.direction,
+        status: "success",
+        amount_paise: body.final.amount_paise,
+        merchant: body.final.merchant,
+        category: body.final.category,
+        essential: body.final.essential,
+        ref_id: null,
+        account_last4: body.final.account_last4,
+        event_time: body.final.event_time,
+        source: "manual",
+        confidence: 1,
+        evidence_count: 1,
+        is_demo: true,
+        deleted_at: null,
+      };
+      if (created.transaction) state.transactions = [created.transaction, ...state.transactions];
+      saveState(state);
+      return created;
+    });
   }
 
   const rejectMatch = path.match(/^\/drafts\/([^/]+)\/reject$/);
   if (rejectMatch && method === "POST") {
-    const draft = state.drafts.find((item) => item.id === rejectMatch[1]);
-    if (draft) draft.status = "rejected";
-    saveState(state);
-    return null;
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
+      const draft = state.drafts.find((item) => item.id === rejectMatch[1]);
+      if (draft) draft.status = "rejected";
+      saveState(state);
+      return null;
+    });
   }
 
   if (path === "/affordability" && method === "POST") {
-    const body = JSON.parse(String(init.body ?? "{}")) as AffordabilityRequest;
-    const matched = matchAffordability(body, state.homeCase);
-    matched.essential = body.essential;
-    matched.price_paise = body.price_paise;
-    const localized = localizeBuy(matched, lang, body.item);
-    state.lastVerdict = localized;
-    saveState(state);
-    return localized;
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
+      const body = JSON.parse(String(init.body ?? "{}")) as AffordabilityRequest;
+      const matched = matchAffordability(body, state.homeCase);
+      matched.essential = body.essential;
+      matched.price_paise = body.price_paise;
+      const localized = localizeBuy(matched, lang, body.item);
+      state.lastVerdict = localized;
+      saveState(state);
+      return localized;
+    });
   }
 
   if (path === "/consents" && method === "POST") {
@@ -380,7 +418,7 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
   }
 
   if (path === "/captures/notification" && method === "POST") {
-    return clone(captureMerged) as CaptureResult;
+    return replayWrite(state, headerValue(init, "Idempotency-Key"), () => clone(captureMerged) as CaptureResult);
   }
 
   throw Object.assign(new Error("NOT_FOUND"), { status: 404 });
