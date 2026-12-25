@@ -17,54 +17,66 @@ export function captureOffConfirmed(status: { enabledApps?: unknown } | null): b
 export function pendingRetryAllowed(input: {
   demo: boolean;
   accountId: string | null;
-  pendingAccountId: string | null;
+  pendingPurposes: string[];
 }): boolean {
-  return Boolean(!input.demo && input.accountId && input.pendingAccountId && input.accountId === input.pendingAccountId);
+  return Boolean(!input.demo && input.accountId && input.pendingPurposes.length > 0);
 }
 
 const PENDING_KEY = "bachatbol.pendingConsentOff";
 
-type PendingOff = { accountId: string; purposes: string[] };
+type PendingMap = Record<string, string[]>;
 
-function readPending(): PendingOff | null {
-  if (typeof window === "undefined") return null;
+function asPurposes(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function readPendingMap(): PendingMap {
+  if (typeof window === "undefined") return {};
   try {
     const value = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null") as unknown;
-    if (!value || typeof value !== "object") return null;
-    const record = value as { accountId?: unknown; purposes?: unknown };
-    if (typeof record.accountId !== "string" || !Array.isArray(record.purposes)) return null;
-    return {
-      accountId: record.accountId,
-      purposes: record.purposes.filter((item): item is string => typeof item === "string"),
-    };
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    const record = value as { accountId?: unknown; purposes?: unknown } & Record<string, unknown>;
+    if (typeof record.accountId === "string" && Array.isArray(record.purposes)) {
+      return { [record.accountId]: asPurposes(record.purposes) };
+    }
+    const map: PendingMap = {};
+    for (const [accountId, purposes] of Object.entries(record)) {
+      const list = asPurposes(purposes);
+      if (list.length > 0) map[accountId] = list;
+    }
+    return map;
   } catch {
-    return null;
+    return {};
   }
+}
+
+function writePendingMap(map: PendingMap) {
+  const next: PendingMap = {};
+  for (const [accountId, purposes] of Object.entries(map)) {
+    if (purposes.length > 0) next[accountId] = purposes;
+  }
+  if (Object.keys(next).length === 0) localStorage.removeItem(PENDING_KEY);
+  else localStorage.setItem(PENDING_KEY, JSON.stringify(next));
 }
 
 export function rememberPendingOff(purpose: string, accountId: string | null) {
   if (typeof window === "undefined" || !accountId) return;
-  const current = readPending();
-  const purposes = current?.accountId === accountId ? current.purposes : [];
+  const map = readPendingMap();
+  const purposes = map[accountId] ? [...map[accountId]] : [];
   if (!purposes.includes(purpose)) purposes.push(purpose);
-  localStorage.setItem(PENDING_KEY, JSON.stringify({ accountId, purposes }));
+  map[accountId] = purposes;
+  writePendingMap(map);
 }
 
 export function pendingOff(accountId: string | null): string[] {
-  const current = readPending();
-  if (!current || !accountId || current.accountId !== accountId) return [];
-  return current.purposes;
-}
-
-export function pendingAccountId(): string | null {
-  return readPending()?.accountId ?? null;
+  if (!accountId) return [];
+  return readPendingMap()[accountId] ?? [];
 }
 
 export function clearPendingOff(purpose: string, accountId: string | null) {
-  if (typeof window === "undefined") return;
-  const current = readPending();
-  if (!current || !accountId || current.accountId !== accountId) return;
-  const purposes = current.purposes.filter((item) => item !== purpose);
-  if (purposes.length === 0) localStorage.removeItem(PENDING_KEY);
-  else localStorage.setItem(PENDING_KEY, JSON.stringify({ accountId, purposes }));
+  if (typeof window === "undefined" || !accountId) return;
+  const map = readPendingMap();
+  if (!map[accountId]) return;
+  map[accountId] = map[accountId].filter((item) => item !== purpose);
+  writePendingMap(map);
 }

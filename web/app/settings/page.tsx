@@ -25,7 +25,6 @@ import {
   captureOffConfirmed,
   clearPendingOff,
   disableAllApps,
-  pendingAccountId,
   pendingOff,
   pendingRetryAllowed,
   rememberPendingOff,
@@ -90,16 +89,17 @@ function Settings() {
   }, [lang]);
 
   useEffect(() => {
+    const accountId = getAccountId();
+    const pending = pendingOff(accountId);
     if (
       !pendingRetryAllowed({
         demo: isDemo(),
-        accountId: getAccountId(),
-        pendingAccountId: pendingAccountId(),
+        accountId,
+        pendingPurposes: pending,
       })
     ) {
       return;
     }
-    const pending = pendingOff(getAccountId());
     if (!pending.includes("notification_capture") && !pending.includes("sarvam_text")) return;
     void retryPendingServerOff();
     // Retry a consent turn-off that failed while the phone was already switched off.
@@ -123,7 +123,7 @@ function Settings() {
     }
   }
 
-  async function postConsentOff(purpose: ConsentRequest["purpose"]) {
+  async function postConsentOff(purpose: ConsentRequest["purpose"], accountId: string | null) {
     const body: ConsentRequest = {
       purpose,
       granted: false,
@@ -139,22 +139,24 @@ function Settings() {
       idempotencyKey: key,
     });
     finishWrite(`consents:${purpose}`);
-    clearPendingOff(purpose, getAccountId());
+    clearPendingOff(purpose, accountId);
   }
 
   async function retryPendingServerOff() {
+    const accountId = getAccountId();
+    const pending = pendingOff(accountId);
     if (
       !pendingRetryAllowed({
         demo: isDemo(),
-        accountId: getAccountId(),
-        pendingAccountId: pendingAccountId(),
+        accountId,
+        pendingPurposes: pending,
       })
     ) {
       return;
     }
-    for (const purpose of pendingOff(getAccountId())) {
+    for (const purpose of pending) {
       try {
-        await postConsentOff(purpose as ConsentRequest["purpose"]);
+        await postConsentOff(purpose as ConsentRequest["purpose"], accountId);
         forgetGrant(purpose as ConsentRequest["purpose"]);
       } catch {
         return;
@@ -164,6 +166,7 @@ function Settings() {
   }
 
   async function turnOff(purpose: ConsentRequest["purpose"]) {
+    const accountId = getAccountId();
     setError(null);
     setRetryOff(false);
     if (purpose === "notification_capture") {
@@ -176,12 +179,12 @@ function Settings() {
       }
     }
     try {
-      await postConsentOff(purpose);
+      await postConsentOff(purpose, accountId);
       forgetGrant(purpose);
       setGranted(grantedOnThisDevice());
       setConsentNote(t(lang, "consentOffDone"));
     } catch (err) {
-      rememberPendingOff(purpose, getAccountId());
+      rememberPendingOff(purpose, accountId);
       if (purpose === "notification_capture") {
         setConsentNote(t(lang, "consentOffPending"));
       }
