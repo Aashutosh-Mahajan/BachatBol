@@ -253,8 +253,6 @@ const en: Dict = {
   amountsNeeded: "Enter a target above zero, and fill in the other amounts. They can be 0.",
   dateNeeded: "Choose a date.",
   paidCheckBalance: "Marked paid. Check your balance, because this was not matched to a payment.",
-  goalDoneAside: "This goal is done, but it still holds money back each month.",
-  setAsideZero: "Set monthly amount to 0",
 };
 
 const hi: Dict = {
@@ -508,8 +506,6 @@ const hi: Dict = {
   amountsNeeded: "लक्ष्य की रकम शून्य से ज़्यादा लिखें और बाकी रकमें भी भरें। वे 0 हो सकती हैं।",
   dateNeeded: "तारीख चुनें।",
   paidCheckBalance: "चुका हुआ लिखा गया। अपना बैलेंस जाँचें, क्योंकि यह किसी भुगतान से नहीं जुड़ा।",
-  goalDoneAside: "यह लक्ष्य पूरा है, पर हर महीने की रकम अभी भी पैसे रोकती है।",
-  setAsideZero: "हर महीने की रकम 0 करें",
 };
 
 export function t(lang: Lang, key: string): string {
