@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { missingLabel, t } from "@/lib/copy";
@@ -43,6 +43,12 @@ function Buy() {
   const [result, setResult] = useState<AffordabilityResponse | null>(null);
   const [speechNote, setSpeechNote] = useState<string | null>(null);
   const [needConsent, setNeedConsent] = useState(false);
+  const verdictRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!result) return;
+    verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [result]);
 
   async function ask(event?: FormEvent) {
     event?.preventDefault();
@@ -191,8 +197,8 @@ function Buy() {
       {busy ? <p className="card">{t(lang, "checking")}</p> : null}
 
       {result ? (
-        <section className="card">
-          <p className={`verdict ${result.verdict}`}>{result.verdict}</p>
+        <section className="card verdict-card" ref={verdictRef}>
+          <p className={`verdict ${result.verdict}`}>{t(lang, `verdict_${result.verdict}`)}</p>
           <p>{result.reply_text}</p>
           {result.verdict === "ASK" ? (
             <p className="muted">{result.missing.map((key) => missingLabel(lang, key)).join(", ")}</p>

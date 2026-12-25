@@ -5,7 +5,7 @@ import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { CaptureManual, Draft, DraftConfirm, DraftList } from "@/lib/contracts";
-import { formatPaise } from "@/lib/format";
+import { formatPaise, toIstIso } from "@/lib/format";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 export default function ReviewPage() {
@@ -59,7 +59,7 @@ function Review() {
       category: draft.proposed.category,
       essential: draft.proposed.essential,
       account_last4: draft.proposed.account_last4,
-      event_time: draft.proposed.event_time ?? new Date().toISOString(),
+      event_time: draft.proposed.event_time ?? toIstIso(),
     };
     const body: DraftConfirm = { final, merge_into: draft.possible_duplicate_of };
     const scope = `confirm:${draft.id}`;

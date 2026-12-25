@@ -6,6 +6,7 @@ import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { CaptureManual, CaptureResult } from "@/lib/contracts";
+import { toIstIso } from "@/lib/format";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const CATEGORIES = [
@@ -40,9 +41,9 @@ function rupeesToPaise(value: string): number | null {
 function AddForm() {
   const lang = useLang();
   const router = useRouter();
-  const [amount, setAmount] = useState("90");
-  const [merchant, setMerchant] = useState("Auto");
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("travel");
+  const [amount, setAmount] = useState("");
+  const [merchant, setMerchant] = useState("");
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("other");
   const [essential, setEssential] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +72,7 @@ function AddForm() {
     };
     const key = beginWrite("captures/manual", form);
     if (!eventTime.current) {
-      eventTime.current = new Date().toISOString().replace("Z", "+05:30");
+      eventTime.current = toIstIso();
     }
     const body: CaptureManual = {
       txn_type: "spend",
@@ -108,6 +109,7 @@ function AddForm() {
       <input
         id="amount"
         inputMode="decimal"
+        placeholder={t(lang, "amountPlaceholder")}
         value={amount}
         onChange={(e) => {
           editForm();
@@ -117,6 +119,7 @@ function AddForm() {
       <label htmlFor="merchant">{t(lang, "merchant")}</label>
       <input
         id="merchant"
+        placeholder={t(lang, "merchantPlaceholder")}
         value={merchant}
         onChange={(e) => {
           editForm();

@@ -167,6 +167,10 @@ input, select {
 }
 .nav a.active { background: #1f6b4a; }
 
+.verdict-card {
+  scroll-margin-bottom: 120px;
+  margin-bottom: 24px;
+}
 .verdict {
   font-family: Fraunces, serif;
   font-size: 2rem;

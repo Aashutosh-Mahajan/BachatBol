@@ -38,6 +38,8 @@ export function formatWhen(iso: string, lang: Lang): string {
   }).format(date);
 }
 
+export { toIstIso } from "./ist";
+
 export function uuid(): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
     return crypto.randomUUID();
