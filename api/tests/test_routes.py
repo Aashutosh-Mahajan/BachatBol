@@ -79,21 +79,15 @@ def test_demo_and_replay(client):
         ).status_code
         == 422
     )
+    manual = {
+        **example("CaptureManual.auto_ride"),
+        "event_time": datetime.now(UTC).isoformat(),
+    }
     url = "/captures/" + first.json()["capture_id"]
     assert client.get(url, headers=b).status_code == 404
     assert client.get(url, headers=a).json()["results"] == [first.json()]
-    assert (
-        client.post(
-            "/captures/manual", json=example("CaptureManual.auto_ride"), headers=a
-        ).status_code
-        == 409
-    )
-    assert (
-        client.post(
-            "/captures/manual", json=example("CaptureManual.auto_ride"), headers=b
-        ).status_code
-        == 200
-    )
+    assert client.post("/captures/manual", json=manual, headers=a).status_code == 409
+    assert client.post("/captures/manual", json=manual, headers=b).status_code == 200
 
 
 def test_private_consent_and_revoke(client):
@@ -244,3 +238,99 @@ def test_stalled_speech_does_not_block_other_requests(monkeypatch):
                 release.set()
             assert first.result().status_code == 500
         assert speech.PostgresSpendCapStore(settings).spent_today_paise() == before + 5
+
+
+@pytest.mark.parametrize("seconds", [5, 240, 300, 360])
+def test_fast_clock(seconds):
+    from datetime import UTC, datetime, timedelta
+
+    pytest.importorskip("services", exc_type=ModuleNotFoundError)
+    settings = Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100000)
+    with TestClient(create_app(settings)) as c:
+        h = login(c)
+        before = datetime.now(UTC)
+        stamp = (before + timedelta(seconds=seconds)).isoformat()
+        profile = c.get("/profile", headers=h).json()
+        updated = c.put("/profile", headers=h, json={**profile, "balance_as_of": stamp})
+        body = {**example("CaptureManual.auto_ride"), "event_time": stamp}
+        first = c.post("/captures/manual", headers=h, json=body)
+        assert (
+            first.status_code == updated.status_code == (200 if seconds <= 300 else 422)
+        )
+        if seconds <= 300:
+            assert (
+                before
+                <= datetime.fromisoformat(updated.json()["balance_as_of"])
+                <= datetime.now(UTC)
+            )
+            assert (
+                before
+                <= datetime.fromisoformat(first.json()["transaction"]["event_time"])
+                <= datetime.now(UTC)
+            )
+            assert (
+                c.post("/captures/manual", headers=h, json=body).json() == first.json()
+            )
+            changed = {**body, "event_time": before.isoformat()}
+            assert (
+                c.post("/captures/manual", headers=h, json=changed).status_code == 409
+            )
+        assert len(c.get("/transactions", headers=h).json()["items"]) == int(
+            seconds <= 300
+        )
+        alert = {
+            **example("CaptureNotification.payment"),
+            "event_time": stamp,
+            "posted_at": stamp,
+            "confidence": 0.5,
+            "balance_paise": None,
+            "balance_as_of": None,
+        }
+        h["Idempotency-Key"] = str(uuid4())
+        draft = c.post("/captures/notification", headers=h, json=alert).json()["draft"]
+        h.update({"Idempotency-Key": str(uuid4()), "If-Match": str(draft["version"])})
+        url = f"/drafts/{draft['id']}/confirm"
+        confirm = {"final": body, "merge_into": None}
+        saved = c.post(url, headers=h, json=confirm)
+        assert saved.status_code == 200
+        assert (
+            before
+            <= datetime.fromisoformat(saved.json()["transaction"]["event_time"])
+            <= datetime.now(UTC)
+        )
+        assert c.post(url, headers=h, json=confirm).json() == saved.json()
+
+
+def test_long_hindi_caution(monkeypatch):
+    from api import speech
+
+    pytest.importorskip("services", exc_type=ModuleNotFoundError)
+    sent = []
+
+    def synth(self, text, language):
+        sent.append((text, language))
+        return None, "SARVAM_UNAVAILABLE"
+
+    monkeypatch.setattr(speech.SarvamClient, "synthesize_speech_safe", synth)
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "1000")
+    with TestClient(
+        create_app(Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100000))
+    ) as c:
+        h = login(c)
+        body = {
+            "item": "headphones",
+            "price_paise": 1250050,
+            "essential": False,
+            "language": "hi-IN",
+        }
+        result = c.post("/affordability", headers=h, json=body).json()
+        assert result["verdict"] == "BUY" and result["caution"]
+        assert 280 < len(result["reply_text"]) <= 600
+        h["Idempotency-Key"] = str(uuid4())
+        response = c.post(
+            "/speech",
+            headers=h,
+            json={"verdict_id": result["verdict_id"], "language": "hi-IN"},
+        )
+        assert response.status_code == 200
+        assert sent == [(result["reply_text"], "hi-IN")]

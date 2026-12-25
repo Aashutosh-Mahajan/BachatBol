@@ -8,6 +8,7 @@ from pathlib import Path
 from agents.sarvam import SarvamClient
 from contracts import models as m
 
+from .hosting import visitor
 from .spend_cap import PostgresSpendCapStore
 from .store import required
 
@@ -34,6 +35,8 @@ def render_verdict(store, body):
 
 
 def allow_request(db, scope, limit):
+    if limit <= 0:
+        return False
     return (
         db.execute(
             """INSERT INTO quota(scope,bucket,used)
@@ -72,19 +75,22 @@ def speak(request, t, body):
 
     if not demo and not consent:
         return reply("CONSENT_REQUIRED")
-    if not saved.get("spoken") or body.language != language or len(text) > 280:
+    if not saved.get("spoken") or body.language != language or len(text) > 600:
         return reply("SARVAM_UNAVAILABLE")
     cap = int(os.getenv("SARVAM_DAILY_CAP_PAISE", "0"))
     if cap <= 0:
         return reply("SPEND_CAP_REACHED")
-    ip = request.client.host if request.client else "unknown"
+    ip = visitor(request)
     # Release shared quota row locks before provider I/O. A failed request
     # still consumes an attempt, independently of its replay transaction.
-    with request.app.state.settings.connect() as quota_db:
+    settings = request.app.state.settings
+    with settings.connect() as quota_db:
         if not allow_request(
-            quota_db, "speech:user:" + str(t.user_id), 5
+            quota_db, "speech:user:" + str(t.user_id), settings.speech_user_limit
         ) or not allow_request(
-            quota_db, "speech:ip:" + sha256(ip.encode()).hexdigest(), 20
+            quota_db,
+            "speech:ip:" + sha256(ip.encode()).hexdigest(),
+            settings.speech_ip_limit,
         ):
             return reply("RATE_LIMITED")
     budget = PostgresSpendCapStore(request.app.state.settings, cap)
