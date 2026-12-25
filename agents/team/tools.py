@@ -74,18 +74,35 @@ READ_ONLY_TOOL_SCHEMAS: list[dict[str, Any]] = [
 ]
 
 _PRICE_RE = re.compile(
-    r"(?:₹|\brs\.?\s*|\binr\s*)?"
+    r"(?<![A-Za-z0-9\u0900-\u0963])"
+    r"([₹]|(?<![A-Za-z])(?:rs\.?|inr)\s*)?"
     r"(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
-    r"\s*(k|thousand|hazaar|hazar|lakh|lakhs|crore|crores|sau|हज़ार|हजार|लाख|करोड़|करोड|सौ|rupees?|rupaye|रुपये)?\b",
+    r"(?:\s*(k|hundred|thousand|hazaar|hazar|lakh|lakhs|crore|crores|sau|हज़ार|हजार|लाख|करोड़|करोड|सौ)(?![\w\u0900-\u0963]))?"
+    r"(?:\s*(rupees?|rupaye|rupaya|रुपये|रुपया|रुपए)(?![\w\u0900-\u0963]))?"
+    r"(?![A-Za-z0-9\u0900-\u0963])",
     re.IGNORECASE,
 )
 
 _MULT_MAP: dict[str, int] = {
-    "k": 1000, "thousand": 1000, "hazaar": 1000, "hazar": 1000, "हज़ार": 1000, "हजार": 1000,
+    "k": 1000, "hundred": 100, "thousand": 1000, "hazaar": 1000, "hazar": 1000, "हज़ार": 1000, "हजार": 1000,
     "sau": 100, "सौ": 100,
     "lakh": 100_000, "lakhs": 100_000, "लाख": 100_000,
     "crore": 10_000_000, "crores": 10_000_000, "करोड़": 10_000_000, "करोड": 10_000_000,
 }
+
+_FOREIGN_OR_SIGN_BEFORE_RE = re.compile(r"(?:[\$€£\-]|\b(?:usd|eur|gbp|dollars?|euros?|pounds?)\s*)$", re.IGNORECASE)
+_NON_PRICE_BEFORE_RE = re.compile(r"\b(?:iphone|ipad|pixel|galaxy|oneplus|model|version|size|room|bus|sector|platform)\s*$", re.IGNORECASE)
+_NON_PRICE_AFTER_RE = re.compile(
+    r"^\s*(?:%|percent|pct|off|"
+    r"inch|inches|in|cm|mm|m|km|kg|kgs|g|gm|gms|gram|grams|ml|l|litre|litres|liter|liters|gb|tb|mb|hz|mah|"
+    r"day|days|week|weeks|month|months|year|years|hr|hrs|hour|hours|min|mins|am|pm|"
+    r"installment|installments|emi|emis|people|persons|tickets?|दिन|महीने|साल|"
+    r"usd|eur|gbp|dollars?|euros?|pounds?|"
+    r"jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|"
+    r"sep|sept|september|oct|october|nov|november|dec|december|"
+    r"जनवरी|फ़रवरी|फरवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर)\b",
+    re.IGNORECASE,
+)
 
 _ESSENTIAL_WORDS: frozenset[str] = frozenset({
     "essential", "essentials", "grocery", "groceries", "milk", "bread", "rice", "atta",
@@ -112,36 +129,72 @@ def _normalize_digits(text: str) -> str:
 def extract_price_from_question(question: str) -> Optional[int]:
     """Extract a single purchase price in integer paise from user text (never from model).
 
-    Returns None when no price exists or when multiple conflicting prices exist.
+    Rule:
+    - A number is *marked* if it has a rupee mark (₹, Rs, INR, rupees, रुपये) or
+      a multiplier (k, hundred, sau, hazaar, lakh, crore). If any marked number
+      exists, unmarked numbers are ignored.
+    - An *unmarked* number counts only if it is the sole number in the question,
+      is at least Rs 100 (10,000 paise), does not touch a letter, and is not
+      preceded by a foreign currency/minus sign or followed by a unit, month,
+      percent, or foreign currency.
+    - Otherwise returns None so the system asks instead of guessing.
     """
     normalized = _normalize_digits(question)
     if len(normalized) > 1000:
         return None
-    matches: list[int] = []
+    # Reject explicit negative/foreign-currency marked numbers early in per-match check.
+    marked: list[int] = []
+    unmarked: list[int] = []
+    total_numbers = 0
+
     for m in _PRICE_RE.finditer(normalized):
-        raw_num = m.group(1).replace(",", "")
-        suffix = (m.group(2) or "").lower()
+        prefix = m.group(1) or ""
+        raw_num = m.group(2).replace(",", "")
+        mult_word = (m.group(3) or "").lower()
+        curr_word = (m.group(4) or "").lower()
+        before = normalized[: m.start()]
+        after = normalized[m.end() :]
+        total_numbers += 1
+
+        # Foreign currency or negative sign right before number -> never INR price
+        if _FOREIGN_OR_SIGN_BEFORE_RE.search(before):
+            continue
+
         try:
             val = Decimal(raw_num)
-            mult = _MULT_MAP.get(suffix, 1)
+            mult = _MULT_MAP.get(mult_word, 1)
             paise = int((val * mult * 100).quantize(Decimal("1")))
         except (InvalidOperation, OverflowError, ValueError):
             continue
         if paise <= 0 or paise > 2**53 - 1:
             continue
-        # Ignore bare "30" inside "30 day" / "30-day" forecast phrases
-        after = normalized[m.end() :]
-        if re.match(r"^\s*-?\s*(?:day|days|month|months|week|weeks|year|years|दिन|महीने)\b", after, re.IGNORECASE):
+
+        is_marked = bool(prefix or mult_word or curr_word)
+        if is_marked:
+            marked.append(paise)
             continue
-        matches.append(paise)
-    if not matches:
-        return None
-    if len(set(matches)) > 1:
-        return None
-    return matches[0]
+
+        # Unmarked guardrails
+        if paise < 10_000:  # < Rs 100
+            continue
+        if _NON_PRICE_BEFORE_RE.search(before):
+            continue
+        if _NON_PRICE_AFTER_RE.match(after):
+            continue
+        unmarked.append(paise)
+
+    if marked:
+        unique_marked = set(marked)
+        return marked[0] if len(unique_marked) == 1 else None
+    if total_numbers == 1 and len(unmarked) == 1:
+        return unmarked[0]
+    return None
 
 
 def question_mentions_essential(question: str) -> bool:
+    lower = (question or "").lower()
+    if "not essential" in lower or "non-essential" in lower or "non essential" in lower:
+        return False
     tokens = {t.lower().strip(".,!?;:\"'()") for t in re.split(r"[\s,.;:!?()\[\]{}\"']+", question or "") if t.strip()}
     return bool(tokens & _ESSENTIAL_WORDS)
 

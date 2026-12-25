@@ -565,3 +565,34 @@ def test_fix7_8_9_tool_error_msg_unsupported_lang_skip_and_empty_coach() -> None
     _assert_valid_trace(events_empty)
     coach_ends = [e for e in events_empty[:-1] if e.agent == "coach" and e.status != "started"]
     assert coach_ends and coach_ends[-1].status == "failed"
+
+
+@pytest.mark.parametrize(
+    "question,expected_paise",
+    [
+        # Should ask (None) — non-prices, foreign currency, negative, touching letters, units, dates
+        ("Can I buy an iPhone 15?", None),
+        ("Can I buy a PS5?", None),
+        ("55 inch TV", None),
+        ("2 kg rice", None),
+        ("2 installments", None),
+        ("5 January", None),
+        ("20% off", None),
+        ("$500", None),
+        ("-500", None),
+        # Should parse correctly
+        ("जूते 5 सौ रुपये", 50_000),
+        ("५ सौ", 50_000),
+        ("5 hundred", 50_000),
+        ("25 hundred", 250_000),
+        ("iPhone 15 for Rs 80,000", 8_000_000),
+        ("2 shirts for Rs 1,500", 150_000),
+        ("55 inch TV for Rs 40000", 4_000_000),
+        ("Can I buy headphones for 2000", 200_000),
+    ],
+)
+def test_extract_price_from_question_review_matrix(question: str, expected_paise: Optional[int]) -> None:
+    from agents.team.tools import extract_price_from_question, question_mentions_essential
+
+    assert extract_price_from_question(question) == expected_paise
+    assert not question_mentions_essential("this is not essential")
