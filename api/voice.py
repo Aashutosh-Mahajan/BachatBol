@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import io
 import json
+import math
 import os
 import time
 from typing import Annotated, Any, Callable, Optional
@@ -39,6 +40,7 @@ from .hosting import visitor
 from .session import Tenant, current_tenant
 from .speech import allow_request
 from .store import Store
+from .voice_provider import sarvam_voice
 
 voice_router = APIRouter()
 Session = Annotated[Tenant, Depends(current_tenant, scope="function")]
@@ -155,7 +157,8 @@ def _probe_audio_duration_s(audio_bytes: bytes, base_mime: str) -> float:
     return _decode_with_pyav_bounded(audio_bytes)
 
 
-def _validate_audio_header(audio_bytes: bytes, mime_type: str) -> str:
+def _validate_audio_header(audio_bytes: bytes, mime_type: str) -> tuple[str, float]:
+    """Return the plain MIME type and the length in seconds that the server measured."""
     if not audio_bytes:
         raise ApiError(422, "VALIDATION", "Audio file is empty")
     if len(audio_bytes) > VOICE_MAX_BYTES:
@@ -170,7 +173,7 @@ def _validate_audio_header(audio_bytes: bytes, mime_type: str) -> str:
     probed_s = _probe_audio_duration_s(audio_bytes, base_mime)
     if probed_s > (VOICE_MAX_MS / 1000.0):
         raise ApiError(422, "VALIDATION", "Audio duration exceeds 30 seconds")
-    return base_mime
+    return base_mime, probed_s
 
 
 def _has_voice_consent(t: Tenant) -> bool:
@@ -192,21 +195,6 @@ def _request_hash(meta_raw: str, audio_bytes: bytes) -> bytes:
     h.update(b"\0")
     h.update(sha256(audio_bytes).digest())
     return h.digest()
-
-
-def _default_voice_processor(
-    audio_bytes: bytes,
-    mime_type: str,
-    meta: m.CaptureVoiceMeta,
-    cap_paise: int,
-) -> list[dict[str, Any]]:
-    """Fail-closed default when no live voice processor is configured."""
-    _ = (audio_bytes, mime_type, meta, cap_paise)
-    raise ApiError(
-        503,
-        "SARVAM_UNAVAILABLE",
-        "Voice processing is unavailable right now. Please use manual entry.",
-    )
 
 
 _VALID_DRAFT_REASONS: frozenset[str] = frozenset({
@@ -275,7 +263,9 @@ def _process_voice_upload(
     Store(t).lock()
 
     # 1. Validate audio header, MIME type, URL/playlist guard, and bounded server-side duration.
-    base_mime = _validate_audio_header(audio_bytes, content_type)
+    base_mime, seconds = _validate_audio_header(audio_bytes, content_type)
+    # The cost is reserved from this, so use the measured length, not the one the client sent.
+    meta_obj = meta_obj.model_copy(update={"duration_ms": max(1, min(VOICE_MAX_MS, math.ceil(seconds * 1000)))})
 
     # 2. Idempotency check BEFORE consent/quota/provider (safe replay of same key).
     req_hash = _request_hash(meta_raw, audio_bytes)
@@ -333,9 +323,16 @@ def _process_voice_upload(
 
     # 6. Reserve idempotency row with started_at timestamp and RELEASE DB lock before provider I/O.
     # If the server crashes mid-call, retries after ABANDONED (2 min) can recover safely.
+    # `attempt` tells this request apart from a retry that takes the key over.
+    attempt = str(uuid4())
     t.db.execute(
         "INSERT INTO requests(user_id, key, request_hash, response) VALUES (%s, %s, %s, %s)",
-        (t.user_id, key, req_hash, Jsonb({"state": "processing", "started_at": datetime.now(UTC).isoformat()})),
+        (
+            t.user_id,
+            key,
+            req_hash,
+            Jsonb({"state": "processing", "started_at": datetime.now(UTC).isoformat(), "attempt": attempt}),
+        ),
     )
     if hasattr(t.db, "commit"):
         t.db.commit()
@@ -348,14 +345,18 @@ def _process_voice_upload(
     def _cleanup_failed_request() -> None:
         try:
             set_owner(t.db, t.user_id)
-            t.db.execute("DELETE FROM requests WHERE user_id=%s AND key=%s AND status_code IS NULL", (t.user_id, key))
+            t.db.execute(
+                """DELETE FROM requests WHERE user_id=%s AND key=%s AND status_code IS NULL
+                AND response->>'attempt'=%s""",
+                (t.user_id, key, attempt),
+            )
             if hasattr(t.db, "commit"):
                 t.db.commit()
         except Exception:
             pass
 
     # 7. Process audio via injected handler or fail-closed default (never stores/logs audio).
-    processor: VoiceProcessor = getattr(request.app.state, "voice_processor", _default_voice_processor)
+    processor: VoiceProcessor = getattr(request.app.state, "voice_processor", None) or sarvam_voice(settings)
     try:
         proposals = processor(audio_bytes, base_mime, meta_obj, cap_paise)
     except ApiError:
@@ -371,6 +372,13 @@ def _process_voice_upload(
 
     # 8. Restore owner after commit, persist Review Drafts in BOTH accounts.ledger_snapshot and SQL drafts.
     _restore_owner()
+    mine = t.db.execute(
+        """SELECT 1 FROM requests WHERE user_id=%s AND key=%s AND status_code IS NULL
+        AND response->>'attempt'=%s FOR UPDATE""",
+        (t.user_id, key, attempt),
+    ).fetchone()
+    if mine is None:
+        raise ApiError(409, "IDEMPOTENCY_CONFLICT", "A newer request with this key took over")
     capture_id = uuid4()
     results: list[dict[str, Any]] = []
     t.db.execute(

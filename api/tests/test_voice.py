@@ -97,6 +97,9 @@ class _FakeDB:
         if s.startswith("SELECT EXISTS( SELECT 1 FROM consents"):
             uid = str(params[0])
             return _FakeResult((self.consents.get((uid, "sarvam_voice"), False),))
+        if s.startswith("SELECT 1 FROM requests"):
+            saved = self.requests.get((str(params[0]), str(params[1])))
+            return _FakeResult((1,) if saved and saved[1] is None and saved[2].get("attempt") == params[2] else None)
         if s.startswith("SELECT request_hash, status_code, response FROM requests"):
             return _FakeResult(self.requests.get((str(params[0]), str(params[1]))))
         if s.startswith("INSERT INTO quota"):
