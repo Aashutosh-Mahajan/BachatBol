@@ -5,14 +5,8 @@ API on Google Cloud Run (Singapore), screens on Vercel, Postgres on Neon (Singap
 **Nobody runs the steps from "Create" onwards without a verified approval.** Deploy only the `main`
 commit the lead names. Sarvam stays off: `SARVAM_DAILY_CAP_PAISE=0` and no Sarvam key.
 
-## Before the first deploy
-
-`main` must contain:
-
-- the settable visitor limits (`api/shared-wifi`) and the five screen fixes;
-- allowed web origins (`ALLOWED_ORIGINS`), the real visitor address behind Cloud Run, and `$PORT` (task 12);
-- a Dockerfile that builds without BuildKit, or a build that turns BuildKit on. Today's Dockerfile uses
-  `RUN --mount`. `services/` is on `main` now, so a plain `COPY services/ services/` can replace it.
+**Status:** live since 25 December 2026 at https://bachatbol.vercel.app, from `main` commit `1bf82d9`. The steps
+below are the ones used that day.
 
 Cloud Run adds the address it saw to the **end** of `X-Forwarded-For`, and keeps what the visitor sent in
 front of it. The first value can be faked, so the limits must not use it.
@@ -33,12 +27,12 @@ over 30 days. They leave out Google's free monthly allowance, tax and data trans
 - Data sent out within Asia is $0.12 per GB. Stored images and builds should cost cents, but were not priced here.
 - A Google budget sends an email. It does **not** stop spending. `--max 2` is the real limit.
 
-**Proposal:** `--min 0` until the day of judging, `--min 1` while judges use it, then back to 0. With `--min 0` the
+**Agreed:** `--min 0` until the day of judging, `--min 1` while judges use it, then back to 0. With `--min 0` the
 first visitor waits for the API and the database to start.
 
 ## Values used below
 
-Run everything in one terminal, from the root of a clean checkout of the named commit. A `--source` build
+Run everything in one terminal, from the root of a clean checkout of the named commit. The build
 uploads this folder. Check it first, and stop if this lists any `.env`, key or other file you did not expect:
 
 ```bash
@@ -46,9 +40,12 @@ git status --short --ignored
 ```
 
 ```bash
-export PROJECT_ID=choose-a-new-id REGION=asia-southeast1 SERVICE=bachatbol-api
-export BILLING_ACCOUNT=fill-in-locally
-export WEB_ORIGIN=https://choose-a-name.vercel.app
+export PROJECT_ID=fill-in-locally REGION=asia-southeast1 SERVICE=bachatbol-api
+export WEB_ORIGIN=https://bachatbol.vercel.app
+export BUCKET=bachatbol-build-$(openssl rand -hex 4)   # reuse the same name next time
+export IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/bachatbol/api:$(git rev-parse --short HEAD)"
+export BUILD_SA="bachatbol-build@$PROJECT_ID.iam.gserviceaccount.com"
+export RUN_SA="bachatbol-run@$PROJECT_ID.iam.gserviceaccount.com"
 ```
 
 Do not commit the real values.
@@ -57,17 +54,22 @@ Do not commit the real values.
 
 ### 1. Google project
 
-A new project keeps this apart from everything else, and can be removed in one step.
+The project already exists and runs other live services. So BachatBol gets its own names and its own two
+accounts, each with rights only on BachatBol's items, and nothing that is already there is changed. List the
+services, roles, accounts and buckets before you start, and compare afterwards.
 
 ```bash
-gcloud projects create "$PROJECT_ID"
-gcloud billing projects link "$PROJECT_ID" --billing-account="$BILLING_ACCOUNT"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com --project="$PROJECT_ID"
-export PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
-gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$PROJECT_NUMBER-compute@developer.gserviceaccount.com" --role=roles/run.builder --condition=None
-gcloud iam service-accounts create bachatbol-api --project="$PROJECT_ID"
-export RUN_SA="bachatbol-api@$PROJECT_ID.iam.gserviceaccount.com"
+gcloud iam service-accounts create bachatbol-build --project="$PROJECT_ID"
+gcloud iam service-accounts create bachatbol-run --project="$PROJECT_ID"
+gcloud artifacts repositories create bachatbol --repository-format=docker --location="$REGION" --project="$PROJECT_ID"
+gcloud storage buckets create "gs://$BUCKET" --project="$PROJECT_ID" --location="$REGION" --uniform-bucket-level-access --public-access-prevention
+gcloud artifacts repositories add-iam-policy-binding bachatbol --location="$REGION" --project="$PROJECT_ID" --member="serviceAccount:$BUILD_SA" --role=roles/artifactregistry.writer
+gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$BUILD_SA" --role=roles/storage.admin
 ```
+
+Turning on these four services also turns on two that they need (IAM and Container Registry), and Google adds
+its own service accounts with project-wide roles. Tell the project's owner first.
 
 ### 2. Database
 
@@ -75,7 +77,8 @@ In the Neon console, the account owner creates a project in **AWS Asia Pacific (
 **Postgres 17** and a database called `bachatbol`. Use the direct host name, without `-pooler`.
 
 Neon's console-made roles skip row security, and the API refuses to start with one. This makes the API's
-own role with SQL, then puts its address in Secret Manager. The owner types the Neon password at the prompt;
+own role with SQL, then puts its address in Secret Manager. At the owner prompt, type the role that owns the database, as
+shown in the Neon console. The owner types the Neon password at the prompt;
 nothing secret is shown, saved to a file or passed on a command line.
 
 ```bash
@@ -85,10 +88,26 @@ gcloud secrets add-iam-policy-binding bachatbol-database-url --project="$PROJECT
 
 ### 3. API, private first
 
+Build the image with BachatBol's own build account. `gcloud run deploy --source` would need a project-wide role instead.
+
+```bash
+BUILD_CONFIG=$(mktemp)
+cat > "$BUILD_CONFIG" <<EOF
+steps:
+- name: gcr.io/cloud-builders/docker
+  args: [build, -t, $IMAGE, .]
+images: [$IMAGE]
+serviceAccount: projects/$PROJECT_ID/serviceAccounts/$BUILD_SA
+logsBucket: gs://$BUCKET/logs
+options: {logging: GCS_ONLY}
+EOF
+gcloud builds submit . --config="$BUILD_CONFIG" --project="$PROJECT_ID" --region="$REGION" --gcs-source-staging-dir="gs://$BUCKET/source"
+```
+
 Deploy it closed to the public, with a limit of 2 demo sessions an hour.
 
 ```bash
-gcloud run deploy "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --source=. \
+gcloud run deploy "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --image="$IMAGE" \
   --service-account="$RUN_SA" --no-allow-unauthenticated \
   --cpu=1 --memory=512Mi --concurrency=20 --min=0 --max=2 --timeout=30 \
   --set-secrets=DATABASE_URL=bachatbol-database-url:1 \
@@ -106,11 +125,14 @@ for i in 1 2 3; do
 done
 ```
 
+Use the `status.url` address everywhere. The other address that `gcloud run deploy` prints contains the project number.
+
 Expect 200, 200, 429. Three 200s mean the limit can be dodged: stop. (It can also mean the UTC hour just changed, so run it once
 more.) Then repeat from a second network: its first request must be 200. If it is 429, visitors share one limit: stop.
+Check in the request log that Google saw two different addresses; `curl -6` on the same network did not give a second one.
 
 Leave the API unused for 20 minutes and time the `/health` request again. Tell the lead before judging if it takes more than
-about 5 seconds.
+about 5 seconds. (On 25 December: 4.2 seconds.)
 
 Only when all of this passes, set the real limit and open it to the public:
 
@@ -125,6 +147,22 @@ gcloud run services add-iam-policy-binding "$SERVICE" --project="$PROJECT_ID" --
 If Google refuses the last command, the account has a policy against public services. Stop and ask;
 do not work around it.
 
+**Wait before testing.** Until the change has reached all of Google's servers, some of them still refuse the app's
+own session tokens with a 401, while `/health` already works. On 25 December that lasted 79 seconds and failed 32 of the 61
+checks. Send requests with one demo token, each on a new connection, and go on only after 60 in a row give 200:
+
+```bash
+TOKEN=$(curl -s -X POST "$API_URL/demo/session" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+ok=0
+while [ "$ok" -lt 60 ]; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API_URL/profile")
+  if [ "$code" = 200 ]; then ok=$((ok+1)); else ok=0; echo "$code"; fi
+  sleep 3
+done
+```
+
+If tokens are still refused 8 minutes after opening, take the API offline (see Undo) and find out why.
+
 ### 4. Screens
 
 The API address is built into the pages, so build again if it changes.
@@ -132,8 +170,13 @@ The API address is built into the pages, so build again if it changes.
 ```bash
 cd web && npm ci && NEXT_PUBLIC_API_BASE="$API_URL" npm run build
 grep -rqF "$API_URL" out/_next && echo "API address is in the build"
-vercel deploy out --prod
+vercel project create bachatbol                           # first time only
+vercel link --cwd out --project bachatbol --yes
+rm -f out/.env.local out/.gitignore                       # `vercel link` puts a token here
+vercel deploy --cwd out --prod --yes
 ```
+
+Keep the Vercel project unlinked from any GitHub repo. A linked repo would publish on every push, without these checks.
 
 The production address Vercel prints must equal `WEB_ORIGIN`. If it differs, update `ALLOWED_ORIGINS` on the API.
 Preview addresses are not allowed to call the API.
@@ -144,7 +187,8 @@ Preview addresses are not allowed to call the API.
 python3 evals/e2e/run_e2e.py --base-url "$API_URL"
 ```
 
-- All 61 checks pass.
+- All 61 checks pass. If any fails, take the API offline first, then look for the cause.
+- A request from any other web address is refused.
 - On a phone-width browser at the Vercel address: sample alerts, Review, an expired session and the language switch.
 - Spoken answers fail politely, with the text still shown, because the cap is 0.
 
@@ -163,5 +207,6 @@ gcloud run services remove-iam-policy-binding "$SERVICE" --project="$PROJECT_ID"
 The first API version has nothing to go back to: take it offline instead. Database changes are not undone by
 going back to an earlier version.
 
-After the event, set `--min 0`. Deleting the Google project, the Vercel project and the Neon project removes
-everything and cannot be fully undone, so it needs its own approval.
+After the event, set `--min 0`. The Google project runs other services, so **never delete it** to undo this. Remove only
+BachatBol's items, by exact name: the service, repository, bucket, secret and two accounts. That, and deleting the Vercel or Neon project,
+cannot be fully undone and needs its own approval.
