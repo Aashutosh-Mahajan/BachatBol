@@ -397,3 +397,59 @@ def test_exact_reference_with_missing_account(first, second):
 def test_indian_grouping():
     assert "₹1,20,000" in ask(book(), 12000000).reply_text
     assert "₹12,34,567.89" in ask(book(), 123456789).reply_text
+
+
+@pytest.mark.parametrize("status", ["failed", "reversed"])
+def test_retry_after_failure(status):
+    ledger = book()
+    add(ledger, status="pending")
+    add(ledger, status=status)
+    assert add(ledger, source_app="bank", ref_id=None).outcome == "created"
+    assert safe(ledger, NOW).pool_paise == 2999100
+
+
+@pytest.mark.parametrize("status", ["failed", "reversed"])
+def test_terminal_first(status):
+    ledger = book()
+    assert add(ledger, status=status).outcome == "ignored"
+    ledger = Ledger.model_validate_json(ledger.model_dump_json())
+    assert (
+        add(ledger, status="pending", event_time=NOW - timedelta(seconds=20)).outcome
+        == "ignored"
+    )
+    assert safe(ledger, NOW).pool_paise == 3000000
+    assert add(ledger, status="pending", account_last4="7890").outcome == "created"
+
+
+def test_credit_reversal():
+    ledger = book()
+    add(ledger)
+    assert (
+        add(ledger, status="reversed", direction="credit", txn_type="refund").outcome
+        == "updated"
+    )
+    assert safe(ledger, NOW).pool_paise == 3000000
+
+
+def test_bank_copy_before_first_alert():
+    ledger = book()
+    add(ledger)
+    earlier = NOW - timedelta(seconds=30)
+    bank = alert(
+        source_kind="bank_app",
+        source_app="bank",
+        event_time=earlier,
+        balance_as_of=earlier,
+        balance_paise=2999100,
+    )
+    r = capture(ledger, bank, uuid4(), NOW, trusted_balance=True)
+    assert r.transaction.event_time == earlier
+    assert safe(ledger, NOW).pool_paise == 2999100
+
+
+def test_no_ref_after_undo():
+    ledger = book()
+    t = add(ledger).transaction
+    undo(ledger, t.id, t.version, NOW)
+    assert add(ledger, ref_id=None, source_app="bank").outcome == "review"
+    assert safe(ledger, NOW).pool_paise == 3000000

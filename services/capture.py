@@ -81,7 +81,9 @@ def _match(ledger, a):
     """Return candidate and, if an automatic match is unsafe, the review reason."""
     exact, nearby = [], []
     for t in ledger.transactions:
-        if t.direction != a.direction:
+        if t.direction != a.direction and not (
+            a.status == "reversed" and a.ref_id and t.ref_id == a.ref_id
+        ):
             continue
         if t.account_last4 and a.account_last4 and t.account_last4 != a.account_last4:
             continue
@@ -89,8 +91,11 @@ def _match(ledger, a):
             if t.ref_id == a.ref_id:
                 exact.append(t)
         elif (
-            not t.deleted_at
-            and t.amount_paise == a.amount_paise
+            t.amount_paise == a.amount_paise
+            and not (
+                t.status in ("failed", "reversed")
+                and a.status in ("pending", "success")
+            )
             and abs(t.event_time - a.event_time) <= timedelta(minutes=2)
         ):
             nearby.append(t)
@@ -101,7 +106,11 @@ def _match(ledger, a):
     t = candidates[0]
     if len(candidates) > 1:
         return t, "possible_duplicate"
-    if t.amount_paise != a.amount_paise or t.txn_type != a.txn_type:
+    if t.deleted_at and not exact:
+        return t, "possible_duplicate"
+    if t.amount_paise != a.amount_paise or (
+        t.txn_type != a.txn_type and a.status != "reversed"
+    ):
         return t, "conflict"
     if exact:
         return t, None
@@ -153,6 +162,7 @@ def _record(ledger, cid, fields, now, target=None, alert=None):
         outcome, reason = "created", "high_confidence" if alert else "user_entered"
         ledger.transactions.append(txn)
     else:
+        target.event_time = min(target.event_time, txn.event_time)
         target.account_last4 = target.account_last4 or txn.account_last4
         txn = target
         outcome = "merged"
@@ -199,8 +209,6 @@ def capture(
     # Compare original phone times, even if we clamp the posting time below.
     repeated = False
     for old in ledger.alerts.values():
-        if old.fingerprint != payload.fingerprint:
-            continue
         if (
             old.account_last4
             and payload.account_last4
@@ -208,6 +216,20 @@ def capture(
         ):
             continue
         if old.ref_id and payload.ref_id and old.ref_id != payload.ref_id:
+            continue
+        # A terminal status may arrive first after the phone reconnects.
+        if (
+            payload.ref_id
+            and payload.ref_id == old.ref_id
+            and old.status in ("failed", "reversed")
+            and payload.status == "pending"
+            and old.confidence >= 0.9
+            and old.amount_paise == payload.amount_paise
+            and old.event_time >= payload.event_time
+            and old.event_time <= now + timedelta(minutes=5)
+        ):
+            return _result(capture_id, "ignored", "not_a_payment", now)
+        if old.fingerprint != payload.fingerprint or old.status != payload.status:
             continue
         if old.event_time == payload.event_time or (
             old.ref_id and old.ref_id == payload.ref_id
@@ -226,6 +248,9 @@ def capture(
     if a.event_time > now:
         reason = "conflict"
     if a.status in ("failed", "reversed") and not target:
+        if a.ref_id and a.confidence >= 0.9 and a.event_time <= now:
+            ledger.alerts[capture_id] = payload
+            ledger.version += 1
         return _result(capture_id, "ignored", "not_a_payment", now)
     if a.amount_paise is None:
         reason = "foreign_currency"
