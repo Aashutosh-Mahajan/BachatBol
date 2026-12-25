@@ -307,7 +307,7 @@ export async function deleteBill(lang: Lang, bill: Bill) {
   await api(`/bills/${bill.id}`, { method: "DELETE", lang, version: bill.version });
 }
 
-export async function payBill(lang: Lang, bill: Bill, paid: boolean) {
+export async function payBill(lang: Lang, bill: Bill, paid: boolean, idempotencyKey?: string) {
   if (usingMock()) {
     const store = fakeStore();
     store.bills = store.bills.map((row) =>
@@ -328,6 +328,8 @@ export async function payBill(lang: Lang, bill: Bill, paid: boolean) {
     method: "POST",
     lang,
     version: bill.version,
+    idempotent: true,
+    idempotencyKey,
     body: { paid, transaction_id: null },
   });
 }
@@ -335,7 +337,7 @@ export async function payBill(lang: Lang, bill: Bill, paid: boolean) {
 export async function saveGoal(lang: Lang, body: GoalInput, goal?: GoalList["items"][number], idempotencyKey?: string) {
   if (usingMock()) {
     const store = fakeStore();
-    const status = body.target_date ? "on_track" : "no_date";
+    const status = body.saved_paise >= body.target_paise ? "done" : body.target_date ? "on_track" : "no_date";
     if (goal) {
       store.goals = store.goals.map((row) =>
         row.id === goal.id ? { ...row, ...body, version: row.version + 1, status, needed_per_cycle_paise: row.needed_per_cycle_paise } : row,

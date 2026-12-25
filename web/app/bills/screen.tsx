@@ -67,7 +67,10 @@ function BillCard({ bill, lang, onChange }: { bill: Bill; lang: Lang; onChange: 
   async function paid(next: boolean) {
     setError(null);
     try {
-      await payBill(lang, bill, next);
+      const body = { paid: next, transaction_id: null, id: bill.id, version: bill.version };
+      const key = beginWrite(`bills:paid:${bill.id}`, body);
+      await payBill(lang, bill, next, key);
+      finishWrite(`bills:paid:${bill.id}`);
       onChange();
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
@@ -100,6 +103,7 @@ function BillCard({ bill, lang, onChange }: { bill: Bill; lang: Lang; onChange: 
         {"\u00a0·\u00a0"}
         {t(lang, `bill_${bill.status}`)}
       </p>
+      {bill.status === "paid" && !bill.transaction_id ? <p className="muted">{t(lang, "paidCheckBalance")}</p> : null}
       {error ? <p className="warn">{error}</p> : null}
       <div className="card-actions">
         <button className="btn secondary" type="button" onClick={() => setEditing(true)}>
@@ -136,7 +140,11 @@ function BillForm({
   async function save(event: FormEvent) {
     event.preventDefault();
     const amount_paise = parseRupeesToPaise(amount);
-    if (!name.trim() || amount_paise == null || amount_paise <= 0 || !due) {
+    if (!name.trim()) {
+      setError(t(lang, "nameNeeded"));
+      return;
+    }
+    if (amount_paise == null || amount_paise <= 0 || !due) {
       setError(t(lang, "tileError"));
       return;
     }

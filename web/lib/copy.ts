@@ -248,6 +248,10 @@ const en: Dict = {
   goalSaved: "Already saved (₹)",
   billsGoalsLater: "Bills and goals can be added when the server has them.",
   confirmDelete: "Delete this?",
+  nameNeeded: "Enter a name.",
+  paidCheckBalance: "Marked paid. Check your balance, because this was not matched to a payment.",
+  goalDoneAside: "This goal is done, but it still holds money back each month.",
+  setAsideZero: "Set monthly amount to 0",
 };
 
 const hi: Dict = {
@@ -496,6 +500,10 @@ const hi: Dict = {
   goalSaved: "पहले से बचाया (₹)",
   billsGoalsLater: "सर्वर पर आने के बाद बिल और लक्ष्य जोड़े जा सकते हैं।",
   confirmDelete: "इसे हटाएँ?",
+  nameNeeded: "नाम लिखें।",
+  paidCheckBalance: "चुका हुआ लिखा गया। अपना बैलेंस जाँचें, क्योंकि यह किसी भुगतान से नहीं जुड़ा।",
+  goalDoneAside: "यह लक्ष्य पूरा है, पर हर महीने की रकम अभी भी पैसे रोकती है।",
+  setAsideZero: "हर महीने की रकम 0 करें",
 };
 
 export function t(lang: Lang, key: string): string {
