@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -218,7 +218,7 @@ def test_range():
 
 
 def test_calendar():
-    now = datetime(2028, 2, 27, 19, tzinfo=timezone.utc)
+    now = datetime(2028, 2, 27, 19, tzinfo=UTC)
     ledger = book(6000, 3, None, now)
     assert ledger.profile.next_income_date == date(2028, 3, 1)
     assert safe(ledger, now).safe_today_paise == 3000
@@ -453,3 +453,40 @@ def test_no_ref_after_undo():
     undo(ledger, t.id, t.version, NOW)
     assert add(ledger, ref_id=None, source_app="bank").outcome == "review"
     assert safe(ledger, NOW).pool_paise == 3000000
+
+
+@pytest.mark.parametrize("order", ["sr", "rs"])
+@pytest.mark.parametrize("credit", [False, True])
+@pytest.mark.parametrize("opposite", [False, True])
+def test_success_reversal_orders(order, credit, opposite):
+    ledger = book()
+    for event in order:
+        is_credit = credit ^ (opposite and event == "r")
+        add(
+            ledger,
+            status="success" if event == "s" else "reversed",
+            event_time=NOW - timedelta(seconds=int(event == "s")),
+            direction="credit" if is_credit else "debit",
+            txn_type="refund" if is_credit else "spend",
+        )
+        ledger = Ledger.model_validate_json(ledger.model_dump_json())
+    assert safe(ledger, NOW).pool_paise == 3000000
+    assert not ledger.drafts
+
+
+@pytest.mark.parametrize("order", ["pfs", "psf", "fps", "fsp", "spf", "sfp"])
+@pytest.mark.parametrize("snapshot", [False, True])
+def test_newer_success_orders(order, snapshot):
+    ledger = book()
+    if snapshot:
+        ledger.profile.balance_as_of = NOW - timedelta(milliseconds=500)
+    for event in order:
+        add(
+            ledger,
+            status={"p": "pending", "f": "failed", "s": "success"}[event],
+            event_time=NOW - timedelta(seconds="sfp".index(event)),
+        )
+        ledger = Ledger.model_validate_json(ledger.model_dump_json())
+    assert safe(ledger, NOW).pool_paise == 2999100
+    assert [t.status for t in ledger.transactions] == ["success"]
+    assert not ledger.drafts
