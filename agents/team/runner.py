@@ -336,19 +336,21 @@ def run_agent_team(
                 },
                 {"role": "user", "content": safe_q},
             ]
+            planner_deadline = planner_start_t + PLANNER_DEADLINE_S
             s_l, t0_l = started("planner", "sarvam-105b", "Planning read-only tool calls")
             yield s_l
             try:
                 resp = sarvam.chat_completion(
                     planner_msgs,
                     tools=READ_ONLY_TOOL_SCHEMAS,
+                    deadline_monotonic=planner_deadline,
                 )
                 planned_tools = _parse_tool_calls(resp)
                 yield ended("planner", "sarvam-105b", "done", "Planned read-only tool calls", t0_l)
             except Exception as exc:
                 primary_err = _map_sarvam_error(exc)
                 yield ended("planner", "sarvam-105b", "failed", "Tool planning unavailable", t0_l)
-                remaining_s = PLANNER_DEADLINE_S - (time.monotonic() - planner_start_t)
+                remaining_s = planner_deadline - time.monotonic()
                 if (
                     backup_model is not None
                     and primary_err != "SPEND_CAP_REACHED"
@@ -366,6 +368,9 @@ def run_agent_team(
                             input_paise_per_1m=sarvam.config.backup_llm_input_paise_per_1m,
                             output_paise_per_1m=sarvam.config.backup_llm_output_paise_per_1m,
                             purpose=backup_model,
+                            max_retries=0,
+                            timeout_s=remaining_s,
+                            deadline_monotonic=planner_deadline,
                         )
                         planned_tools = _parse_tool_calls(b_resp)
                         yield ended("planner", backup_model, "done", "Planned read-only tool calls with backup model", t0_b)

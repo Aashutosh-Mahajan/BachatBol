@@ -926,3 +926,93 @@ def test_task32_sentences_from_contract() -> None:
         consent_flags={"sarvam_text": False},
     ))
     assert _assert_valid_trace(ev_fail).reply_text == render_sentence("numbers_unavailable", "en-IN")
+
+
+def test_backup_uses_single_attempt_with_default_retries_on_503() -> None:
+    """With default SarvamConfig retries, backup must be called at most once on 503."""
+    chat_models: list[str] = []
+    timeouts_seen: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={
+                "answers": {"intent": {"choice": "forecast", "probabilities": {"forecast": 0.9, "leaks": 0.1}}}
+            })
+        if request.url.path == "/v2/chat/completions":
+            chat_models.append(body["model"])
+            to = request.extensions.get("timeout", {})
+            if isinstance(to, dict) and to.get("read") is not None:
+                timeouts_seen.append(float(to["read"]))
+            return httpx.Response(503, json={"error": "unavailable"})
+        return httpx.Response(404)
+
+    cfg = SarvamConfig(
+        api_key="fake-test-key",
+        base_url="https://fake.sarvam.test",
+        backup_llm_model="deepseekv4.1-flash-1214",
+    )
+    assert cfg.max_retries >= 1
+    client = SarvamClient(
+        cfg,
+        spend_cap=InMemorySpendCapStore(daily_cap_paise=500),
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+    )
+    events = list(run_agent_team(
+        user_id="u1",
+        question="Show my 30 day forecast",
+        language="en-IN",
+        backend=FakeTeamBackend(),
+        sarvam=client,
+        consent_flags={"sarvam_text": True},
+    ))
+    _assert_valid_trace(events)
+    assert chat_models.count("deepseekv4.1-flash-1214") == 1
+    assert chat_models[-1] == "deepseekv4.1-flash-1214"
+    assert all(t <= 8.05 for t in timeouts_seen)
+
+
+def test_slow_primary_skips_backup_when_deadline_exhausted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When primary 105B consumes >= 6.5 s of the 8 s planner budget, backup must not be called."""
+    import agents.team.runner as runner_mod
+
+    now = [100.0]
+    monkeypatch.setattr(runner_mod.time, "monotonic", lambda: now[0])
+    chat_models: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={
+                "answers": {"intent": {"choice": "forecast", "probabilities": {"forecast": 0.9, "leaks": 0.1}}}
+            })
+        if request.url.path == "/v2/chat/completions":
+            chat_models.append(body["model"])
+            now[0] += 7.0  # Leave only 1.0 s < MIN_BACKUP_BUDGET_S (1.5 s)
+            return httpx.Response(503, json={"error": "slow outage"})
+        return httpx.Response(404)
+
+    cfg = SarvamConfig(
+        api_key="fake-test-key",
+        base_url="https://fake.sarvam.test",
+        backup_llm_model="deepseekv4.1-flash-1214",
+        max_retries=0,
+    )
+    client = SarvamClient(
+        cfg,
+        spend_cap=InMemorySpendCapStore(daily_cap_paise=500),
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+    )
+    events = list(run_agent_team(
+        user_id="u1",
+        question="Show my 30 day forecast",
+        language="en-IN",
+        backend=FakeTeamBackend(),
+        sarvam=client,
+        consent_flags={"sarvam_text": True},
+    ))
+    _assert_valid_trace(events)
+    assert chat_models == ["sarvam-105b"]
+    assert "deepseekv4.1-flash-1214" not in chat_models

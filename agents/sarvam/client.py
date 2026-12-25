@@ -216,6 +216,9 @@ class SarvamClient:
         estimated_cost_paise: int,
         json_body: Optional[dict[str, Any]] = None,
         actual_cost_fn: Optional[Callable[[dict[str, Any]], Optional[int]]] = None,
+        max_retries: Optional[int] = None,
+        timeout_s: Optional[float] = None,
+        deadline_monotonic: Optional[float] = None,
     ) -> dict[str, Any]:
         api_key = self._require_api_key()
         headers = {
@@ -223,8 +226,19 @@ class SarvamClient:
             "Content-Type": "application/json",
         }
         last_error: Optional[SarvamError] = None
+        effective_retries = self.config.max_retries if max_retries is None else max(0, max_retries)
 
-        for attempt in range(self.config.max_retries + 1):
+        for attempt in range(effective_retries + 1):
+            req_kwargs: dict[str, Any] = {}
+            req_timeout = timeout_s
+            if deadline_monotonic is not None:
+                rem = deadline_monotonic - time.monotonic()
+                if rem <= 0:
+                    raise last_error or SarvamTimeoutError("Sarvam request deadline exceeded")
+                req_timeout = rem if req_timeout is None else min(req_timeout, rem)
+            if req_timeout is not None:
+                req_kwargs["timeout"] = req_timeout
+
             # Reserve BEFORE each outbound HTTP attempt leaves this process.
             reservation = self.spend_cap.reserve(estimated_cost_paise, purpose=purpose)
             try:
@@ -233,6 +247,7 @@ class SarvamClient:
                     path,
                     headers=headers,
                     json=json_body,
+                    **req_kwargs,
                 )
             except httpx.TimeoutException as exc:
                 # Uncertain outcome: Sarvam may have completed and billed the call.
@@ -310,13 +325,15 @@ class SarvamClient:
                     request_id=req_id,
                 )
 
-            if attempt < self.config.max_retries:
+            if attempt < effective_retries:
                 delay = (
                     float(last_error.retry_after_s)
                     if last_error.retry_after_s is not None
                     else self.config.backoff_base_s * (2**attempt)
                 )
                 if delay > self.config.max_retry_wait_s:
+                    raise last_error
+                if deadline_monotonic is not None and time.monotonic() + delay >= deadline_monotonic:
                     raise last_error
                 self._sleep(delay)
 
@@ -471,6 +488,9 @@ class SarvamClient:
         input_paise_per_1m: Optional[int] = None,
         output_paise_per_1m: Optional[int] = None,
         purpose: Optional[str] = None,
+        max_retries: Optional[int] = None,
+        timeout_s: Optional[float] = None,
+        deadline_monotonic: Optional[float] = None,
     ) -> dict[str, Any]:
         """Call Sarvam chat completions (`POST /v2/chat/completions`) with optional tools."""
         if not messages:
@@ -519,6 +539,9 @@ class SarvamClient:
             purpose=purpose or ("sarvam_105b" if chosen_model == self.config.llm_model else chosen_model),
             estimated_cost_paise=cost,
             actual_cost_fn=_usage_cost,
+            max_retries=max_retries,
+            timeout_s=timeout_s,
+            deadline_monotonic=deadline_monotonic,
         )
 
     def decide_systemone(
