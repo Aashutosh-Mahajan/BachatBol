@@ -1,0 +1,197 @@
+"""Tests for agents.sarvam.dictate (fakes only, zero real Sarvam calls)."""
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+
+from agents.sarvam.client import SarvamConfig
+from agents.sarvam.dictate import (
+    DICTATE_MAX_BYTES,
+    DICTATE_MAX_RESERVE_PAISE,
+    DICTATE_MAX_VOCABULARY,
+    DictateClient,
+)
+from agents.sarvam.models import (
+    InvalidInputError,
+    QuotaExhaustedError,
+    RateLimitedError,
+    SarvamTimeoutError,
+    SpendCapExceededError,
+)
+from agents.sarvam.spend_cap import InMemorySpendCapStore
+
+
+def _make_client(
+    handler,
+    *,
+    cap_paise: int = 1000,
+    max_retries: int = 1,
+    price_extractor=None,
+) -> tuple[DictateClient, InMemorySpendCapStore]:
+    store = InMemorySpendCapStore(daily_cap_paise=cap_paise)
+    cfg = SarvamConfig(api_key="test-fake-key", max_retries=max_retries, backoff_base_s=0.0)
+    client = DictateClient(
+        cfg,
+        spend_cap=store,
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+        price_extractor=price_extractor,
+    )
+    return client, store
+
+
+def test_dictate_corrected_price_marks_amount_unsure_and_caps_vocab() -> None:
+    seen_vocab_len = 0
+    seen_lang = ""
+    seen_path = ""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal seen_vocab_len, seen_lang, seen_path
+        seen_path = request.url.path
+        assert request.headers["api-subscription-key"] == "test-fake-key"
+        body = request.content.decode("utf-8", errors="ignore")
+        assert "or-IN" in body
+        seen_lang = "or-IN"
+        # Count vocabulary entries serialized in the multipart JSON
+        marker = '[{"word":'
+        start = body.find(marker)
+        end = body.find("}]", start) + 2
+        vocab = json.loads(body[start:end])
+        seen_vocab_len = len(vocab)
+        return httpx.Response(200, json={
+            "request_id": "req-1",
+            "model": "dictate-v1-2026-11-05",
+            "transcript": "Can I buy a phone for Rs 2000?",
+            "text": "Can I buy a phone for Rs 2500?",
+            "language_code": "or-IN",
+            "corrections": [{"heard": "Asha", "wrote": "Asha Stores", "source": "vocabulary"}],
+            "degraded": None,
+            "usage": {"audio_duration_s": 4.0, "words": 7, "llm_input_tokens": 20, "llm_output_tokens": 10},
+        })
+
+    vocab_60 = [f"Shop {i}" for i in range(60)]
+    client, store = _make_client(handler)
+    with client:
+        res = client.dictate_question(
+            b"fake-audio",
+            "audio/webm",
+            language_code="od-IN",  # Must map to or-IN for Dictate!
+            vocabulary=vocab_60,
+        )
+
+    assert seen_path == "/v2/dictate"
+    assert seen_lang == "or-IN"
+    assert seen_vocab_len == DICTATE_MAX_VOCABULARY
+    assert res.requires_confirmation is True
+    assert res.extracted_price_paise == 250_000
+    assert res.transcript_price_paise == 200_000
+    assert res.amount_unsure is True  # Dictate changed amount -> must ask!
+    assert store.spent_today_paise() == 4  # ceil(4.0 * 50 / 60) = 4 paise
+
+
+def test_dictate_matching_price_and_degraded_zero_cost() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={
+            "request_id": "req-2",
+            "model": "dictate-v1",
+            "transcript": "Can I buy shoes for Rs 1500?",
+            "text": "Can I buy shoes for Rs 1500?",
+            "language_code": "en-IN",
+            "corrections": [],
+            "degraded": "llm_timeout",
+            "usage": {"audio_duration_s": 5.0, "words": 6, "llm_input_tokens": 0, "llm_output_tokens": 0},
+        })
+
+    client, store = _make_client(handler)
+    with client:
+        res = client.dictate_question(b"fake", "audio/mp4", duration_s=5.0)
+
+    assert res.amount_unsure is False
+    assert res.extracted_price_paise == 150_000
+    assert res.degraded == "llm_timeout"
+    assert store.spent_today_paise() == 0  # Degraded clip is not billed per docs
+
+
+def test_dictate_silence() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={
+            "request_id": "req-3",
+            "model": "dictate-v1",
+            "transcript": "",
+            "text": "",
+            "language_code": None,
+            "corrections": [],
+            "degraded": None,
+            "usage": {"audio_duration_s": 2.0, "words": 0, "llm_input_tokens": 0, "llm_output_tokens": 0},
+        })
+
+    client, _ = _make_client(handler)
+    with client:
+        res = client.dictate_question(b"fake", "audio/wav", duration_s=2.0)
+
+    assert res.silence is True
+    assert res.text == ""
+    assert res.extracted_price_paise is None
+    assert res.amount_unsure is False
+
+
+def test_dictate_timeout_keeps_reservation_and_does_not_retry() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ReadTimeout("timed out")
+
+    client, store = _make_client(handler, max_retries=1)
+    with client:
+        with pytest.raises(SarvamTimeoutError):
+            client.dictate_question(b"fake", "audio/webm")
+
+    assert calls == 1
+    assert store.spent_today_paise() == DICTATE_MAX_RESERVE_PAISE
+
+
+def test_dictate_402_and_429_release_reservation() -> None:
+    def h402(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(402, json={"error": {"message": "insufficient credits"}})
+
+    c402, s402 = _make_client(h402)
+    with c402:
+        with pytest.raises(QuotaExhaustedError):
+            c402.dictate_question(b"fake", "audio/webm")
+    assert s402.spent_today_paise() == 0
+
+    def h429(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, headers={"retry-after": "10"}, json={"error": {"message": "rate limited"}})
+
+    c429, s429 = _make_client(h429)
+    with c429:
+        with pytest.raises(RateLimitedError) as exc_info:
+            c429.dictate_question(b"fake", "audio/webm")
+    assert exc_info.value.retry_after_s == 10
+    assert s429.spent_today_paise() == 0
+
+
+def test_dictate_over_long_oversized_empty_and_spend_cap() -> None:
+    called = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal called
+        called = True
+        return httpx.Response(200, json={})
+
+    client, _ = _make_client(handler, cap_paise=10)
+    with client:
+        with pytest.raises(InvalidInputError):
+            client.dictate_question(b"fake", "audio/webm", duration_s=31.0)
+        with pytest.raises(InvalidInputError):
+            client.dictate_question(b"", "audio/webm")
+        with pytest.raises(InvalidInputError):
+            client.dictate_question(b"x" * (DICTATE_MAX_BYTES + 1), "audio/webm")
+        with pytest.raises(SpendCapExceededError):
+            client.dictate_question(b"fake", "audio/webm")  # reserve 25 > cap 10
+
+    assert called is False
