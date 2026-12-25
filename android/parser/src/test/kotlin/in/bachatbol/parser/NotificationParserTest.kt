@@ -23,7 +23,7 @@ class NotificationParserTest {
             title = "AD-HDFCBK",
             text = "Rs.250.00 debited",
             bigText = "Rs.250.00 debited from A/c **1234 on 26-12-25 to VPA chai@okicici. UPI Ref 635912345678. Avl Bal Rs.12,400.50",
-            postTimeMs = t0
+            eventTimeMs = t0
         )
         assertNotNull(parsed)
         parsed!!
@@ -60,7 +60,7 @@ class NotificationParserTest {
             title = "VK-ICICIB",
             text = "Acct XX9876 debited with INR 1,25,000.00; Info: UPI/635998765432/RENT",
             bigText = null,
-            postTimeMs = t0
+            eventTimeMs = t0
         )!!
         assertEquals(12500000L, parsed.amountPaise)
         assertEquals("9876", parsed.accountLast4)
@@ -102,7 +102,7 @@ class NotificationParserTest {
             title = "AD-SBIUPI",
             text = "Rs.1,500.00 UPI txn FAILED. Ref 635900001111",
             bigText = null,
-            postTimeMs = t0
+            eventTimeMs = t0
         )!!
         assertEquals(TxnStatus.FAILED, failed.status)
         assertEquals(150000L, failed.amountPaise)
@@ -113,7 +113,7 @@ class NotificationParserTest {
             title = "AD-HDFCBK",
             text = "Rs.250.00 debited UPI Ref 635912345678 REVERSED",
             bigText = null,
-            postTimeMs = t0 + 5000
+            eventTimeMs = t0 + 5000
         )!!
         assertEquals(TxnStatus.REVERSED, reversed.status)
     }
@@ -153,9 +153,15 @@ class NotificationParserTest {
     }
 
     @Test
-    fun `two identical purchases at different times produce distinct fingerprints`() {
-        val p1 = NotificationParser.parse(smsPkg, "AD-HDFCBK", "Rs.250.00 debited to chai@okicici", null, t0, sbnKey = "k1")!!
-        val p2 = NotificationParser.parse(smsPkg, "AD-HDFCBK", "Rs.250.00 debited to chai@okicici", null, t0 + 2000, sbnKey = "k2")!!
-        assertNotEquals(p1.fingerprint, p2.fingerprint)
+    fun `repost with changed key and equal original time has same fingerprint vs two distinct times`() {
+        val r1 = NotificationParser.parse(smsPkg, "AD-HDFCBK", "Rs.250.00 debited to chai@okicici", null, eventTimeMs = t0, postedAtMs = t0)!!
+        val r2 = NotificationParser.parse(smsPkg, "AD-HDFCBK", "Rs.250.00 debited to chai@okicici", null, eventTimeMs = t0, postedAtMs = t0 + 15000)!!
+        assertEquals(r1.fingerprint, r2.fingerprint)
+        assertEquals(r1.eventTime, r2.eventTime)
+
+        val d1 = NotificationParser.parse(smsPkg, "AD-HDFCBK", "Rs.250.00 debited to chai@okicici", null, eventTimeMs = t0, postedAtMs = t0)!!
+        val d2 = NotificationParser.parse(smsPkg, "AD-HDFCBK", "Rs.250.00 debited to chai@okicici", null, eventTimeMs = t0 + 120000, postedAtMs = t0 + 120000)!!
+        assertEquals(d1.fingerprint, d2.fingerprint)
+        assertNotEquals(d1.eventTime, d2.eventTime)
     }
 }

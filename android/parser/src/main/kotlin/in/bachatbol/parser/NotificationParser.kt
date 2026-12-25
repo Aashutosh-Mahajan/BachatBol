@@ -170,11 +170,10 @@ object NotificationParser {
         title: String?,
         text: String?,
         bigText: String?,
-        postTimeMs: Long,
-        nowMs: Long = postTimeMs,
+        eventTimeMs: Long,
+        postedAtMs: Long = eventTimeMs,
         isGroupSummary: Boolean = false,
         isSensitiveContent: Boolean = false,
-        sbnKey: String = "",
         hmacSecret: ByteArray = "bachatbol-default-dev-key".toByteArray(StandardCharsets.UTF_8)
     ): ParsedCapture? {
         val sourceKind = ALLOWLIST[packageName] ?: return null
@@ -212,7 +211,7 @@ object NotificationParser {
         val balMatch = BALANCE_CLAUSE_REGEX.find(combined)
         if (balMatch != null && isTrustedBankSender) {
             balancePaise = toMinorUnits(balMatch.groupValues[1])
-            balanceAsOf = formatIst(postTimeMs)
+            balanceAsOf = formatIst(eventTimeMs)
         }
         val stripped = BALANCE_CLAUSE_REGEX.replace(combined, " ")
 
@@ -265,7 +264,7 @@ object NotificationParser {
             confidence = 0.75
         }
 
-        val fp = hmacFingerprint(hmacSecret, "$packageName|$sbnKey|$postTimeMs|$combined")
+        val fp = hmacFingerprint(hmacSecret, "$packageName|$combined")
 
         return ParsedCapture(
             sourceApp = packageName,
@@ -283,8 +282,8 @@ object NotificationParser {
             accountLast4 = accountLast4,
             balancePaise = balancePaise,
             balanceAsOf = balanceAsOf,
-            eventTime = formatIst(postTimeMs),
-            postedAt = formatIst(nowMs),
+            eventTime = formatIst(eventTimeMs),
+            postedAt = formatIst(postedAtMs),
             fingerprint = fp,
             parserVersion = "1",
             confidence = confidence

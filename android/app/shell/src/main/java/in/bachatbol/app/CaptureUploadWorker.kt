@@ -20,7 +20,7 @@ class CaptureUploadWorker(
 ) : Worker(appContext, params) {
 
     companion object {
-        private const val WORK_NAME = "bachatbol_capture_upload"
+        const val WORK_NAME = "bachatbol_capture_upload"
 
         fun enqueue(context: Context) {
             val constraints = Constraints.Builder()
@@ -36,32 +36,35 @@ class CaptureUploadWorker(
     }
 
     override fun doWork(): Result {
-        val consentGranted = EncryptedCaptureQueue.isConsentGranted(applicationContext)
-        val baseUrl = EncryptedCaptureQueue.getApiBaseUrl(applicationContext)
-        if (!UploadGate.canUploadCapture(consentGranted, BuildConfig.ALLOW_REMOTE_CAPTURE_UPLOADS, baseUrl)) {
-            return Result.success()
+        val ctx = applicationContext
+        val store = object : UploadQueueStore {
+            override fun isConsentGranted(): Boolean = EncryptedCaptureQueue.isConsentGranted(ctx)
+            override fun isDemoSession(): Boolean = EncryptedCaptureQueue.isDemoSession(ctx)
+            override fun currentOwnerId(): String? = EncryptedCaptureQueue.getOwnerId(ctx)
+            override fun currentToken(): String? = EncryptedCaptureQueue.getAuthToken(ctx)
+            override fun apiBaseUrl(): String = EncryptedCaptureQueue.getApiBaseUrl()
+            override fun snapshotPending(): List<QueuedCapture> = EncryptedCaptureQueue.listPending(ctx)
+            override fun removePending(idempotencyKey: String) =
+                EncryptedCaptureQueue.removeByKey(ctx, idempotencyKey)
+            override fun markConflict(item: QueuedCapture, httpStatus: Int) =
+                EncryptedCaptureQueue.recordConflict(ctx, item, httpStatus)
+            override fun markPermanentError(item: QueuedCapture, httpStatus: Int) =
+                EncryptedCaptureQueue.recordPermanentError(ctx, item, httpStatus)
+            override fun markCapturedNow() =
+                EncryptedCaptureQueue.markCapturedNow(ctx, System.currentTimeMillis())
         }
-        val token = EncryptedCaptureQueue.getAuthToken(applicationContext) ?: return Result.retry()
-        val pending = EncryptedCaptureQueue.listPending(applicationContext)
-        if (pending.isEmpty()) return Result.success()
 
-        for (item in pending) {
-            val code = postJson(
-                endpoint = "$baseUrl/captures/notification",
-                token = token,
-                idempotencyKey = item.idempotencyKey,
-                body = item.payloadJson
-            )
-            when (code) {
-                200, 201, 409 -> {
-                    EncryptedCaptureQueue.removeByKey(applicationContext, item.idempotencyKey)
-                    EncryptedCaptureQueue.markCapturedNow(applicationContext, System.currentTimeMillis())
-                }
-                401, 403 -> return Result.failure()
-                else -> return Result.retry()
-            }
+        val outcome = UploadProcessor.process(
+            store = store,
+            poster = CaptureHttpPoster(::postJson),
+            allowRemoteUploadsFlag = BuildConfig.ALLOW_REMOTE_CAPTURE_UPLOADS
+        )
+
+        return when (outcome) {
+            UploadOutcome.DONE, UploadOutcome.STOPPED_BY_GATE -> Result.success()
+            UploadOutcome.AUTH_ERROR -> Result.failure()
+            UploadOutcome.RETRY -> Result.retry()
         }
-        return Result.success()
     }
 
     private fun postJson(

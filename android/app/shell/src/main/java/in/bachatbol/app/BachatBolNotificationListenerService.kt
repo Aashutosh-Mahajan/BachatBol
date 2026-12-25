@@ -14,6 +14,8 @@ class BachatBolNotificationListenerService : NotificationListenerService() {
         sbn ?: return
         val ctx = applicationContext
         if (!EncryptedCaptureQueue.isConsentGranted(ctx)) return
+        if (EncryptedCaptureQueue.isDemoSession(ctx)) return
+        val ownerId = EncryptedCaptureQueue.getOwnerId(ctx) ?: return
 
         val pkg = sbn.packageName ?: return
         if (!NotificationParser.ALLOWLIST.containsKey(pkg)) return
@@ -33,7 +35,11 @@ class BachatBolNotificationListenerService : NotificationListenerService() {
         val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
         val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
 
-        val dedupeBasis = "${sbn.key}|${sbn.postTime}|${sha256Hex("${title.orEmpty()}|${bigText ?: text.orEmpty()}")}"
+        val postedAtMs = sbn.postTime
+        val notifWhen = notification.`when`
+        val eventTimeMs = if (notifWhen in 1L..(postedAtMs + 60_000L)) notifWhen else postedAtMs
+
+        val dedupeBasis = "${sbn.key}|$postedAtMs|${sha256Hex("${title.orEmpty()}|${bigText ?: text.orEmpty()}")}"
         if (EncryptedCaptureQueue.isExactRetryAndRecord(ctx, dedupeBasis)) return
 
         val parsed = NotificationParser.parse(
@@ -41,11 +47,10 @@ class BachatBolNotificationListenerService : NotificationListenerService() {
             title = title,
             text = text,
             bigText = bigText,
-            postTimeMs = sbn.postTime,
-            nowMs = System.currentTimeMillis(),
+            eventTimeMs = eventTimeMs,
+            postedAtMs = postedAtMs,
             isGroupSummary = false,
             isSensitiveContent = isSensitive,
-            sbnKey = sbn.key.orEmpty(),
             hmacSecret = EncryptedCaptureQueue.getHmacSecret(ctx)
         ) ?: return
 
@@ -53,7 +58,7 @@ class BachatBolNotificationListenerService : NotificationListenerService() {
         val payloadJson = parsed.toContractJson(deviceId)
         val idempotencyKey = UUID.randomUUID().toString()
 
-        EncryptedCaptureQueue.enqueue(ctx, QueuedCapture(idempotencyKey, payloadJson))
+        EncryptedCaptureQueue.enqueue(ctx, QueuedCapture(idempotencyKey, ownerId, payloadJson))
         CaptureUploadWorker.enqueue(ctx)
     }
 
