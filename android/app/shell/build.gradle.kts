@@ -15,6 +15,11 @@ android {
         versionName = "0.1.0"
         val webOrigin = (project.findProperty("bachatbol.webOrigin") as String?) ?: "https://bachatbol.vercel.app"
         val apiBaseUrl = (project.findProperty("bachatbol.apiBaseUrl") as String?) ?: ""
+        // Payment alerts are not live. Off means the listener is not registered with Android at all and the
+        // web page gets no bridge, so nobody can switch on something that does nothing.
+        val alerts = (project.findProperty("bachatbol.alerts") as String?) == "true"
+        buildConfigField("boolean", "ALERTS_ENABLED", "$alerts")
+        manifestPlaceholders["alertsEnabled"] = "$alerts"
         buildConfigField("boolean", "ALLOW_REMOTE_CAPTURE_UPLOADS", "false")
         buildConfigField("String", "WEB_ORIGIN", "\"$webOrigin\"")
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
@@ -27,6 +32,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // For installing by hand. A Play Store release needs its own key.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

@@ -5,13 +5,22 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
@@ -23,47 +32,113 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var webView: WebView
+    private lateinit var offline: View
+    private var loadFailed = false
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         require(TRUSTED_ORIGIN.startsWith("https://") || UploadGate.isLocalTestApiUrl(TRUSTED_ORIGIN)) {
             "Unapproved web origin"
         }
-
-        webView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    val url = request?.url?.toString() ?: return true
-                    return !isTrustedOrigin(url)
-                }
-            }
+        setContentView(R.layout.main)
+        offline = findViewById(R.id.offline)
+        val root = findViewById<View>(R.id.root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, root).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
         }
 
-        // Origin-scoped main-frame-only WebMessageListener (no addJavascriptInterface).
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(
-                webView,
-                "BachatBolNative",
-                setOf(TRUSTED_ORIGIN)
-            ) { _, message, sourceOrigin, isMainFrame, replyProxy ->
-                if (!isMainFrame || sourceOrigin.toString() != TRUSTED_ORIGIN) {
-                    return@addWebMessageListener
+        webView = createWebView()
+        findViewById<FrameLayout>(R.id.web).addView(webView)
+        findViewById<View>(R.id.retry).setOnClickListener { retry() }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (offline.visibility != View.VISIBLE && webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
+            }
+        })
+
+        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
+            webView.loadUrl(TRUSTED_ORIGIN)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        webView.saveState(outState)
+    }
+
+    override fun onDestroy() {
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.destroy()
+        super.onDestroy()
+    }
+
+    private fun retry() {
+        loadFailed = false
+        if (webView.url.isNullOrBlank() || webView.url == "about:blank") webView.loadUrl(TRUSTED_ORIGIN) else webView.reload()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView() = WebView(this).apply {
+        setBackgroundColor(getColor(R.color.bg))
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.cacheMode = WebSettings.LOAD_DEFAULT
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        // Spoken answers start after a network call, so the tap that asked for them no longer counts.
+        settings.mediaPlaybackRequiresUserGesture = false
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (isTrustedOrigin(request.url.toString())) return false
+                if (request.isForMainFrame && request.hasGesture() && request.url.scheme == "https") {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                 }
-                val req = runCatching { JSONObject(message.data ?: "{}") }.getOrNull()
-                    ?: return@addWebMessageListener
-                val reply = handleBridgeMessage(req)
-                if (reply != null) {
-                    replyProxy.postMessage(reply)
-                }
+                return true
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (!request.isForMainFrame) return
+                loadFailed = true
+                offline.visibility = View.VISIBLE
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (!loadFailed) offline.visibility = View.GONE
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                // Android stopped the page, usually to free memory. Start it again instead of crashing.
+                recreate()
+                return true
             }
         }
+        if (BuildConfig.ALERTS_ENABLED) addBridge(this)
+    }
 
-        setContentView(webView)
-        webView.loadUrl(TRUSTED_ORIGIN)
+    /** Origin-scoped and main-frame only (no addJavascriptInterface). */
+    private fun addBridge(webView: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        WebViewCompat.addWebMessageListener(
+            webView,
+            "BachatBolNative",
+            setOf(TRUSTED_ORIGIN)
+        ) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+            if (!isMainFrame || sourceOrigin.toString() != TRUSTED_ORIGIN) return@addWebMessageListener
+            val req = runCatching { JSONObject(message.data ?: "{}") }.getOrNull()
+                ?: return@addWebMessageListener
+            handleBridgeMessage(req)?.let(replyProxy::postMessage)
+        }
     }
 
     private fun isTrustedOrigin(url: String): Boolean {
