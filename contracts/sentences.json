@@ -167,8 +167,8 @@
     },
     "leak_repeat_autopay": {
       "fields": {"merchant": "text", "amount": "money"},
-      "en-IN": "{merchant} takes {amount} by autopay every month.",
-      "hi-IN": "{merchant} हर महीने ऑटोपे से {amount} लेता है।"
+      "en-IN": "{merchant} takes {amount} every month.",
+      "hi-IN": "{merchant} हर महीने {amount} लेता है।"
     },
     "leak_price_rise": {
       "fields": {"merchant": "text", "before": "money", "after": "money"},

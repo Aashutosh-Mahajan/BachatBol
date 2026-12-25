@@ -1,9 +1,10 @@
 """Per-user snapshot. The API locks, loads and commits it in one transaction."""
 
 from datetime import date
-from uuid import UUID
+from typing import Literal
+from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from contracts.models import (
     CaptureNotification,
@@ -22,6 +23,11 @@ class LedgerError(ValueError):
 
 
 class Bill(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    name: str = "Bill"
+    repeats: Literal["once", "monthly"] = "once"
+    # The day a monthly bill started on, so 31 January, 28 February is followed by 31 March.
+    day: int | None = None
     amount_paise: NonNegativePaise
     due_date: date
     paid: bool = False
