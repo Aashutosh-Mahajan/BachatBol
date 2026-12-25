@@ -33,16 +33,23 @@ class _FakeResult:
 
 class _FakeDocDB:
     def __init__(self) -> None:
+        self.consents: dict[tuple[str, str], bool] = {}
         self.requests: dict[tuple[str, str], tuple[bytes, int, dict]] = {}
         self.captures: dict[str, tuple[str, str | None, dict]] = {}  # id -> (uid, fp, result)
         self.drafts: list[dict] = []
         self.txns: list[tuple[str, int, str, str | None, datetime]] = []
         self.quotas: dict[str, int] = {}
+        self.committed = 0
+
+    def commit(self) -> None:
+        self.committed += 1
 
     def execute(self, sql: str, params=()):
         s = " ".join(sql.split())
         if "FROM accounts" in s:
             return _FakeResult((str(params[0]),))
+        if s.startswith("SELECT EXISTS( SELECT 1 FROM consents"):
+            return _FakeResult((self.consents.get((str(params[0]), str(params[1])), False),))
         if s.startswith("SELECT request_hash, status_code, response FROM requests"):
             return _FakeResult(self.requests.get((str(params[0]), str(params[1]))))
         if s.startswith("SELECT fingerprint FROM captures"):
@@ -126,8 +133,11 @@ def _img_meta(kind: str = "receipt") -> str:
 def test_docs_pre_provider_rejections_locked_huge_bad_magic_and_pages(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
     db = _FakeDocDB()
+    uid = str(uuid4())
+    db.consents[(uid, "sarvam_image")] = True
+    db.consents[(uid, "sarvam_statement")] = True
     prov = _FakeProvider("never")
-    client = _build_client(db, {"id": str(uuid4())}, provider=prov)
+    client = _build_client(db, {"id": uid}, provider=prov)
 
     # Spoofed magic bytes (text claimed as PNG)
     r_magic = client.post("/captures/image", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _img_meta()}, files={"file": ("r.png", b"not-a-png", "image/png")})
@@ -153,7 +163,16 @@ def test_docs_pre_provider_rejections_locked_huge_bad_magic_and_pages(monkeypatc
 def test_docs_blurry_not_receipt_and_cap_zero(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "0")
     db = _FakeDocDB()
-    active = {"id": str(uuid4())}
+    uid = str(uuid4())
+    active = {"id": uid}
+
+    # Missing consent -> 403 CONSENT_REQUIRED (demos included)
+    c_nocons = _build_client(db, active, provider=_FakeProvider("x"))
+    r_nc = c_nocons.post("/captures/image", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+    assert r_nc.status_code == 403
+    assert r_nc.json()["error"]["code"] == "CONSENT_REQUIRED"
+
+    db.consents[(uid, "sarvam_image")] = True
     c_cap = _build_client(db, active, provider=_FakeProvider("x"))
     r_cap = c_cap.post("/captures/image", headers={"Idempotency-Key": str(uuid4())}, data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
     assert r_cap.status_code == 429
@@ -175,6 +194,8 @@ def test_docs_same_file_twice_overlap_and_cross_user_404(monkeypatch: pytest.Mon
     db = _FakeDocDB()
     user_a = str(uuid4())
     user_b = str(uuid4())
+    db.consents[(user_a, "sarvam_statement")] = True
+    db.consents[(user_b, "sarvam_statement")] = True
     active = {"id": user_a}
     # Pre-existing alert overlapping row 1 (450.00 debit on 2026-12-24)
     db.txns.append((user_a, 45_000, "debit", "999888777666", datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)))

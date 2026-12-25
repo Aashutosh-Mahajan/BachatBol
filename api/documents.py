@@ -17,6 +17,7 @@ from hashlib import sha256
 import json
 import os
 import re
+import secrets
 from typing import Annotated, Any, Optional
 from uuid import UUID, uuid4
 
@@ -52,9 +53,25 @@ _ALLOWED_IMAGE_MIMES: frozenset[str] = frozenset({"image/png", "image/jpeg", "im
 _ALLOWED_PDF_MIMES: frozenset[str] = frozenset({"application/pdf"})
 
 
+_EPHEMERAL_HMAC_KEY = secrets.token_bytes(32)
+
+
 def _get_hmac_key() -> bytes:
-    raw = os.getenv("DOCUMENT_FINGERPRINT_KEY") or os.getenv("SESSION_SECRET") or "bachatbol-ephemeral-doc-key"
-    return raw.encode("utf-8")
+    raw = os.getenv("DOCUMENT_FINGERPRINT_KEY") or os.getenv("SESSION_SECRET")
+    return raw.encode("utf-8") if raw else _EPHEMERAL_HMAC_KEY
+
+
+def _has_document_consent(t: Tenant, kind: DocumentKind) -> bool:
+    """Require sarvam_image / sarvam_statement consent for everyone, demos included."""
+    purpose = "sarvam_statement" if kind == "statement" else "sarvam_image"
+    row = t.db.execute(
+        """SELECT EXISTS(
+            SELECT 1 FROM consents
+            WHERE user_id=%s AND purpose=%s AND revoked_at IS NULL
+        )""",
+        (t.user_id, purpose),
+    ).fetchone()
+    return bool(row and row[0])
 
 
 def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> None:
@@ -239,7 +256,17 @@ def _process_upload(
             raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Idempotency-Key reused with different payload")
         return existing[2]
 
-    # 3. Per-account fingerprint check BEFORE spending provider quota.
+    # 3. Require explicit consent for everyone, demos included.
+    if not _has_document_consent(t, kind):
+        purpose = "sarvam_statement" if kind == "statement" else "sarvam_image"
+        raise ApiError(
+            403,
+            "CONSENT_REQUIRED",
+            f"Allow {purpose.replace('_', ' ')} consent first",
+            details={"purpose": purpose},
+        )
+
+    # 4. Per-account fingerprint check BEFORE spending provider quota.
     fp_key = _get_hmac_key()
     fp = compute_file_fingerprint(file_bytes, fp_key)
     seen_fps = _load_seen_fingerprints(t)
@@ -278,8 +305,10 @@ def _process_upload(
         ):
             raise ApiError(429, "RATE_LIMITED", "Document upload rate limit exceeded", retry_after=3600)
 
-    # Reserve idempotency row BEFORE calling provider so concurrent retries never double-bill.
+    # Reserve idempotency row and release DB lock BEFORE calling external provider I/O.
     t.db.execute("INSERT INTO requests(user_id, key, request_hash) VALUES (%s, %s, %s)", (t.user_id, key, req_hash))
+    if hasattr(t.db, "commit"):
+        t.db.commit()
 
     # 6. Process via agents.documents (never stores/logs file bytes, password, or OCR text).
     provider = getattr(request.app.state, "document_provider", None) or _fail_closed_provider()
