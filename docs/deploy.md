@@ -39,7 +39,11 @@ first visitor waits for the API and the database to start.
 ## Values used below
 
 Run everything in one terminal, from the root of a clean checkout of the named commit. A `--source` build
-uploads this folder, so it must hold no `.env` file.
+uploads this folder. Check it first, and stop if this lists any `.env`, key or other file you did not expect:
+
+```bash
+git status --short --ignored
+```
 
 ```bash
 export PROJECT_ID=choose-a-new-id REGION=asia-southeast1 SERVICE=bachatbol-api
@@ -79,22 +83,46 @@ bash docs/setup-database.sh
 gcloud secrets add-iam-policy-binding bachatbol-database-url --project="$PROJECT_ID" --member="serviceAccount:$RUN_SA" --role=roles/secretmanager.secretAccessor
 ```
 
-### 3. API
+### 3. API, private first
+
+Deploy it closed to the public, with a limit of 2 demo sessions an hour.
 
 ```bash
 gcloud run deploy "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --source=. \
-  --service-account="$RUN_SA" --allow-unauthenticated \
+  --service-account="$RUN_SA" --no-allow-unauthenticated \
   --cpu=1 --memory=512Mi --concurrency=20 --min=0 --max=2 --timeout=30 \
   --set-secrets=DATABASE_URL=bachatbol-database-url:1 \
-  --set-env-vars="SARVAM_DAILY_CAP_PAISE=0,DIRECT_CLOUD_RUN=1,ALLOWED_ORIGINS=$WEB_ORIGIN"
+  --set-env-vars="SARVAM_DAILY_CAP_PAISE=0,DIRECT_CLOUD_RUN=1,DEMO_SESSIONS_PER_HOUR=2,ALLOWED_ORIGINS=$WEB_ORIGIN"
 export API_URL=$(gcloud run services describe "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --format='value(status.url)')
-curl -fsS "$API_URL/health"
+time curl -fsS -H "Authorization: Bearer $(gcloud auth print-identity-token)" "$API_URL/health"
+```
+
+Check which forwarded address counts. Each request fakes a different first address:
+
+```bash
+for i in 1 2 3; do
+  curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "X-Forwarded-For: 192.0.2.$i" \
+    -H "Authorization: Bearer $(gcloud auth print-identity-token)" "$API_URL/demo/session"
+done
+```
+
+Expect 200, 200, 429. Three 200s mean the limit can be dodged: stop. (It can also mean the UTC hour just changed, so run it once
+more.) Then repeat from a second network: its first request must be 200. If it is 429, visitors share one limit: stop.
+
+Leave the API unused for 20 minutes and time the `/health` request again. Tell the lead before judging if it takes more than
+about 5 seconds.
+
+Only when all of this passes, set the real limit and open it to the public:
+
+```bash
+gcloud run services update "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --update-env-vars=DEMO_SESSIONS_PER_HOUR=100
+gcloud run services add-iam-policy-binding "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --member=allUsers --role=roles/run.invoker
 ```
 
 `DIRECT_CLOUD_RUN=1` makes the hourly limits use the last forwarded address. It is right only while browsers call the
 `run.app` address directly, never behind a Vercel rewrite or a load balancer. The limits themselves are in `api/README.md`.
 
-If Google refuses `--allow-unauthenticated`, the account has a policy against public services. Stop and ask;
+If Google refuses the last command, the account has a policy against public services. Stop and ask;
 do not work around it.
 
 ### 4. Screens
@@ -118,8 +146,6 @@ python3 evals/e2e/run_e2e.py --base-url "$API_URL"
 
 - All 61 checks pass.
 - On a phone-width browser at the Vercel address: sample alerts, Review, an expired session and the language switch.
-- Use up the demo limit on one network. A second network still works, and a faked `X-Forwarded-For` does not
-  reset the first.
 - Spoken answers fail politely, with the text still shown, because the cap is 0.
 
 ## Undo
