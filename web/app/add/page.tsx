@@ -1,12 +1,16 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shell, useLang } from "@/components/Shell";
+import { SampleAlerts } from "@/components/SampleAlerts";
+import { VoicePanel } from "@/components/VoicePanel";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
-import type { CaptureManual, CaptureResult } from "@/lib/contracts";
-import { toIstIso } from "@/lib/format";
+import type { CaptureManual, CaptureResult, SafeToSpend } from "@/lib/contracts";
+import { parseRupeesToPaise } from "@/lib/amount";
+import { formatPaise, toIstIso } from "@/lib/format";
+import { useSession } from "@/lib/useSession";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const CATEGORIES = [
@@ -31,13 +35,6 @@ export default function AddPage() {
   );
 }
 
-function rupeesToPaise(value: string): number | null {
-  const trimmed = value.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
-  const [rupees, frac = ""] = trimmed.split(".");
-  return Number(rupees) * 100 + Number((frac + "00").slice(0, 2));
-}
-
 function AddForm() {
   const lang = useLang();
   const router = useRouter();
@@ -48,6 +45,21 @@ function AddForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [alerts, setAlerts] = useState(0);
+  const [safe, setSafe] = useState<number | null>(null);
+  const demo = useSession()?.demo ?? false;
+
+  useEffect(() => {
+    if (!demo) return;
+    let live = true;
+    api<SafeToSpend>(`/safe-to-spend?language=${lang}`, { lang })
+      .then((next) => live && setSafe(next.safe_today_paise))
+      .catch(() => live && setSafe(null));
+    return () => {
+      live = false;
+    };
+  }, [demo, lang, alerts]);
+
   const eventTime = useRef<string | null>(null);
 
   function editForm() {
@@ -57,7 +69,7 @@ function AddForm() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const amount_paise = rupeesToPaise(amount);
+    const amount_paise = parseRupeesToPaise(amount);
     if (amount_paise == null || amount_paise <= 0) {
       setError(lang === "hi-IN" ? "रकम सही लिखें।" : "Enter a valid amount.");
       return;
@@ -104,7 +116,18 @@ function AddForm() {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <div className="page two">
+    <div>
+    <VoicePanel lang={lang} />
+    {demo ? (
+      <section className="tile pale row" aria-live="polite">
+        <h2 className="label">{t(lang, "safeToSpendToday")}</h2>
+        <b className="amount">{safe == null ? "—" : formatPaise(safe, lang)}</b>
+      </section>
+    ) : null}
+    <SampleAlerts lang={lang} onDone={() => setAlerts((n) => n + 1)} />
+    </div>
+    <form className="tile" onSubmit={onSubmit}>
       <label htmlFor="amount">{t(lang, "amount")}</label>
       <input
         id="amount"
@@ -160,5 +183,6 @@ function AddForm() {
       {saved ? <p>{t(lang, "saved")}</p> : null}
       {error ? <p className="warn">{error}</p> : null}
     </form>
+    </div>
   );
 }

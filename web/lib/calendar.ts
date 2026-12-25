@@ -113,3 +113,28 @@ export function dayStrip(
   days.push({ day: incomeDay, income: true });
   return days;
 }
+
+/** Short name for a chart day: Today, or Tue 29. */
+export function dayLabel(isoDate: string, today: string, lang: Lang): string {
+  if (isoDate === today) return lang === "hi-IN" ? "आज" : "Today";
+  const parts = parseYmd(isoDate);
+  if (!parts) return isoDate;
+  const date = new Date(Date.UTC(parts.y, parts.m - 1, parts.d, 12));
+  const weekday = new Intl.DateTimeFormat(lang, { weekday: "short", timeZone: "UTC" }).format(date);
+  return `${weekday} ${parts.d}`;
+}
+
+/** Tuesday, 29 December. */
+export function weekdayDate(isoDate: string, lang: Lang): string {
+  const parts = parseYmd(isoDate);
+  if (!parts) return isoDate;
+  const date = new Date(Date.UTC(parts.y, parts.m - 1, parts.d, 12));
+  const show = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(lang, { ...options, timeZone: "UTC" }).format(date);
+  return `${show({ weekday: "long" })}, ${show({ day: "numeric", month: "long" })}`;
+}
+
+/** 4 January. */
+export function dayMonthLong(isoDate: string, lang: Lang): string {
+  return weekdayDate(isoDate, lang).split(", ").slice(1).join(", ") || isoDate;
+}

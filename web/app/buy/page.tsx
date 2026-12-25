@@ -8,7 +8,11 @@ import { api } from "@/lib/api";
 import { formatWaitDate } from "@/lib/calendar";
 import { missingLabel, t } from "@/lib/copy";
 import type { AffordabilityRequest, AffordabilityResponse, SpeechResponse } from "@/lib/contracts";
+import { parseRupeesToPaise } from "@/lib/amount";
 import { formatPaise } from "@/lib/format";
+import { rememberGrant } from "@/lib/consentGrants";
+import { isDemo } from "@/lib/session";
+import { capitalizeSentences } from "@/lib/sentenceCase";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 const SAMPLES = [
@@ -29,12 +33,6 @@ export default function BuyPage() {
   );
 }
 
-function rupeesToPaise(value: string): number | null {
-  const trimmed = value.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
-  const [rupees, frac = ""] = trimmed.split(".");
-  return Number(rupees) * 100 + Number((frac + "00").slice(0, 2));
-}
 
 function Buy() {
   const lang = useLang();
@@ -49,11 +47,19 @@ function Buy() {
   const verdictRef = useRef<HTMLElement | null>(null);
   const lastAsk = useRef<AffordabilityRequest | null>(null);
   const askSeq = useRef(0);
+  const [demo, setDemo] = useState(false);
 
   useEffect(() => {
     if (!result) return;
     verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [result]);
+
+  useEffect(() => {
+    const sync = () => setDemo(isDemo());
+    sync();
+    window.addEventListener("bachatbol:session", sync);
+    return () => window.removeEventListener("bachatbol:session", sync);
+  }, []);
 
   function cancelAsk() {
     askSeq.current += 1;
@@ -77,7 +83,7 @@ function Buy() {
 
   async function ask(event?: FormEvent, preset?: AffordabilityRequest) {
     event?.preventDefault();
-    const price_paise = preset?.price_paise ?? rupeesToPaise(price);
+    const price_paise = preset?.price_paise ?? parseRupeesToPaise(price);
     const askedItem = preset?.item ?? item.trim();
     const askedEssential = preset?.essential ?? essential;
     if (!askedItem || price_paise == null) {
@@ -163,13 +169,14 @@ function Buy() {
       idempotencyKey: beginWrite("consents", consentBody),
     });
     finishWrite("consents");
+    rememberGrant("sarvam_text");
     setNeedConsent(false);
     await speak();
   }
 
   return (
-    <>
-      <form className="card" onSubmit={(e) => void ask(e)}>
+    <div className="page two">
+      <form className="tile" onSubmit={(e) => void ask(e)}>
         <label htmlFor="item">{t(lang, "item")}</label>
         <input
           id="item"
@@ -206,25 +213,29 @@ function Buy() {
           />
           {t(lang, "essential")}
         </label>
-        <p className="muted">{t(lang, "sampleHint")}</p>
-        <div className="samples">
-          {SAMPLES.map((sample) => (
-            <button
-              key={sample.item + sample.rupees}
-              type="button"
-              onClick={() => {
-                finishWrite("affordability");
-                lastAsk.current = null;
-                cancelAsk();
-                setItem(sample.item);
-                setPrice(sample.rupees);
-                setEssential(sample.essential);
-              }}
-            >
-              {sample.item} ₹{sample.rupees}
-            </button>
-          ))}
-        </div>
+        {demo ? (
+          <>
+            <p className="muted">{t(lang, "sampleHint")}</p>
+            <div className="samples">
+              {SAMPLES.map((sample) => (
+                <button
+                  key={sample.item + sample.rupees}
+                  type="button"
+                  onClick={() => {
+                    finishWrite("affordability");
+                    lastAsk.current = null;
+                    cancelAsk();
+                    setItem(sample.item);
+                    setPrice(sample.rupees);
+                    setEssential(sample.essential);
+                  }}
+                >
+                  {capitalizeSentences(t(lang, `item_${sample.item}`))} ₹{Number(sample.rupees).toLocaleString("en-IN")}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
         <div style={{ marginTop: 16 }}>
           <button className="btn" type="submit" disabled={busy}>
             {busy ? t(lang, "checking") : t(lang, "askBuy")}
@@ -233,16 +244,18 @@ function Buy() {
         {error ? <p className="warn">{error}</p> : null}
       </form>
 
-      {busy ? <p className="q">{t(lang, "checking")}</p> : null}
+      {!result ? (
+        <section className="tile hint" role="status">
+          <p>{busy ? t(lang, "checking") : t(lang, "buyHint")}</p>
+        </section>
+      ) : null}
 
       {result ? (
-        <section className="cal verdict-card" ref={verdictRef}>
-          <div className="under" />
-          <div className={`leaf verdict-page flip ${result.verdict}`}>
+        <section className={`tile verdict-tile ${result.verdict}`} ref={verdictRef} aria-live="polite">
             <FitText
               className="verdict"
               text={t(lang, `verdict_${result.verdict}`)}
-              max={lang === "hi-IN" ? 160 : 190}
+              max={120}
             />
             {result.verdict === "WAIT" && result.wait_until ? (
               <div className="date">
@@ -260,7 +273,7 @@ function Buy() {
               </div>
             ) : null}
             <div className="why">
-              <p>{result.reply_text}</p>
+              <p>{capitalizeSentences(result.reply_text)}</p>
               {result.verdict === "ASK" ? (
                 <p className="muted">{result.missing.map((key) => missingLabel(lang, key)).join(", ")}</p>
               ) : null}
@@ -294,9 +307,8 @@ function Buy() {
                 </button>
               ) : null}
             </div>
-          </div>
         </section>
       ) : null}
-    </>
+    </div>
   );
 }
