@@ -120,7 +120,10 @@ def test_dictate_degraded_with_amount_is_unsure_and_zero_cost() -> None:
     assert store.spent_today_paise() == 0
 
 
-def test_dictate_missing_extractor_and_non_prices_never_invent_amount() -> None:
+def test_dictate_missing_extractor_and_non_prices_never_invent_amount(monkeypatch: pytest.MonkeyPatch) -> None:
+    import agents.sarvam.dictate as dictate_mod
+
+    monkeypatch.setattr(dictate_mod, "_load_real_price_extractor", lambda: None)
     for phrase in (
         "Can I buy an iPhone 15?",
         "Trip in 3 days",
@@ -139,7 +142,6 @@ def test_dictate_missing_extractor_and_non_prices_never_invent_amount() -> None:
                 "usage": {"audio_duration_s": 2.0, "words": 3},
             })
 
-        # No injected extractor and agents.team.tools absent -> None + amount_unsure=True
         client, _ = _make_client(handler, price_extractor=None)
         with client:
             res = client.dictate_question(b"fake", "audio/webm", duration_s=2.0)
@@ -166,6 +168,50 @@ def test_dictate_missing_extractor_and_non_prices_never_invent_amount() -> None:
         res_boom = c_boom.dictate_question(b"fake", "audio/webm", duration_s=2.0)
     assert res_boom.extracted_price_paise is None
     assert res_boom.amount_unsure is True
+
+
+def test_dictate_with_real_price_extractor() -> None:
+    for phrase in (
+        "Can I buy an iPhone 15?",
+        "Trip in 3 days",
+        "2 shirts",
+        "2000 or 25000",
+    ):
+        def handler(request: httpx.Request, p: str = phrase) -> httpx.Response:
+            return httpx.Response(200, json={
+                "request_id": "req-real-np",
+                "model": "dictate-v1",
+                "transcript": p,
+                "text": p,
+                "language_code": "en-IN",
+                "corrections": [],
+                "degraded": None,
+                "usage": {"audio_duration_s": 2.0, "words": 3},
+            })
+
+        client, _ = _make_client(handler, price_extractor=None)
+        with client:
+            res = client.dictate_question(b"fake", "audio/webm", duration_s=2.0)
+        assert res.extracted_price_paise is None
+        assert res.amount_unsure is False
+
+    def h_25k(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={
+            "request_id": "req-real-25k",
+            "model": "dictate-v1",
+            "transcript": "Can I buy a phone for 25,000?",
+            "text": "Can I buy a phone for 25,000?",
+            "language_code": "en-IN",
+            "corrections": [],
+            "degraded": None,
+            "usage": {"audio_duration_s": 3.0, "words": 7},
+        })
+
+    client, _ = _make_client(h_25k, price_extractor=None)
+    with client:
+        res_25k = client.dictate_question(b"fake", "audio/webm", duration_s=3.0)
+    assert res_25k.extracted_price_paise == 2_500_000
+    assert res_25k.amount_unsure is False
 
 
 def test_dictate_bad_usage_duration_settles_full_reservation() -> None:
