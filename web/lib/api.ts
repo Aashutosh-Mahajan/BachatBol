@@ -1,7 +1,16 @@
 import type { Lang } from "./copy";
 import { joinApiUrl } from "./apiUrl";
 import { mockFetch } from "./mock";
-import { getToken } from "./session";
+import { clearSession, getToken } from "./session";
+
+const EXPIRED_KEY = "bachatbol.sessionExpired";
+
+function expireSession() {
+  if (typeof window === "undefined") return;
+  clearSession();
+  sessionStorage.setItem(EXPIRED_KEY, "1");
+  if (window.location.pathname !== "/") window.location.replace("/");
+}
 
 export { joinApiUrl };
 
@@ -71,6 +80,7 @@ export async function api<T>(
   if (response.status === 204) return null as T;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
+    if (response.status === 401 && path !== "/demo/session") expireSession();
     const message = data?.error?.message ?? `HTTP ${response.status}`;
     throw new ApiError(message, response.status);
   }

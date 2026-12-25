@@ -1,0 +1,269 @@
+{
+  "note": "Made-up sample data. No real person, bank message or payment. Each payment happens at the moment it is sent, except that same_time_as reuses the time of an earlier sample.",
+  "seed": {
+    "balance_paise": 3000000,
+    "bills": [
+      {
+        "name": "Rent share",
+        "amount_paise": 800000,
+        "due_in_days": 3
+      }
+    ],
+    "goal_set_aside_paise": 200000,
+    "buffer_paise": 100000,
+    "daily_essentials_paise": 40000,
+    "next_income_in_days": 10,
+    "next_income_paise": 6000000,
+    "income_confirmed": true,
+    "balance_as_of_minutes_ago": 10
+  },
+  "samples": [
+    {
+      "id": "payment",
+      "label": "A UPI payment",
+      "group": "E2",
+      "raw_text": "Paid Rs 500.00 to Sample Cinema. UPI Ref 900000000001",
+      "uploads": [
+        {
+          "source_app": "com.example.upi",
+          "source_kind": "upi_app",
+          "txn_type": "spend",
+          "direction": "debit",
+          "amount_paise": 50000,
+          "merchant_raw": "SAMPLE CINEMA",
+          "ref_id": "900000000001",
+          "fingerprint": "hmac-sha256:demo01"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          [
+            "created"
+          ]
+        ],
+        "spent_today_paise": 50000,
+        "safe_today_paise": 140000
+      }
+    },
+    {
+      "id": "repost",
+      "label": "The same alert shown again",
+      "group": "E1",
+      "raw_text": "Paid Rs 500.00 to Sample Cinema. UPI Ref 900000000001",
+      "uploads": [
+        {
+          "source_app": "com.example.upi",
+          "source_kind": "upi_app",
+          "txn_type": "spend",
+          "direction": "debit",
+          "amount_paise": 50000,
+          "merchant_raw": "SAMPLE CINEMA",
+          "ref_id": "900000000001",
+          "fingerprint": "hmac-sha256:demo01",
+          "same_time_as": "payment"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          [
+            "ignored"
+          ]
+        ],
+        "spent_today_paise": 50000,
+        "safe_today_paise": 140000
+      }
+    },
+    {
+      "id": "bank_copy",
+      "label": "The bank's alert for the same payment",
+      "group": "E2",
+      "raw_text": "Sample Bank: Rs 500.00 debited from A/c XX0001 for Sample Cinema. UPI Ref 900000000001",
+      "uploads": [
+        {
+          "source_app": "com.example.bank",
+          "source_kind": "bank_app",
+          "txn_type": "spend",
+          "direction": "debit",
+          "amount_paise": 50000,
+          "merchant_raw": "SAMPLE CINEMA",
+          "ref_id": "900000000001",
+          "fingerprint": "hmac-sha256:demo02",
+          "same_time_as": "payment"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          [
+            "merged"
+          ]
+        ],
+        "spent_today_paise": 50000,
+        "safe_today_paise": 140000
+      }
+    },
+    {
+      "id": "identical_pair",
+      "label": "Two real payments of the same amount",
+      "group": "E2",
+      "raw_text": "Paid Rs 120.00 to Sample Arcade. UPI Ref 900000000002 / Paid Rs 120.00 to Sample Arcade. UPI Ref 900000000003",
+      "uploads": [
+        {
+          "source_app": "com.example.upi",
+          "source_kind": "upi_app",
+          "txn_type": "spend",
+          "direction": "debit",
+          "amount_paise": 12000,
+          "merchant_raw": "SAMPLE ARCADE",
+          "ref_id": "900000000002",
+          "fingerprint": "hmac-sha256:demo03"
+        },
+        {
+          "source_app": "com.example.upi",
+          "source_kind": "upi_app",
+          "txn_type": "spend",
+          "direction": "debit",
+          "amount_paise": 12000,
+          "merchant_raw": "SAMPLE ARCADE",
+          "ref_id": "900000000003",
+          "fingerprint": "hmac-sha256:demo04"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          [
+            "created"
+          ],
+          [
+            "created"
+          ]
+        ],
+        "spent_today_paise": 74000,
+        "safe_today_paise": 116000
+      }
+    },
+    {
+      "id": "refund",
+      "label": "A refund for an older order",
+      "group": "E2",
+      "raw_text": "Refund of Rs 200.00 from Sample Store credited to A/c XX0001. UPI Ref 900000000004",
+      "uploads": [
+        {
+          "source_app": "com.example.bank",
+          "source_kind": "bank_app",
+          "txn_type": "refund",
+          "direction": "credit",
+          "amount_paise": 20000,
+          "merchant_raw": "SAMPLE STORE",
+          "ref_id": "900000000004",
+          "fingerprint": "hmac-sha256:demo05"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          [
+            "created"
+          ]
+        ],
+        "spent_today_paise": 74000,
+        "safe_today_paise": 118000
+      }
+    },
+    {
+      "id": "otp",
+      "label": "An OTP message",
+      "group": "E2",
+      "raw_text": "000000 is your OTP for a payment of Rs 4,999.00. Do not share it.",
+      "uploads": [],
+      "blocked_on_phone": "otp",
+      "expected": {
+        "outcomes": [],
+        "spent_today_paise": 74000,
+        "safe_today_paise": 118000
+      }
+    },
+    {
+      "id": "scam",
+      "label": "A fake \"money credited\" message",
+      "group": "E2",
+      "raw_text": "Dear customer Rs 25,000 credited to you by mistake. Return it now to samplefraud@example",
+      "uploads": [],
+      "blocked_on_phone": "unknown_sender",
+      "expected": {
+        "outcomes": [],
+        "spent_today_paise": 74000,
+        "safe_today_paise": 118000
+      }
+    }
+  ],
+  "purchases": [
+    {
+      "item": "headphones",
+      "price_paise": 200000,
+      "essential": false,
+      "exact": {
+        "verdict": "BUY",
+        "safe_today_after_paise": 0,
+        "caution": false
+      },
+      "why": "Rs 2,000 leaves Rs 16,460 free, and Rs 4,000 of that is kept for essentials."
+    },
+    {
+      "item": "groceries",
+      "price_paise": 30000,
+      "essential": true,
+      "exact": {
+        "verdict": "BUY",
+        "essential_limit_today_paise": 40000,
+        "caution": false
+      },
+      "why": "Rs 300 fits today's Rs 400 for essentials."
+    },
+    {
+      "item": "phone",
+      "price_paise": 2500000,
+      "essential": false,
+      "exact": {
+        "verdict": "WAIT",
+        "reason_code": "fits_next_cycle",
+        "wait_is_estimate": true
+      },
+      "wait_until_next_income": true,
+      "why": "Costs more than the free money now. Next cycle leaves Rs 37,000: income of Rs 60,000, less the same Rs 11,000 set aside and 30 days of essentials."
+    },
+    {
+      "item": "scooter",
+      "price_paise": 9000000,
+      "essential": false,
+      "exact": {
+        "verdict": "SKIP"
+      },
+      "why": "Rs 90,000 does not fit this cycle or the next."
+    }
+  ],
+  "final_transactions": [
+    {
+      "merchant": "Sample Cinema",
+      "amount_paise": 50000,
+      "direction": "debit",
+      "evidence_count": 2
+    },
+    {
+      "merchant": "Sample Arcade",
+      "amount_paise": 12000,
+      "direction": "debit",
+      "evidence_count": 1
+    },
+    {
+      "merchant": "Sample Arcade",
+      "amount_paise": 12000,
+      "direction": "debit",
+      "evidence_count": 1
+    },
+    {
+      "merchant": "Sample Store",
+      "amount_paise": 20000,
+      "direction": "credit",
+      "evidence_count": 1
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
@@ -21,10 +21,19 @@ function Landing() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
+
+  useEffect(() => {
+    if (sessionStorage.getItem("bachatbol.sessionExpired") === "1") {
+      sessionStorage.removeItem("bachatbol.sessionExpired");
+      setExpired(true);
+    }
+  }, []);
 
   async function tryDemo() {
     setBusy(true);
     setError(null);
+    setExpired(false);
     try {
       const session = await api<DemoSession>("/demo/session", { method: "POST", lang });
       setSession(session.token, session.is_demo);
@@ -42,6 +51,7 @@ function Landing() {
       <button className="btn" type="button" onClick={tryDemo} disabled={busy}>
         {busy ? t(lang, "loading") : t(lang, "tryDemo")}
       </button>
+      {expired ? <p className="warn">{t(lang, "sessionExpired")}</p> : null}
       {error ? <p className="warn">{error}</p> : null}
     </section>
   );

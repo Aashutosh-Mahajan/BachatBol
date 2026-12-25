@@ -44,16 +44,31 @@ function Buy() {
   const [speechNote, setSpeechNote] = useState<string | null>(null);
   const [needConsent, setNeedConsent] = useState(false);
   const verdictRef = useRef<HTMLElement | null>(null);
+  const lastAsk = useRef<AffordabilityRequest | null>(null);
 
   useEffect(() => {
     if (!result) return;
     verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [result]);
 
-  async function ask(event?: FormEvent) {
+  useEffect(() => {
+    setSpeechNote(null);
+    setNeedConsent(false);
+    if (!lastAsk.current) {
+      setResult(null);
+      return;
+    }
+    void ask(undefined, { ...lastAsk.current, language: lang });
+    // Re-ask in the new language so Speak does not send a mismatched verdict.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
+  async function ask(event?: FormEvent, preset?: AffordabilityRequest) {
     event?.preventDefault();
-    const price_paise = rupeesToPaise(price);
-    if (!item.trim() || price_paise == null) {
+    const price_paise = preset?.price_paise ?? rupeesToPaise(price);
+    const askedItem = preset?.item ?? item.trim();
+    const askedEssential = preset?.essential ?? essential;
+    if (!askedItem || price_paise == null) {
       setError(lang === "hi-IN" ? "चीज़ और कीमत लिखें।" : "Enter the item and price.");
       return;
     }
@@ -62,11 +77,12 @@ function Buy() {
     setResult(null);
     setSpeechNote(null);
     const body: AffordabilityRequest = {
-      item: item.trim(),
+      item: askedItem,
       price_paise,
-      essential,
+      essential: askedEssential,
       language: lang,
     };
+    lastAsk.current = body;
     try {
       const key = beginWrite("affordability", body);
       const response = await api<AffordabilityResponse>("/affordability", {
@@ -145,6 +161,7 @@ function Buy() {
           value={item}
           onChange={(e) => {
             finishWrite("affordability");
+            lastAsk.current = null;
             setItem(e.target.value);
           }}
         />
@@ -155,6 +172,7 @@ function Buy() {
           value={price}
           onChange={(e) => {
             finishWrite("affordability");
+            lastAsk.current = null;
             setPrice(e.target.value);
           }}
         />
@@ -164,6 +182,7 @@ function Buy() {
             checked={essential}
             onChange={(e) => {
               finishWrite("affordability");
+              lastAsk.current = null;
               setEssential(e.target.checked);
             }}
           />
@@ -177,6 +196,7 @@ function Buy() {
               type="button"
               onClick={() => {
                 finishWrite("affordability");
+                lastAsk.current = null;
                 setItem(sample.item);
                 setPrice(sample.rupees);
                 setEssential(sample.essential);

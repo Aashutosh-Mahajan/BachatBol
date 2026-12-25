@@ -40,7 +40,11 @@ function Review() {
     void load();
   }, [load]);
 
-  async function confirm(draft: Draft) {
+  function needsSameOrNew(draft: Draft) {
+    return Boolean(draft.possible_duplicate_of) || draft.missing.includes("same_or_new") || draft.reason === "possible_duplicate";
+  }
+
+  async function confirm(draft: Draft, mergeInto: string | null) {
     const typed = amountById[draft.id];
     const amount_paise =
       draft.proposed.amount_paise ??
@@ -61,8 +65,8 @@ function Review() {
       account_last4: draft.proposed.account_last4,
       event_time: draft.proposed.event_time ?? toIstIso(),
     };
-    const body: DraftConfirm = { final, merge_into: draft.possible_duplicate_of };
-    const scope = `confirm:${draft.id}`;
+    const body: DraftConfirm = { final, merge_into: mergeInto };
+    const scope = `confirm:${draft.id}:${mergeInto ?? "new"}`;
     const key = beginWrite(scope, { version: draft.version, body });
     try {
       await api(`/drafts/${draft.id}/confirm`, {
@@ -130,16 +134,33 @@ function Review() {
                 placeholder={t(lang, "amount")}
                 value={amountById[draft.id] ?? ""}
                 onChange={(e) => {
-                  finishWrite(`confirm:${draft.id}`);
+                  finishWrite(`confirm:${draft.id}:new`);
+                  if (draft.possible_duplicate_of) finishWrite(`confirm:${draft.id}:${draft.possible_duplicate_of}`);
                   setAmountById((prev) => ({ ...prev, [draft.id]: e.target.value }));
                 }}
               />
             )}
           </div>
           <div>
-            <button className="btn" type="button" onClick={() => void confirm(draft)}>
-              {t(lang, "confirm")}
-            </button>
+            {needsSameOrNew(draft) ? (
+              <>
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={!draft.possible_duplicate_of}
+                  onClick={() => void confirm(draft, draft.possible_duplicate_of)}
+                >
+                  {t(lang, "samePayment")}
+                </button>
+                <button className="btn" type="button" onClick={() => void confirm(draft, null)}>
+                  {t(lang, "newPayment")}
+                </button>
+              </>
+            ) : (
+              <button className="btn" type="button" onClick={() => void confirm(draft, null)}>
+                {t(lang, "confirm")}
+              </button>
+            )}
             <button className="btn secondary" type="button" onClick={() => void reject(draft)}>
               {t(lang, "reject")}
             </button>

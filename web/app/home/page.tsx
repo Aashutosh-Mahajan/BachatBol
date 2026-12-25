@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { SampleAlerts } from "@/components/SampleAlerts";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { missingLabel, t } from "@/lib/copy";
@@ -151,6 +152,8 @@ function Home() {
         </div>
       ) : null}
 
+      <SampleAlerts lang={lang} onDone={() => void load()} />
+
       <section className="card">
         <strong>{t(lang, "recent")}</strong>
         {items && items.length === 0 ? <p className="muted">{t(lang, "emptyRecent")}</p> : null}
@@ -160,9 +163,15 @@ function Home() {
               <strong>{tx.merchant ?? "—"}</strong>
               <div className="muted">{formatWhen(tx.event_time, lang)}</div>
               {tx.evidence_count > 1 ? <span className="chip">{t(lang, "twoAlerts")}</span> : null}
+              {tx.txn_type === "refund" || tx.direction === "credit" ? (
+                <span className="chip">{t(lang, "refund")}</span>
+              ) : null}
             </div>
             <div>
-              <div>{formatPaise(tx.amount_paise, lang)}</div>
+              <div>
+                {tx.direction === "credit" ? "+" : ""}
+                {formatPaise(tx.amount_paise, lang)}
+              </div>
               <button className="btn secondary" type="button" onClick={() => void undo(tx)}>
                 {t(lang, "undo")}
               </button>
