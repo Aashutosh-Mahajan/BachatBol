@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import {
   captureVoiceOutcome,
   stopMediaTracks,
+  voiceAllowResult,
   voiceMicAllowed,
   voiceSendAllowed,
   voiceSessionId,
 } from "../lib/voiceSession.ts";
+import { clearPendingOff, pendingOff, rememberPendingOff } from "../lib/captureOff.ts";
 import { forgetVoiceGrant, rememberVoiceGrant, voiceGrantedFor } from "../lib/consentGrants.ts";
 
 const store = new Map();
@@ -170,5 +172,15 @@ store.set("bachatbol.voiceGrants", JSON.stringify(["private:acct-a:old-secret-to
 assert.equal(voiceGrantedFor("private:acct-a"), false);
 assert.equal(localStorage.getItem("bachatbol.voiceGrants")?.includes("old-secret-token"), false, "old token copies must be removed from storage");
 assert.equal(localStorage.getItem("bachatbol.voiceGrants")?.includes("demo-token-not-real"), false);
+
+rememberPendingOff("sarvam_voice", "acct-a");
+assert.equal(pendingOff("acct-a").includes("sarvam_voice"), true);
+assert.equal(voiceMicAllowed({ granted: true, pendingOff: true }), false, "pending Off still blocks the mic until Allow succeeds");
+assert.deepEqual(voiceAllowResult({ serverOk: false, pendingOff: true }), { clearPending: false, micAllowed: false });
+assert.equal(pendingOff("acct-a").includes("sarvam_voice"), true, "a failed Allow keeps the pending Off");
+assert.deepEqual(voiceAllowResult({ serverOk: true, pendingOff: true }), { clearPending: true, micAllowed: true });
+clearPendingOff("sarvam_voice", "acct-a");
+assert.equal(pendingOff("acct-a").includes("sarvam_voice"), false, "a confirmed Allow clears the pending Off");
+assert.equal(voiceMicAllowed({ granted: true, pendingOff: pendingOff("acct-a").includes("sarvam_voice") }), true);
 
 console.log("voice-session test passed");

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, apiForm, ApiError } from "@/lib/api";
-import { pendingOff } from "@/lib/captureOff";
+import { clearPendingOff, pendingOff } from "@/lib/captureOff";
 import { rememberGrant, rememberVoiceGrant, voiceGrantedFor } from "@/lib/consentGrants";
 import { getAccountId, getDemoVoiceKey, getToken, isDemo } from "@/lib/session";
 import { captureVoiceOutcome, stopMediaTracks, voiceMicAllowed, voiceSendAllowed, voiceSessionId } from "@/lib/voiceSession";
@@ -117,6 +117,7 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
       finishWrite("consents:sarvam_voice");
       rememberGrant("sarvam_voice");
       rememberVoiceGrant(sessionId);
+      clearPendingOff("sarvam_voice", getAccountId());
       setPhase("idle");
       setError(null);
     } catch (err) {

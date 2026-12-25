@@ -15,6 +15,14 @@ export function voiceMicAllowed(input: { granted: boolean; pendingOff: boolean }
   return input.granted && !input.pendingOff;
 }
 
+export function voiceAllowResult(input: { serverOk: boolean; pendingOff: boolean }): {
+  clearPending: boolean;
+  micAllowed: boolean;
+} {
+  if (!input.serverOk) return { clearPending: false, micAllowed: !input.pendingOff };
+  return { clearPending: input.pendingOff, micAllowed: true };
+}
+
 export function voiceSendAllowed(input: {
   originToken: string | null;
   currentToken: string | null;
