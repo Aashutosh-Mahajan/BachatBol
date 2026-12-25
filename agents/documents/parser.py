@@ -571,7 +571,7 @@ def parse_screenshot_text(text: str, *, file_fingerprint: str = "") -> DocumentP
         reason = "payment_not_completed"
         confidence = 0.55
 
-    direction = "credit" if re.search(r"\b(?:received\s+from|credited|refund)\b", normalized, re.IGNORECASE) else "debit"
+    direction = "credit" if re.search(r"\b(?:received\s+from|paid\s+you|credited|refund)\b", normalized, re.IGNORECASE) else "debit"
 
     draft = DocumentDraft(
         amount_paise=amt,
@@ -627,10 +627,22 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
     if _is_blurry(normalized):
         return DocumentParseResult(status="rejected", kind="statement", reason="blurry_or_unreadable", file_fingerprint=file_fingerprint)
 
+    # Credit card statements / overdrafts invert balance sign without Dr/Cr marks -> never guess direction.
+    if re.search(r"\b(?:credit\s+card\s+statement|overdraft|amount\s+outstanding|total\s+outstanding)\b", normalized, re.IGNORECASE):
+        return DocumentParseResult(
+            status="review",
+            kind="statement",
+            reason="unsupported_statement_type",
+            file_fingerprint=file_fingerprint,
+            warnings=["unsupported_statement_type"],
+        )
+
     raw_lines = [ln.strip() for ln in normalized.splitlines() if ln.strip()]
     has_dcb_columns = False
     credit_first_cols = False
     opening_balance: Optional[int] = None
+    closing_balance: Optional[int] = None
+    dropped_money_warnings: list[str] = []
     merged_rows: list[str] = []
 
     for ln in raw_lines:
@@ -643,12 +655,19 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
             if toks:
                 opening_balance = toks[-1][0]
             continue
+        if re.search(r"\bclosing\s+balance\b", ln, re.IGNORECASE):
+            toks = _extract_statement_money_tokens(ln)
+            if toks:
+                closing_balance = toks[-1][0]
+            continue
         if _SKIP_STMT_LINE_RE.search(ln):
             continue
         if _parse_date(ln) is not None:
             merged_rows.append(ln)
         elif merged_rows and not _extract_statement_money_tokens(merged_rows[-1]):
             merged_rows[-1] = f"{merged_rows[-1]} {ln}"
+        elif _extract_statement_money_tokens(ln):
+            dropped_money_warnings.append("unparsed_date_row")
 
     def _solve_rows(rows: list[str], init_bal: Optional[int]) -> tuple[list[DocumentDraft], list[str]]:
         prev_bal = init_bal
@@ -740,6 +759,14 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
     else:
         drafts, warnings = drafts_fwd, warn_fwd
 
+    if dropped_money_warnings:
+        warnings = list(warnings) + dropped_money_warnings
+    if closing_balance is not None and drafts:
+        # Check last known balance against printed closing balance when available
+        last_toks = _extract_statement_money_tokens(merged_rows[-1]) if merged_rows else []
+        if last_toks and last_toks[-1][0] != closing_balance:
+            warnings = list(warnings) + ["closing_balance_mismatch"]
+
     if not drafts:
         return DocumentParseResult(
             status="review" if warnings else "rejected",
@@ -750,12 +777,12 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
         )
 
     return DocumentParseResult(
-        status="review" if warnings else "ok",
+        status="review",
         kind="statement",
-        reason="unproven_statement_row" if warnings else None,
+        reason=warnings[0] if warnings else "confirm_statement",
         drafts=drafts,
         file_fingerprint=file_fingerprint,
-        warnings=warnings,
+        warnings=warnings or ["confirm_statement"],
     )
 
 

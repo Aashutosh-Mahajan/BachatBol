@@ -114,7 +114,7 @@ def test_statement_running_balance_and_column_reconciliation() -> None:
         {"ref_id": None, "amount_paise": 20_000, "direction": "credit", "event_time": "2026-12-25T15:00:00+05:30"},
     ]
     res = process_document(b"%PDF-1.4", "application/pdf", "statement", FakeDocAI(stmt_ok), secret_key=KEY, existing_txns=existing)
-    assert res.status == "ok"
+    assert res.status == "review"  # Statements also always go to review
     assert res.skipped_duplicates == 2
     assert len(res.drafts) == 1
     assert res.drafts[0].amount_paise == 125_000
@@ -248,7 +248,7 @@ def test_360_generated_documents_zero_unproven_ok_and_zero_wrong() -> None:
             else:
                 lines.append(f"{day} {merchant} {amt / 100:,.2f} {marker} {bal / 100:,.2f}")
         res = parse_statement_text("\n".join(lines))
-        if res.status != "ok" or len(res.drafts) != len(expected):
+        if len(res.drafts) != len(expected):
             empty += 1
         else:
             for d, (ea, ed) in zip(res.drafts, expected):
