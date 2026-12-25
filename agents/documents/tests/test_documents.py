@@ -216,3 +216,35 @@ def test_codex_regressions_grand_total_utr_slash_zero_and_dedup() -> None:
     assert len(r5.drafts) == 1
     assert r5.skipped_duplicates == 1
     assert r5.drafts[0].ref_id == "ABC123"
+
+
+def test_codex_regressions_round2_time_inline_gst_and_merchant_number() -> None:
+    # 1) Screenshot with time 14:37 and no amount -> rejected, NOT Rs 37
+    shot_time = """
+    Payment successful
+    25/12/2026 14:37
+    UPI Ref 123456789012
+    """
+    s1 = process_document(b"s1", "image/png", "screenshot", FakeDocAI(shot_time), secret_key=KEY)
+    assert s1.status == "rejected"
+    assert s1.drafts == []
+
+    # 2) Receipt inline "(includes GST Rs 36)" -> Grand Total Rs 236, NOT Rs 36
+    rec_inline = """
+    Demo Cafe
+    Grand Total Rs 236 (includes GST Rs 36)
+    """
+    s2 = process_document(b"s2", "image/png", "receipt", FakeDocAI(rec_inline), secret_key=KEY)
+    assert s2.status == "ok"
+    assert s2.total_paise == 23_600
+    assert s2.drafts[0].amount_paise == 23_600
+
+    # 3) Statement merchant with number "Cafe 24 Dr 120.00 980.00" -> Rs 120, NOT Rs 24
+    stmt_m = """
+    Date Description Amount Balance
+    25/12/2026 Cafe 24 Dr 120.00 980.00
+    """
+    s3 = process_document(b"%PDF-1.4", "application/pdf", "statement", FakeDocAI(stmt_m), secret_key=KEY)
+    assert s3.status == "ok"
+    assert len(s3.drafts) == 1
+    assert s3.drafts[0].amount_paise == 12_000

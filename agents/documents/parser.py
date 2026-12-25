@@ -31,6 +31,12 @@ _EXPLICIT_GRAND_TOTAL_RE = re.compile(
 )
 _DATE_DMY_RE = re.compile(r"\b(\d{1,2})[/\-](\d{1,2})[/\-](\d{2,4})\b")
 _DATE_ISO_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+_TIME_RE = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?\b")
+_EXPLICIT_CURR_AMOUNT_RE = re.compile(
+    r"(?:₹|\brs\.?\s*|\binr\s*)\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)",
+    re.IGNORECASE,
+)
+_DR_CR_SPLIT_RE = re.compile(r"\b(?:dr|cr|debit|credit)\b", re.IGNORECASE)
 
 _GRAND_TOTAL_RE = re.compile(
     r"\b(?:grand\s+total|total\s+payable|net\s+total|net\s+payable|amount\s+paid|total\s+amount|total)\b",
@@ -108,13 +114,27 @@ def _extract_ref_id(text: str) -> Optional[str]:
 
 
 def _strip_date_and_ref(line: str) -> str:
-    """Remove ISO/DMY dates, UPI/IMPS slash refs, labeled refs, and bare long IDs."""
+    """Remove ISO/DMY dates, times, UPI/IMPS slash refs, labeled refs, and bare long IDs."""
     cleaned = _DATE_ISO_RE.sub(" ", line)
     cleaned = _DATE_DMY_RE.sub(" ", cleaned)
+    cleaned = _TIME_RE.sub(" ", cleaned)
     cleaned = _REF_ID_RE.sub(" ", cleaned)
     cleaned = _UPI_SLASH_REF_RE.sub(" ", cleaned)
     cleaned = _BARE_LONG_ID_RE.sub(" ", cleaned)
     return cleaned
+
+
+def _amount_after_label(line: str, label_re: re.Pattern[str]) -> Optional[int]:
+    """Return the first amount bound right after a label (e.g. 'Grand Total Rs 236 (includes GST Rs 36)')."""
+    cleaned = _strip_date_and_ref(line)
+    m = label_re.search(cleaned)
+    if m:
+        tail = cleaned[m.end() :]
+        for am in _AMOUNT_RE.finditer(tail):
+            p = _to_paise(am.group(1))
+            if p is not None:
+                return p
+    return _last_amount_in_line(line)
 
 
 def _last_amount_in_line(line: str) -> Optional[int]:
@@ -204,13 +224,13 @@ def parse_receipt_text(text: str, *, file_fingerprint: str = "") -> DocumentPars
         if _SUBTOTAL_RE.search(ln):
             subtotal_paise = amt
         elif _EXPLICIT_GRAND_TOTAL_RE.search(ln):
-            grand_total_paise = amt
+            grand_total_paise = _amount_after_label(ln, _EXPLICIT_GRAND_TOTAL_RE) or amt
             total_line_raw = ln
         elif _TAX_RE.search(ln):
             tax_paise += amt
             saw_tax = True
         elif _GRAND_TOTAL_RE.search(ln) and grand_total_paise is None:
-            grand_total_paise = amt
+            grand_total_paise = _amount_after_label(ln, _GRAND_TOTAL_RE) or amt
             total_line_raw = ln
 
     if grand_total_paise is None and not has_cue:
@@ -283,12 +303,23 @@ def parse_screenshot_text(text: str, *, file_fingerprint: str = "") -> DocumentP
     amt = None
     amt_line = ""
     for ln in normalized.splitlines():
-        found = _last_amount_in_line(ln)
-        if found is not None and ("₹" in ln or "rs" in ln.lower() or "paid" in ln.lower() or amt is None):
-            amt = found
+        cleaned_ln = _strip_date_and_ref(ln)
+        curr_matches = [_to_paise(m.group(1)) for m in _EXPLICIT_CURR_AMOUNT_RE.finditer(cleaned_ln)]
+        valid_curr = [p for p in curr_matches if p is not None]
+        if valid_curr:
+            amt = valid_curr[-1]
             amt_line = ln.strip()
-            if "₹" in ln or "rs" in ln.lower():
-                break
+            break
+        # Fallback: only accept a decimal money figure (e.g. 250.00), never bare integers like times/IDs
+        dec_matches = [
+            _to_paise(m.group(1))
+            for m in _AMOUNT_RE.finditer(cleaned_ln)
+            if "." in m.group(1)
+        ]
+        valid_dec = [p for p in dec_matches if p is not None]
+        if valid_dec and amt is None:
+            amt = valid_dec[-1]
+            amt_line = ln.strip()
 
     if not has_upi_cue or amt is None:
         return DocumentParseResult(
@@ -371,10 +402,17 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
         if event_date is None:
             continue
         row_without_meta = _strip_date_and_ref(row)
+        drcr_match = _DR_CR_SPLIT_RE.search(row_without_meta)
+        money_zone = row_without_meta[drcr_match.end() :] if drcr_match else row_without_meta
         raw_amounts = [
-            p for m in _AMOUNT_RE.finditer(row_without_meta)
+            p for m in _AMOUNT_RE.finditer(money_zone)
             if (p := _to_paise_allow_zero(m.group(1))) is not None
         ]
+        if not raw_amounts and drcr_match:
+            raw_amounts = [
+                p for m in _AMOUNT_RE.finditer(row_without_meta[: drcr_match.start()])
+                if (p := _to_paise_allow_zero(m.group(1))) is not None
+            ]
         if not raw_amounts:
             continue
         # When running balance is appended at the end (2+ amounts), pick the transaction amount.
