@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from .db import Settings, migrate
 from .errors import register_errors
 from .hosting import origins
+from .planned_routes import router as planned_router
 from .routes import router
 
 
@@ -44,6 +45,7 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(router)
+    app.include_router(planned_router)
     if configure:
         configure(app)
     # Mount last so web files never shadow registered endpoints.

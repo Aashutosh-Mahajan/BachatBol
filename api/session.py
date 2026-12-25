@@ -62,11 +62,12 @@ def issue_session(
         (owner, now - timedelta(minutes=10), today + timedelta(days=10)),
     )
     db.execute(
-        "INSERT INTO bills(user_id,amount_paise,due_date) VALUES (%s,800000,%s)",
+        "INSERT INTO bills(user_id,name,amount_paise,due_date) VALUES (%s,'Rent',800000,%s)",
         (owner, today + timedelta(days=3)),
     )
     db.execute(
-        "INSERT INTO goals(user_id,allocation_per_cycle_paise) VALUES (%s,200000)",
+        """INSERT INTO goals(user_id,name,target_paise,allocation_per_cycle_paise)
+        VALUES (%s,'Emergency fund',2400000,200000)""",
         (owner,),
     )
     return token, expires

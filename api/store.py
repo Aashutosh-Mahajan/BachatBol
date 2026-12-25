@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 from contracts import models as m
 
 from .errors import ApiError
+from .planned import for_ledger
 from .session import Tenant
 
 
@@ -88,20 +89,8 @@ class Store:
             FROM accounts a JOIN users u ON u.id=a.user_id WHERE a.user_id=%s""",
             (self.owner,),
         ).fetchone()
-        if snapshot is None:
-            bills = self.db.execute(
-                "SELECT amount_paise,due_date,paid_at IS NOT NULL FROM bills"
-            ).fetchall()
-            goal = self.db.execute(
-                "SELECT coalesce(sum(allocation_per_cycle_paise),0) FROM goals"
-            ).fetchone()[0]
-            snapshot = {
-                "bills": [
-                    {"amount_paise": a, "due_date": d, "paid": paid}
-                    for a, d, paid in bills
-                ],
-                "goal_paise": int(goal),
-            }
+        snapshot = snapshot or {}
+        snapshot.update(for_ledger(self.db, snapshot, datetime.now(UTC)))
         snapshot.update(profile=self.profile(), is_demo=demo, version=version)
         return snapshot
 
