@@ -20,6 +20,8 @@ import httpx
 
 from .models import (
     MODELS,
+    STT_ALLOWED_MIME_TYPES,
+    STT_ALLOWED_MODES,
     STT_REST_MAX_BYTES,
     STT_REST_MAX_SECONDS,
     TTS_REST_MAX_CHARS,
@@ -41,6 +43,9 @@ DEFAULT_TTS_SPEAKER = "shubh_enhi_ads"
 # Sarvam pricing (docs.sarvam.ai/api/getting-started/pricing.md, 25 Dec 2026):
 # Bulbul v4 Flash is Rs 2.00 per 1,000 characters = 200 paise per 1,000 chars.
 DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS = 200
+# Saaras v4 PAYG is ~Rs 0.49/min (~Rs 30/hr); reserve conservatively at 50 paise/min.
+DEFAULT_STT_PRICE_PAISE_PER_MINUTE = 50
+DEFAULT_STT_MODEL = MODELS["stt"]
 DEFAULT_MAX_RETRY_WAIT_S = 2.0
 
 
@@ -49,6 +54,21 @@ def estimate_tts_cost_paise(char_count: int, price_paise_per_1k_chars: int = DEF
     if char_count <= 0:
         return 0
     return math.ceil((char_count * price_paise_per_1k_chars) / 1000)
+
+
+def estimate_stt_cost_paise(
+    duration_ms: Optional[int],
+    price_paise_per_minute: int = DEFAULT_STT_PRICE_PAISE_PER_MINUTE,
+) -> int:
+    """Return conservative STT cost in integer paise.
+
+    When duration is unknown, reserves the full 30-second REST maximum so the
+    daily cap cannot be bypassed by omitting duration metadata.
+    """
+    ms = STT_REST_MAX_SECONDS * 1000 if duration_ms is None else duration_ms
+    if ms <= 0:
+        return 0
+    return math.ceil((ms * price_paise_per_minute) / 60_000)
 
 
 @dataclass(frozen=True)
@@ -62,6 +82,8 @@ class SarvamConfig:
     tts_model: str = DEFAULT_TTS_MODEL
     tts_speaker: str = DEFAULT_TTS_SPEAKER
     tts_price_paise_per_1k_chars: int = DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS
+    stt_model: str = DEFAULT_STT_MODEL
+    stt_price_paise_per_minute: int = DEFAULT_STT_PRICE_PAISE_PER_MINUTE
 
     @classmethod
     def from_env(cls) -> SarvamConfig:
@@ -75,6 +97,10 @@ class SarvamConfig:
             tts_speaker=os.getenv("SARVAM_TTS_SPEAKER", DEFAULT_TTS_SPEAKER),
             tts_price_paise_per_1k_chars=int(
                 os.getenv("SARVAM_TTS_PRICE_PAISE_PER_1K_CHARS", str(DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS))
+            ),
+            stt_model=os.getenv("SARVAM_STT_MODEL", DEFAULT_STT_MODEL),
+            stt_price_paise_per_minute=int(
+                os.getenv("SARVAM_STT_PRICE_PAISE_PER_MINUTE", str(DEFAULT_STT_PRICE_PAISE_PER_MINUTE))
             ),
         )
 
@@ -110,6 +136,15 @@ class SpeechResult:
     request_id: Optional[str]
     model: str
     language_code: str
+
+
+@dataclass(frozen=True)
+class TranscriptResult:
+    transcript: str
+    language_code: Optional[str]
+    language_probability: Optional[float]
+    request_id: Optional[str]
+    model: str
 
 
 class SarvamClient:
@@ -155,15 +190,16 @@ class SarvamClient:
         method: str,
         path: str,
         *,
-        json_body: dict[str, Any],
         purpose: str,
         estimated_cost_paise: int,
+        json_body: Optional[dict[str, Any]] = None,
+        data: Optional[dict[str, str]] = None,
+        files: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         api_key = self._require_api_key()
-        headers = {
-            "api-subscription-key": api_key,
-            "Content-Type": "application/json",
-        }
+        headers: dict[str, str] = {"api-subscription-key": api_key}
+        if json_body is not None:
+            headers["Content-Type"] = "application/json"
         last_error: Optional[SarvamError] = None
 
         for attempt in range(self.config.max_retries + 1):
@@ -175,6 +211,8 @@ class SarvamClient:
                     path,
                     headers=headers,
                     json=json_body,
+                    data=data,
+                    files=files,
                 )
             except httpx.TimeoutException as exc:
                 # Uncertain outcome: Sarvam may have completed and billed the call.
@@ -338,17 +376,62 @@ class SarvamClient:
         self,
         audio_bytes: bytes,
         *,
+        filename: str = "audio.webm",
+        content_type: str = "audio/webm",
         language_code: Optional[str] = None,
         duration_ms: Optional[int] = None,
         mode: str = "transcribe",
-    ) -> dict[str, Any]:
-        """Saaras (`saaras:v4`) REST STT scaffold. Enforces 30s and 10MB limits."""
+        estimated_cost_paise: Optional[int] = None,
+    ) -> TranscriptResult:
+        """Transcribe short audio (<=30s, <=10MB) via Saaras (`saaras:v4`)."""
+        if not audio_bytes:
+            raise InvalidInputError("Audio payload cannot be empty")
         if len(audio_bytes) > STT_REST_MAX_BYTES:
             raise InvalidInputError(f"Audio size exceeds REST limit of {STT_REST_MAX_BYTES} bytes")
-        if duration_ms is not None and duration_ms > STT_REST_MAX_SECONDS * 1000:
-            raise InvalidInputError(f"Audio duration exceeds REST limit of {STT_REST_MAX_SECONDS} seconds")
-        _ = (language_code, mode, normalize_language_code(language_code or "en-IN", service="stt"))
-        raise NotImplementedError("Saaras STT endpoint will be wired in the voice task")
+        if duration_ms is not None and (duration_ms <= 0 or duration_ms > STT_REST_MAX_SECONDS * 1000):
+            raise InvalidInputError(
+                f"Audio duration must be between 1 and {STT_REST_MAX_SECONDS * 1000} ms"
+            )
+        base_mime = content_type.split(";", 1)[0].strip().lower()
+        if base_mime not in STT_ALLOWED_MIME_TYPES:
+            raise InvalidInputError(f"Unsupported audio MIME type: {base_mime}")
+        if mode not in STT_ALLOWED_MODES:
+            raise InvalidInputError(f"Unsupported STT mode: {mode}")
+
+        form_data: dict[str, str] = {
+            "model": self.config.stt_model,
+            "mode": mode,
+        }
+        if language_code:
+            form_data["language_code"] = normalize_language_code(language_code, service="stt")
+
+        cost = (
+            estimate_stt_cost_paise(duration_ms, self.config.stt_price_paise_per_minute)
+            if estimated_cost_paise is None
+            else estimated_cost_paise
+        )
+        payload = self._request_json(
+            "POST",
+            "/speech-to-text",
+            purpose="saaras_stt",
+            estimated_cost_paise=cost,
+            data=form_data,
+            files={"file": (filename, audio_bytes, base_mime)},
+        )
+        transcript = payload.get("transcript")
+        if not isinstance(transcript, str):
+            raise SarvamError("Saaras response missing transcript string")
+        raw_prob = payload.get("language_probability")
+        prob = float(raw_prob) if isinstance(raw_prob, (int, float)) and not isinstance(raw_prob, bool) else None
+        out_lang = payload.get("language_code") if isinstance(payload.get("language_code"), str) else None
+        req_id = payload.get("request_id") if isinstance(payload.get("request_id"), str) else None
+        return TranscriptResult(
+            transcript=transcript,
+            language_code=out_lang,
+            language_probability=prob,
+            request_id=req_id,
+            model=self.config.stt_model,
+        )
 
     def translate_text(
         self,

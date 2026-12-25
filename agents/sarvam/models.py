@@ -30,6 +30,30 @@ TTS_REST_MAX_CHARS = 2500
 TTS_STREAM_MAX_CHARS = 3500
 STT_REST_MAX_SECONDS = 30
 STT_REST_MAX_BYTES = 10_000_000
+STT_ALLOWED_MIME_TYPES: frozenset[str] = frozenset({
+    "audio/webm",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/m4a",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/wave",
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/ogg",
+    "audio/opus",
+    "audio/aac",
+    "audio/flac",
+    "audio/amr",
+    "audio/x-ms-wma",
+})
+STT_ALLOWED_MODES: frozenset[str] = frozenset({
+    "transcribe",
+    "translate",
+    "verbatim",
+    "translit",
+    "codemix",
+})
 
 SUPPORTED_LANGUAGES: frozenset[str] = frozenset({
     "en-IN", "hi-IN", "bn-IN", "ta-IN", "te-IN", "kn-IN",
