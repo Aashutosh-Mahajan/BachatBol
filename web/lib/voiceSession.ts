@@ -1,8 +1,18 @@
 import type { CaptureStatus, Draft } from "./contracts";
 
-export function voiceSessionId(token: string | null, accountId: string | null, demo: boolean): string | null {
+export function voiceSessionId(
+  token: string | null,
+  accountId: string | null,
+  demo: boolean,
+  demoKey: string | null = null,
+): string | null {
   if (!token) return null;
-  return `${demo ? "demo" : "private"}:${accountId ?? "none"}:${token}`;
+  if (demo) return demoKey ? `demo:${demoKey}` : null;
+  return accountId ? `private:${accountId}` : null;
+}
+
+export function voiceMicAllowed(input: { granted: boolean; pendingOff: boolean }): boolean {
+  return input.granted && !input.pendingOff;
 }
 
 export function voiceSendAllowed(input: {

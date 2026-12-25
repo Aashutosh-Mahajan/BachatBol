@@ -6,6 +6,7 @@ const DEMO_KEY = "bachatbol.demo";
 const ACCOUNT_KEY = "bachatbol.account";
 const PRIVATE_TOKEN_KEY = "bachatbol.private.token";
 const PRIVATE_ACCOUNT_KEY = "bachatbol.private.account";
+const DEMO_VOICE_KEY = "bachatbol.demoVoice";
 
 function migratePrivateAccount() {
   if (typeof window === "undefined") return;
@@ -18,11 +19,16 @@ function migratePrivateAccount() {
   }
 }
 
+function rotateDemoVoiceKey() {
+  localStorage.setItem(DEMO_VOICE_KEY, crypto.randomUUID());
+}
+
 function setActiveSession(token: string, isDemo: boolean, accountId: string | null) {
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(DEMO_KEY, isDemo ? "1" : "0");
   if (accountId) localStorage.setItem(ACCOUNT_KEY, accountId);
   else localStorage.removeItem(ACCOUNT_KEY);
+  if (isDemo) rotateDemoVoiceKey();
   window.dispatchEvent(new Event("bachatbol:session"));
 }
 
@@ -73,6 +79,16 @@ export function restorePrivateSession(): boolean {
 export function getAccountId(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(ACCOUNT_KEY);
+}
+
+export function getDemoVoiceKey(): string | null {
+  if (typeof window === "undefined" || !isDemo()) return null;
+  let key = localStorage.getItem(DEMO_VOICE_KEY);
+  if (!key) {
+    key = crypto.randomUUID();
+    localStorage.setItem(DEMO_VOICE_KEY, key);
+  }
+  return key;
 }
 
 export function clearSession() {

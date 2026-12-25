@@ -2,13 +2,31 @@ import assert from "node:assert/strict";
 import {
   captureVoiceOutcome,
   stopMediaTracks,
+  voiceMicAllowed,
   voiceSendAllowed,
   voiceSessionId,
 } from "../lib/voiceSession.ts";
+import { forgetVoiceGrant, rememberVoiceGrant, voiceGrantedFor } from "../lib/consentGrants.ts";
 
-assert.equal(voiceSessionId("tok-a", "acct-a", false), "private:acct-a:tok-a");
-assert.equal(voiceSessionId("tok-d", null, true), "demo:none:tok-d");
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (key) => (store.has(key) ? store.get(key) : null),
+  setItem: (key, value) => {
+    store.set(key, String(value));
+  },
+  removeItem: (key) => {
+    store.delete(key);
+  },
+};
+globalThis.window = globalThis;
+
+assert.equal(voiceSessionId("tok-a", "acct-a", false), "private:acct-a");
+assert.equal(voiceSessionId("tok-d", null, true, "demo-nonce"), "demo:demo-nonce");
+assert.equal(voiceSessionId("tok-d", null, true, null), null);
 assert.equal(voiceSessionId(null, "acct-a", false), null);
+assert.equal(voiceSessionId("tok-a", null, false), null);
+assert.equal(String(voiceSessionId("secret-token", "acct-a", false)).includes("secret-token"), false);
+assert.equal(String(voiceSessionId("secret-token", null, true, "demo-nonce")).includes("secret-token"), false);
 
 const base = {
   originToken: "private-token",
@@ -137,5 +155,20 @@ for (const kind of ["delayed-unmount", "cancel-restart", "private-to-demo"]) {
 const leftover = fakeTrack();
 stopMediaTracks({ getTracks: () => [leftover] });
 assert.equal(leftover.stopped, true);
+
+const grantId = voiceSessionId("secret-token", "acct-a", false);
+rememberVoiceGrant(grantId);
+assert.equal(voiceGrantedFor(grantId), true);
+assert.equal(voiceMicAllowed({ granted: voiceGrantedFor(grantId), pendingOff: false }), true);
+forgetVoiceGrant(grantId);
+assert.equal(voiceGrantedFor(grantId), false, "turning voice off must drop the session grant");
+assert.equal(voiceMicAllowed({ granted: voiceGrantedFor(grantId), pendingOff: false }), false);
+assert.equal(voiceMicAllowed({ granted: true, pendingOff: true }), false, "pending Off must block the mic");
+assert.equal(JSON.stringify([...store.values()]).includes("secret-token"), false);
+
+store.set("bachatbol.voiceGrants", JSON.stringify(["private:acct-a:old-secret-token", "demo:none:demo-token-not-real"]));
+assert.equal(voiceGrantedFor("private:acct-a"), false);
+assert.equal(localStorage.getItem("bachatbol.voiceGrants")?.includes("old-secret-token"), false, "old token copies must be removed from storage");
+assert.equal(localStorage.getItem("bachatbol.voiceGrants")?.includes("demo-token-not-real"), false);
 
 console.log("voice-session test passed");

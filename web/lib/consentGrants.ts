@@ -40,9 +40,16 @@ const VOICE_KEY = "bachatbol.voiceGrants";
 function loadVoice(): string[] {
   if (typeof window === "undefined") return [];
   try {
-    const value = JSON.parse(localStorage.getItem(VOICE_KEY) ?? "[]") as unknown;
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+    const raw = localStorage.getItem(VOICE_KEY) ?? "[]";
+    const value = JSON.parse(raw) as unknown;
+    const kept = Array.isArray(value)
+      ? value.filter((item): item is string => typeof item === "string" && /^(private|demo):[^:]+$/.test(item))
+      : [];
+    const next = JSON.stringify(kept);
+    if (raw !== next) localStorage.setItem(VOICE_KEY, next);
+    return kept;
   } catch {
+    localStorage.removeItem(VOICE_KEY);
     return [];
   }
 }

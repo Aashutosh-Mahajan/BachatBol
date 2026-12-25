@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, apiForm, ApiError } from "@/lib/api";
+import { pendingOff } from "@/lib/captureOff";
 import { rememberGrant, rememberVoiceGrant, voiceGrantedFor } from "@/lib/consentGrants";
-import { getAccountId, getToken, isDemo } from "@/lib/session";
-import { captureVoiceOutcome, stopMediaTracks, voiceSendAllowed, voiceSessionId } from "@/lib/voiceSession";
+import { getAccountId, getDemoVoiceKey, getToken, isDemo } from "@/lib/session";
+import { captureVoiceOutcome, stopMediaTracks, voiceMicAllowed, voiceSendAllowed, voiceSessionId } from "@/lib/voiceSession";
 import type { CaptureStatus, CaptureVoiceMeta, ConsentRequest, Draft, DraftConfirm, DraftList } from "@/lib/contracts";
 import { t, type Lang } from "@/lib/copy";
 import { formatPaise, toIstIso } from "@/lib/format";
@@ -43,7 +44,16 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
 
   useEffect(() => {
     live.current = true;
-    const onSession = () => abortCapture();
+    const onSession = () => {
+      abortCapture();
+      setPhase("idle");
+      setElapsed(0);
+      setError(null);
+      setDrafts([]);
+      setAmountById({});
+      setMerchantById({});
+      setEditingId(null);
+    };
     window.addEventListener("bachatbol:session", onSession);
     return () => {
       live.current = false;
@@ -53,7 +63,7 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
   }, []);
 
   function currentSessionId() {
-    return voiceSessionId(getToken(), getAccountId(), isDemo());
+    return voiceSessionId(getToken(), getAccountId(), isDemo(), getDemoVoiceKey());
   }
 
   function sendAllowed(mySeq: number) {
@@ -124,7 +134,12 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
     originToken.current = token;
     setError(null);
     setDrafts([]);
-    if (!voiceGrantedFor(currentSessionId())) {
+    if (
+      !voiceMicAllowed({
+        granted: voiceGrantedFor(currentSessionId()),
+        pendingOff: pendingOff(getAccountId()).includes("sarvam_voice"),
+      })
+    ) {
       starting.current = false;
       setPhase("consent");
       return;

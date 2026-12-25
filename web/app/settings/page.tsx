@@ -30,8 +30,9 @@ import {
   pendingRetryAllowed,
   rememberPendingOff,
 } from "@/lib/captureOff";
-import { clearGrants, forgetGrant, grantedOnThisDevice, rememberGrant } from "@/lib/consentGrants";
-import { clearPrivateAccount, getAccountId, getToken, isDemo, setDemoSession } from "@/lib/session";
+import { clearGrants, forgetGrant, forgetVoiceGrant, grantedOnThisDevice, rememberGrant } from "@/lib/consentGrants";
+import { clearPrivateAccount, getAccountId, getDemoVoiceKey, getToken, isDemo, setDemoSession } from "@/lib/session";
+import { voiceSessionId } from "@/lib/voiceSession";
 import { homeShouldReload } from "@/lib/sessionReload";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
@@ -153,6 +154,12 @@ function Settings() {
     clearPendingOff(purpose, accountId);
   }
 
+  function dropVoiceGrantLocally() {
+    forgetGrant("sarvam_voice");
+    forgetVoiceGrant(voiceSessionId(getToken(), getAccountId(), isDemo(), getDemoVoiceKey()));
+    setGranted(grantedOnThisDevice());
+  }
+
   async function retryPendingServerOff() {
     const accountId = getAccountId();
     const pending = pendingOff(accountId);
@@ -167,8 +174,10 @@ function Settings() {
     }
     for (const purpose of pending) {
       try {
+        if (purpose === "sarvam_voice") dropVoiceGrantLocally();
         await postConsentOff(purpose as ConsentRequest["purpose"], accountId);
         forgetGrant(purpose as ConsentRequest["purpose"]);
+        if (purpose === "sarvam_voice") dropVoiceGrantLocally();
       } catch {
         return;
       }
@@ -181,6 +190,7 @@ function Settings() {
     setError(null);
     setRetryOff(false);
     setRetryPurpose(null);
+    if (purpose === "sarvam_voice") dropVoiceGrantLocally();
     if (purpose === "notification_capture") {
       const confirmed = await confirmCaptureOff();
       if (!confirmed) {
@@ -194,6 +204,7 @@ function Settings() {
     try {
       await postConsentOff(purpose, accountId);
       forgetGrant(purpose);
+      if (purpose === "sarvam_voice") dropVoiceGrantLocally();
       setGranted(grantedOnThisDevice());
       setConsentNote(t(lang, "consentOffDone"));
     } catch (err) {
