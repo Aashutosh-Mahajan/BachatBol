@@ -68,6 +68,19 @@ _HI_NUMBER_WORDS = _nfc_set([
     "सौ", "ढाई", "डेढ़", "डेढ", "हज़ार", "हजार", "लाख", "करोड़", "करोड", "आधा", "आधे", "दर्जन",
 ])
 
+# Contextual date phrases (keeps harmless modal "may" like "This may be worth waiting on").
+_CONTEXTUAL_DATE_EN_RE = re.compile(
+    r"\b("
+    r"(?:[Ii]n|[Bb]y|[Uu]ntil|[Tt]ill|[Bb]efore|[Aa]fter|[Dd]uring|[Nn]ext|[Ll]ast|[Tt]his)\s+May|"
+    r"(?:[Ii]n|[Bb]y|[Uu]ntil|[Tt]ill|[Bb]efore|[Aa]fter|[Dd]uring)\s+may|"
+    r"(?:[Nn]ext|[Ll]ast|[Tt]his)\s+(?:[Ww]eek|[Mm]onth|[Yy]ear|[Ww]eekend)"
+    r")\b"
+)
+_CONTEXTUAL_DATE_HI_TERMS = _nfc_set([
+    "अगले हफ्ते", "अगले हफ़्ते", "अगले महीने", "अगले साल",
+    "इस हफ्ते", "इस हफ़्ते", "इस महीने", "पिछले हफ्ते", "पिछले हफ़्ते", "पिछले महीने",
+])
+
 # Contradiction checks (EN strict; HI best-effort per plan section 4)
 _BUY_PHRASES_EN = re.compile(
     r"\b("
@@ -78,10 +91,17 @@ _BUY_PHRASES_EN = re.compile(
     re.IGNORECASE,
 )
 _SKIP_WAIT_PHRASES_EN = re.compile(
-    r"\b(skip it|do not buy|don't buy|hold off|wait before buying|avoid buying)\b",
+    r"\b("
+    r"skip it|skip this(?:\s+purchase)?|do not buy|don't buy|"
+    r"hold off|wait before buying|wait until|avoid buying"
+    r")\b",
     re.IGNORECASE,
 )
 _BUY_PHRASES_HI = ("ले लीजिए", "खरीद लीजिए", "अभी खरीदें", "हाँ खरीद", "खरीदना चाहिए")
+_SKIP_WAIT_PHRASES_HI = (
+    "मत खरीद", "न खरीदें", "न खरीदिए", "अभी रुकिए", "अभी रहने दीजिए",
+    "खरीदने से बचें", "रुककर लें",
+)
 
 
 @dataclass(frozen=True)
@@ -122,6 +142,10 @@ def _check_common_forbidden(text: str, *, include_hindi_lexicon: bool) -> Option
         return "percent_forbidden"
     if _CURRENCY_SYMBOL_RE.search(normalized):
         return "currency_forbidden"
+    if _CONTEXTUAL_DATE_EN_RE.search(normalized):
+        return "date_forbidden"
+    if include_hindi_lexicon and any(phrase in normalized for phrase in _CONTEXTUAL_DATE_HI_TERMS):
+        return "date_forbidden"
 
     for raw_tok in _tokenize(normalized):
         tok_lower = raw_tok.lower().rstrip(".")
@@ -173,5 +197,10 @@ def verify_coach_note_local(
         if any(phrase in normalized for phrase in _BUY_PHRASES_HI):
             return VerificationResult(ok=False, reason="contradicts_verdict")
         if _BUY_PHRASES_EN.search(normalized):
+            return VerificationResult(ok=False, reason="contradicts_verdict")
+    if verdict == "BUY":
+        if any(phrase in normalized for phrase in _SKIP_WAIT_PHRASES_HI):
+            return VerificationResult(ok=False, reason="contradicts_verdict")
+        if _SKIP_WAIT_PHRASES_EN.search(normalized):
             return VerificationResult(ok=False, reason="contradicts_verdict")
     return VerificationResult(ok=True)

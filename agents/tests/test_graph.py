@@ -420,6 +420,9 @@ def test_verifier_stage2_allows_good_hindi_advice_without_substring_false_positi
         ("Keep 20% aside.", "WAIT"),
         ("Keep it under twenty-five", "WAIT"),
         ("Wait until tomorrow", "WAIT"),
+        ("Wait until May.", "WAIT"),
+        ("Wait until next week.", "WAIT"),
+        ("Skip this purchase.", "BUY"),
         ("Try again on Monday", "WAIT"),
         ("A dozen reasons to wait", "WAIT"),
         ("Save ½ of your budget", "WAIT"),
@@ -456,6 +459,21 @@ def test_verifier_stage1_rejects_bad_english_advice(bad_en: str, verdict: str) -
 )
 def test_verifier_stage2_rejects_numbers_dates_and_all_indic_digits(bad_local: str) -> None:
     assert not verify_coach_note_local(bad_local, "hi-IN", "WAIT").ok
+
+
+@pytest.mark.parametrize(
+    "lang,bad_note,verdict",
+    [
+        ("en-IN", "Wait until May.", "WAIT"),
+        ("en-IN", "Wait until next week.", "WAIT"),
+        ("en-IN", "Skip this purchase.", "BUY"),
+        ("hi-IN", "अगले महीने खरीदना बेहतर रहेगा।", "WAIT"),
+        ("hi-IN", "इसे मत खरीदिए।", "BUY"),
+        ("hi-IN", "अभी रहने दीजिए।", "BUY"),
+    ],
+)
+def test_verifier_stage2_contextual_dates_and_buy_contradictions(lang: str, bad_note: str, verdict: str) -> None:
+    assert not verify_coach_note_local(bad_note, lang, verdict).ok
 
 
 @pytest.mark.parametrize("lang,text", [("ta-IN", "இப்போது காத்திருக்கவும்"), ("bn-IN", "এখন অপেক্ষা করুন")])
