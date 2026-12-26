@@ -1,8 +1,8 @@
 import type { Lang } from "./copy";
 import drafted from "./i18n/signin.json" with { type: "json" };
 
-/** Empty until the team gives an address. The build check in scripts/legal.test.mjs says so. */
-export const SUPPORT_EMAIL = "";
+/** Shown on the public privacy pages. scripts/legal.test.mjs checks it before a release. */
+export const SUPPORT_EMAIL = "atharva.chauhan@ethiccode.in";
 
 type Section = { title: string; body: string[] };
 type Doc = { title: string; intro: string; sections: Section[] };
