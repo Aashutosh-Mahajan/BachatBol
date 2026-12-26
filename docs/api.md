@@ -36,6 +36,7 @@ All settings are environment variables. The Sarvam features are off until their 
 | `DICTATE_DAILY_CAP_PAISE` | 0 | Part of that for spoken setup |
 | `DOCUMENTS_DAILY_CAP_PAISE` | 0 | Part of that for receipts and statements |
 | `DOCUMENT_FINGERPRINT_KEY` | random | Set one fixed secret, or the same file can be read and charged twice |
+| `COACH_DAILY_CAP_PAISE` | a quarter of the shared limit | Part of that for the coach. One network may use a fifth of it |
 | `AGENTS_PER_USER_PER_HOUR`, `AGENTS_PER_IP_PER_HOUR` | 20, 300 | Questions that may use AI. After that, code answers |
 | `DEMO_SESSIONS_PER_HOUR` | 100 | Demo sessions per network |
 | `LOGIN_EMAILS`, `LOGIN_PASSWORD_HASH` | unset | Email sign-in for fixed accounts. Off unless both are set |

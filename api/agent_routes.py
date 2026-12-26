@@ -24,7 +24,7 @@ from .hosting import visitor
 from .replay import once
 from .routes import Key, Session
 from .speech import allow_request, say
-from .spend_cap import PostgresSpendCapStore
+from .spend_cap import ScopedSpendCapStore
 from .store import Store, required
 
 router = APIRouter()
@@ -126,12 +126,18 @@ def _reserve(db, owner, key, digest):
     return old_id, answer
 
 
+def coach_cap_paise(shared: int) -> int:
+    """The part of the daily Sarvam budget the coach may use: a quarter, unless set. 0 turns its models off."""
+    return int(os.getenv("COACH_DAILY_CAP_PAISE", str(shared // 4)))
+
+
 def _model_client(request, t, consented):
     """A Sarvam client, or the reason why the models do not take part."""
     if not consented:
         return None, "CONSENT_REQUIRED"
     cap = int(os.getenv("SARVAM_DAILY_CAP_PAISE", "0"))
-    if cap <= 0:
+    coach_cap = coach_cap_paise(cap)
+    if cap <= 0 or coach_cap <= 0:
         return None, "SPEND_CAP_REACHED"
     settings = request.app.state.settings
     address = sha256(visitor(request).encode()).hexdigest()
@@ -140,7 +146,11 @@ def _model_client(request, t, consented):
             db, f"agents:user:{t.user_id}", settings.agent_user_limit
         ) or not allow_request(db, f"agents:ip:{address}", settings.agent_ip_limit):
             return None, "RATE_LIMITED"
-    return SarvamClient(spend_cap=PostgresSpendCapStore(settings, cap)), None
+    # Its own share, and a fifth of that for one network, so questions cannot use up spoken answers.
+    budget = ScopedSpendCapStore(
+        settings, cap, scope="coach:paise", sub_cap_paise=coach_cap, network=address
+    )
+    return SarvamClient(spend_cap=budget), None
 
 
 def _finish(settings, owner, answer_id, answer, backend):

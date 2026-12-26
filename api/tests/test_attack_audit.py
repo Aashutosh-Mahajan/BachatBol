@@ -1,6 +1,6 @@
-"""Live Postgres 18 attack audit for Task 61 (release/tonight 3cbde5f).
+"""Attacks on the API with voice, receipts and the coach switched on.
 
-Strictly local Postgres + fake Sarvam only. Never touches any live site.
+Local test database and a fake Sarvam only.
 Covers all 6 requested vectors:
   1. Cross-user isolation (captures, answers, audio/speech, bills, goals, drafts)
   2. Concurrent shared daily cap across voice, receipts, coach, and speech
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 import io
 import json
 import os
@@ -23,16 +24,14 @@ import zlib
 
 from fastapi.testclient import TestClient
 import pikepdf
+from psycopg.conninfo import conninfo_to_dict
 import pytest
 
-from api.db import Settings, migrate
+from api.db import Settings, migrate, set_owner
 from api.main import create_app
 from api.spend_cap import PostgresSpendCapStore
 
-PG_URL = os.environ.get(
-    "ATTACK_DATABASE_URL",
-    "postgresql://postgres@127.0.0.1:5439/postgres",
-)
+PG_URL = os.environ["TEST_DATABASE_URL"]
 
 
 def _tiny_png_bytes(width: int = 1, height: int = 1) -> bytes:
@@ -117,9 +116,10 @@ class _FakeDocProvider:
 def settings(monkeypatch):
     s = Settings(database_url=PG_URL, static_dir=None)
     migrate(s)
-    # Clean tables so each test starts deterministic
+    # Start each test with no limits used up. Never on a database that is not on this computer.
+    assert conninfo_to_dict(PG_URL).get("host") in ("127.0.0.1", "localhost"), "use a disposable local database"
     with s.connect() as db:
-        db.execute("TRUNCATE users, sessions, quota, spend_days, spend_reservations, agent_answers, captures, drafts, verdicts, consents, requests CASCADE")
+        db.execute("TRUNCATE quota, spend_days, spend_reservations")
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "1000")
     monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "500")
     monkeypatch.setenv("VOICE_DAILY_CAP_PAISE", "500")
@@ -393,13 +393,16 @@ def test_attack_prompt_injection_never_changes_numbers(settings):
 def test_attack_expired_session_rejected(settings):
     with TestClient(create_app(settings)) as client:
         demo = _make_demo(client)
-        # Expire the session in Postgres using superuser (proves RLS protects sessions table too)
-        import psycopg
-        admin_url = PG_URL.replace("bachatbol_app@", "postgres@")
-        with psycopg.connect(admin_url) as adb:
-            n = adb.execute("UPDATE sessions SET expires_at=%s", (datetime.now(UTC) - timedelta(minutes=5),)).rowcount
-            adb.commit()
-        assert n >= 1
+        digest = sha256(demo["Authorization"].removeprefix("Bearer ").encode()).digest()
+        with settings.connect() as db:
+            db.execute("SELECT set_config('app.token_hash',%s,true)", (digest.hex(),))
+            owner = db.execute("SELECT user_id FROM sessions WHERE token_hash=%s", (digest,)).fetchone()[0]
+            set_owner(db, owner)
+            n = db.execute(
+                "UPDATE sessions SET expires_at=%s WHERE token_hash=%s",
+                (datetime.now(UTC) - timedelta(minutes=5), digest),
+            ).rowcount
+        assert n == 1
 
         assert client.get("/safe-to-spend", headers=demo).status_code == 401
         assert (

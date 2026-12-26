@@ -424,3 +424,23 @@ def test_an_abandoned_question_can_be_asked_again(client):
     assert me.post("/agents/ask", body, key).status_code == 429
     set_age(300)
     assert me.ask("How much today?", key=key)[1].answer_id != first.answer_id
+
+
+def test_coach_has_its_own_daily_share(client, monkeypatch):
+    """One busy network must not use up the money kept for spoken answers."""
+    budgets = []
+
+    def build(*, spend_cap):
+        budgets.append(spend_cap)
+        return FakeSarvam(spend_cap=spend_cap)
+
+    monkeypatch.setattr(routes, "SarvamClient", build)
+    person = Person(client, consent=True)
+    person.ask("How much can I spend today?")
+    assert (budgets[0].scope, budgets[0].sub_cap_paise) == ("coach:paise", 25)
+    assert budgets[0].network_allowance == 5 and budgets[0].network_scope.startswith("coach:paise:daily:")
+
+    monkeypatch.setenv("COACH_DAILY_CAP_PAISE", "0")
+    answer = person.ask("How much can I spend today?")[-1]
+    assert len(budgets) == 1
+    assert answer.reduced_reason == "SPEND_CAP_REACHED" and "₹" in answer.reply_text
