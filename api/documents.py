@@ -97,7 +97,7 @@ def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> None:
             raise ApiError(422, "VALIDATION", "File content does not match a PNG or JPEG image")
 
 
-def _statement_pages(data: bytes) -> int:
+def _statement_pages(data: bytes, daily_cap: int) -> int:
     try:
         pages = pdf_page_count(data)
     except ReaderBusy:
@@ -106,8 +106,16 @@ def _statement_pages(data: bytes) -> int:
         raise ApiError(422, "VALIDATION", "Please upload an unlocked PDF.")
     if pages == 0:
         raise ApiError(422, "VALIDATION", "Could not determine PDF page count. Please upload a standard PDF.")
-    if pages > MAX_PDF_PAGES:
-        raise ApiError(422, "VALIDATION", f"PDF exceeds {MAX_PDF_PAGES} page limit")
+    limit = min(MAX_PDF_PAGES, daily_cap // 5 // DOC_ESTIMATED_COST_PAISE_PER_PAGE)
+    if pages > limit:
+        over = pages > MAX_PDF_PAGES
+        count = f"more than {MAX_PDF_PAGES}" if over else str(pages)
+        raise ApiError(
+            422, "VALIDATION",
+            f"This statement has {count} pages. We can read up to {limit}. "
+            "Please upload a shorter one or add the payments yourself.",
+            details={"max_pages": limit, "pages_over" if over else "pages": min(pages, MAX_PDF_PAGES)},
+        )
     return pages
 
 
@@ -325,7 +333,7 @@ def _process_upload(
 
     # Reserve idempotency row and spend budget (separate docs:paise sub-cap + shared SARVAM_DAILY_CAP_PAISE)
     # BEFORE releasing DB lock & calling provider.
-    page_count = _statement_pages(file_bytes) if kind == "statement" else 1
+    page_count = _statement_pages(file_bytes, docs_cap_paise) if kind == "statement" else 1
     est_cost_paise = page_count * DOC_ESTIMATED_COST_PAISE_PER_PAGE
     budget = getattr(request.app.state, "document_spend_cap", None) or ScopedSpendCapStore(
         settings,

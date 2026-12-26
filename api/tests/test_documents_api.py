@@ -46,7 +46,7 @@ def test_pdf_reader_failures_closed(monkeypatch, missing):
 
     monkeypatch.setattr(subprocess, "run", fail)
     with pytest.raises(ApiError):
-        _statement_pages(b"%PDF-1.7")
+        _statement_pages(b"%PDF-1.7", 5000)
 
 
 def test_receipt_network_limit_precedes_provider(monkeypatch):
@@ -87,7 +87,7 @@ def test_compressed_pdf_counts():
 
     data = compressed_pdf(20)
     assert b"/ObjStm" in data
-    assert _statement_pages(data) == 20
+    assert _statement_pages(data, 5000) == 20
     assert pdf_page_count(compressed_pdf(1, locked=True)) == -1
     assert pdf_page_count(compressed_pdf(21)) == 21
 
@@ -721,7 +721,7 @@ def test_pdf_offset_zero_annotation():
     with pikepdf.open(io.BytesIO(data), attempt_recovery=False) as pdf:
         assert len(pdf.pages) == 1
         assert any("offset 0" in w for w in pdf.get_warnings())
-    assert _statement_pages(data) == 1
+    assert _statement_pages(data, 5000) == 1
 
 
 def test_pdf_reader_after_gates(monkeypatch):
@@ -801,3 +801,28 @@ print(count, *resource.getrlimit(resource.RLIMIT_AS))
     child = subprocess.run([sys.executable, "-P", "-c", script, pdf_probe.__file__],
                            input=compressed_pdf(20), capture_output=True, timeout=3, check=True)
     assert child.stdout.split() == [b"20", b"268435456", b"268435456"]
+
+
+@pytest.mark.parametrize("cap,limit", [(2000, 8), (5000, 20)])
+def test_pdf_budget_page_limit(monkeypatch, cap, limit):
+    db, uid = _FakeDocDB(), str(uuid4())
+    db.consents[(uid, "sarvam_statement")] = True
+    provider = _FakeProvider("no transactions")
+    budget = InMemorySpendCapStore(daily_cap_paise=limit * 50)
+    client = _build_client(db, {"id": uid}, provider=provider, cap_store=budget)
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "8000")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", str(cap))
+
+    def upload(n):
+        return client.post("/captures/statement",
+                           headers={"Idempotency-Key": str(uuid4()), "Language": "ta-IN"},
+                           files={"file": ("s.pdf", compressed_pdf(n), "application/pdf")})
+
+    reply = upload(limit + 1)
+    assert reply.status_code == 422
+    count = "more than 20" if limit == 20 else "9"
+    assert f"has {count} pages. We can read up to {limit}." in reply.json()["error"]["message"]
+    assert provider.calls == 0
+    assert upload(limit).status_code == 202
+    assert upload(1).status_code == 429
+    assert provider.calls == 1
