@@ -256,11 +256,28 @@ def _ask_open_draft(ledger, txn, document=None, together=()):
 
     Rows of one document are separate payments, so they never question each other.
     Neither do drafts the person saves together.
+
+    A waiting phone alert is asked about only when it carries the same bank reference:
+    the UPI app's alert often waits here while the bank's alert is saved at once.
     """
     found = []
     for d in ledger.drafts:
         alert = _alert_of(ledger, d)
         source = _document(alert)
+        if (
+            alert is not None
+            and source is None
+            and d.status == "open"
+            and d.id not in together
+            and not d.possible_duplicate_of
+            and d.reason in ("low_confidence", "possible_duplicate")
+            and alert.ref_id
+            and alert.ref_id == txn.ref_id
+            and d.proposed.amount_paise == txn.amount_paise
+            and d.proposed.direction == txn.direction
+        ):
+            _ask_same(d, txn)
+            continue
         if (
             d.status != "open"
             or source is None
@@ -275,7 +292,10 @@ def _ask_open_draft(ledger, txn, document=None, together=()):
             found.append((gap, d))
     if not found:
         return
-    d = min(found, key=lambda pair: pair[0])[1]
+    _ask_same(min(found, key=lambda pair: pair[0])[1], txn)
+
+
+def _ask_same(d, txn):
     d.reason = "possible_duplicate"
     d.possible_duplicate_of = txn.id
     if "same_or_new" not in d.missing:

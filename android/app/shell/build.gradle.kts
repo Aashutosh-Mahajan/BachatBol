@@ -26,7 +26,9 @@ android {
         // Payment alerts are debug-only and not live. Release builds always keep the listener out of the
         // manifest and ALERTS_ENABLED=false, even if -Pbachatbol.alerts=true is passed on the command line.
         val alerts = (project.findProperty("bachatbol.alerts") as String?) == "true"
-        if (alerts) sourceSets.getByName("debug").manifest.srcFile("src/alerts/AndroidManifest.xml")
+        // Builds without alerts drop WorkManager and its permissions. The alerts build crashes without them.
+        sourceSets.getByName("debug").manifest.srcFile("src/${if (alerts) "alerts" else "noalerts"}/AndroidManifest.xml")
+        sourceSets.getByName("release").manifest.srcFile("src/noalerts/AndroidManifest.xml")
         buildConfigField("boolean", "ALERTS_ENABLED", "false")
         buildConfigField("boolean", "ALLOW_REMOTE_CAPTURE_UPLOADS", "false")
         buildConfigField("String", "WEB_ORIGIN", "\"$webOrigin\"")

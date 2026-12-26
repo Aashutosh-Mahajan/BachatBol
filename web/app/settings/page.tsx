@@ -36,6 +36,7 @@ import {
   pendingRetryAllowed,
   rememberPendingOff,
 } from "@/lib/captureOff";
+import { turnOnApp } from "@/lib/captureOn";
 import { clearGrants, forgetGrant, forgetOwnVoice, forgetVoiceGrant, grantedOnThisDevice, rememberGrant } from "@/lib/consentGrants";
 import { clearPrivateAccount, getAccountId, getDemoVoiceKey, getToken, isDemo, setDemoSession } from "@/lib/session";
 import { voiceSessionId } from "@/lib/voiceSession";
@@ -137,7 +138,7 @@ function Settings() {
     }
   }
 
-  async function postConsentOff(purpose: ConsentRequest["purpose"], accountId: string | null) {
+  async function postConsent(purpose: ConsentRequest["purpose"], accountId: string | null, granted: boolean) {
     if (
       !consentPostAllowed({
         demo: isDemo(),
@@ -149,7 +150,7 @@ function Settings() {
     }
     const body: ConsentRequest = {
       purpose,
-      granted: false,
+      granted,
       policy_version: "1",
       language: lang,
     };
@@ -193,7 +194,7 @@ function Settings() {
     for (const purpose of pending) {
       try {
         if (purpose === "sarvam_voice") dropVoiceGrantLocally();
-        await postConsentOff(purpose as ConsentRequest["purpose"], accountId);
+        await postConsent(purpose as ConsentRequest["purpose"], accountId, false);
         forgetGrant(purpose as ConsentRequest["purpose"]);
         if (purpose === "sarvam_voice") dropVoiceGrantLocally();
       } catch {
@@ -221,7 +222,7 @@ function Settings() {
       }
     }
     try {
-      await postConsentOff(purpose, accountId);
+      await postConsent(purpose, accountId, false);
       forgetGrant(purpose);
       if (purpose === "sarvam_voice") dropVoiceGrantLocally();
       setGranted(grantedOnThisDevice());
@@ -265,13 +266,30 @@ function Settings() {
   }
 
   async function toggleApp(packageName: string, enabled: boolean) {
-    nativeSetAppEnabled(packageName, enabled);
-    if (enabled) {
-      rememberGrant("notification_capture");
-      setGranted(grantedOnThisDevice());
-    }
     const bridge = getNativeBridge();
     if (!bridge) return;
+    if (enabled) {
+      const accountId = getAccountId();
+      setError(null);
+      try {
+        const result = await turnOnApp({
+          phoneAllowed: async () => (await nativeGetStatus(bridge)).consentGranted,
+          askPhone: () => nativeRequestConsent(),
+          sameAccount: () =>
+            consentPostAllowed({ demo: isDemo(), capturedAccountId: accountId, activeAccountId: getAccountId() }),
+          tellServer: () => postConsent("notification_capture", accountId, true),
+          enable: () => nativeSetAppEnabled(packageName, true),
+        });
+        if (result !== "on") return;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "error");
+        return;
+      }
+      rememberGrant("notification_capture");
+      setGranted(grantedOnThisDevice());
+    } else {
+      nativeSetAppEnabled(packageName, false);
+    }
     try {
       setStatus(await nativeGetStatus(bridge));
     } catch {
@@ -384,8 +402,6 @@ function Settings() {
             style={{ width: "100%", marginTop: 8 }}
             onClick={() => {
               nativeRequestConsent();
-              rememberGrant("notification_capture");
-              setGranted(grantedOnThisDevice());
             }}
           >
             {t(lang, "askNotifyConsent")}
