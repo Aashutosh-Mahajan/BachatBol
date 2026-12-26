@@ -71,7 +71,7 @@ export async function api<T>(
       )) as T;
     } catch (err) {
       const status = typeof err === "object" && err && "status" in err ? Number(err.status) : 0;
-      if (status === 401 && path !== "/demo/session") expireSession();
+      if (status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession();
       throw err;
     }
   }
@@ -115,7 +115,7 @@ export async function apiForm<T>(
       return (await mockFetch(path, { method: "POST", headers, body: options.form }, options.lang)) as T;
     } catch (err) {
       const status = typeof err === "object" && err && "status" in err ? Number(err.status) : 0;
-      if (status === 401 && path !== "/demo/session") expireSession();
+      if (status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession();
       throw err;
     }
   }
