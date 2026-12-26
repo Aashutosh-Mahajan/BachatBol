@@ -244,6 +244,7 @@ function Buy() {
         {error ? <p className="warn">{error}</p> : null}
       </form>
 
+      <div>
       {!result ? (
         <section className="tile hint" role="status">
           <p>{busy ? t(lang, "checking") : t(lang, "buyHint")}</p>
@@ -321,6 +322,7 @@ function Buy() {
       ) : null}
 
       {COACH ? <CoachPanel lang={lang} /> : null}
+      </div>
     </div>
   );
 }

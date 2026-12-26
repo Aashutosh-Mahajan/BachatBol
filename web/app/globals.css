@@ -279,6 +279,9 @@ input, select {
 .file-pick.off { opacity: 0.55; }
 .file-pick:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
 .coach-panel form > * + *, .coach-panel .why > * + *, .coach-panel details { margin-top: 12px; }
+.coach-panel .amt { display: block; margin-top: 22px; line-height: 1.25; }
+.ask-consent > * + * { margin-top: 10px; }
+.ask-consent .quiet { display: block; }
 .coach-panel summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .coach-panel ol { padding-left: 20px; }
 .amt { font-size: 40px; font-weight: 450; font-stretch: 125%; letter-spacing: -0.05em; line-height: 1; }
