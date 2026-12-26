@@ -209,12 +209,29 @@ def _load_seen_fingerprints(t: Tenant) -> set[str]:
     return {str(r[0]) for r in rows if r and r[0]}
 
 
-def _to_aware_datetime(day_str: Optional[str], fallback: Optional[datetime]) -> Optional[datetime]:
+def _to_aware_datetime(
+    day_str: Optional[str], fallback: Optional[datetime], now: Optional[datetime] = None
+) -> Optional[datetime]:
+    """When a payment read from a document happened.
+
+    Documents give a day, not a time, so noon stands in for it. Today's payment must
+    not be later than now, or Review cannot save it. A day still to come was misread,
+    so it is left out for the person to check.
+    """
     if day_str and len(day_str) == 10:
         try:
-            return datetime.fromisoformat(f"{day_str}T12:00:00+05:30")
+            noon = datetime.fromisoformat(f"{day_str}T12:00:00+05:30")
         except ValueError:
-            pass
+            return fallback
+        now = now or datetime.now(UTC)
+        today = now.astimezone(noon.tzinfo).date()
+        if noon.date() > today:
+            return None
+        if noon.date() == today:
+            if fallback and fallback <= now and fallback.astimezone(noon.tzinfo).date() == today:
+                return fallback
+            return min(noon, now)
+        return noon
     return fallback
 
 
