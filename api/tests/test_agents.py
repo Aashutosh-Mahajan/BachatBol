@@ -458,6 +458,11 @@ def test_withdrawn_consent_stops_later_model_calls_and_keeps_the_calculated_answ
         for chunk in res.iter_text():
             chunks.append(chunk)
             if not withdrawn and "sarvam-prism" in chunk and '"status":"started"' in chunk.replace(" ", ""):
+                # "started" is sent just before the call. Withdraw only once the first call is running.
+                deadline = time.monotonic() + 10
+                while not any(c[0] == "prism" for c in list(fake.calls) if c != "close"):
+                    assert time.monotonic() < deadline, "the first model call never came"
+                    time.sleep(0.01)
                 me.consent(False)
                 withdrawn = True
     fake.slow = 0
