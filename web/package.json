@@ -17,6 +17,7 @@
     "test:chart": "node --experimental-strip-types scripts/forecast-chart.test.mjs",
     "test:amount": "node --experimental-strip-types scripts/amount-parse.test.mjs",
     "test:guard": "node --experimental-strip-types scripts/session-guard.test.mjs",
+    "test:other-tab": "node scripts/other-tab.test.mjs",
     "test:reload": "node --experimental-strip-types scripts/session-reload.test.mjs",
     "test:voice": "node --experimental-strip-types scripts/voice-record.test.mjs",
     "test:voice-session": "node --experimental-strip-types scripts/voice-session.test.mjs",

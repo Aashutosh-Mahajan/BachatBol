@@ -2,13 +2,14 @@ import type { Lang } from "./copy";
 import { joinApiUrl } from "./apiUrl";
 import { mockFetch } from "./mock";
 import { nativeLogout } from "./native";
-import { clearSession, getToken, leftToOtherTab } from "./session";
+import { clearSession, getTabToken, leftToOtherTab } from "./session";
 
 const EXPIRED_KEY = "bachatbol.sessionExpired";
 let expiring = false;
 
-function expireSession() {
-  if (typeof window === "undefined" || expiring || leftToOtherTab()) return;
+/** `sentWith` is the token the server refused. A late refusal of an older session must not end this one. */
+function expireSession(sentWith: string | null) {
+  if (typeof window === "undefined" || expiring || leftToOtherTab() || sentWith !== getTabToken()) return;
   expiring = true;
   nativeLogout();
   clearSession();
@@ -55,7 +56,7 @@ export async function api<T>(
     // The server words its error messages in this language.
     Language: options.lang,
   };
-  const token = options.token === undefined ? getToken() : options.token;
+  const token = options.token === undefined ? getTabToken() : options.token;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
@@ -73,7 +74,7 @@ export async function api<T>(
       )) as T;
     } catch (err) {
       const status = typeof err === "object" && err && "status" in err ? Number(err.status) : 0;
-      if (status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession();
+      if (status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession(token);
       throw err;
     }
   }
@@ -87,7 +88,7 @@ export async function api<T>(
   if (response.status === 204) return null as T;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession();
+    if (response.status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession(token);
     const message = data?.error?.message ?? `HTTP ${response.status}`;
     throw new ApiError(message, response.status);
   }
@@ -110,7 +111,7 @@ export async function apiForm<T>(
     // The server words its error messages in this language.
     Language: options.lang,
   };
-  const token = options.token === undefined ? getToken() : options.token;
+  const token = options.token === undefined ? getTabToken() : options.token;
   if (token) headers.Authorization = `Bearer ${token}`;
   headers["Idempotency-Key"] = options.idempotencyKey;
 
@@ -119,7 +120,7 @@ export async function apiForm<T>(
       return (await mockFetch(path, { method: "POST", headers, body: options.form }, options.lang)) as T;
     } catch (err) {
       const status = typeof err === "object" && err && "status" in err ? Number(err.status) : 0;
-      if (status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession();
+      if (status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession(token);
       throw err;
     }
   }
@@ -133,7 +134,7 @@ export async function apiForm<T>(
   if (response.status === 204) return null as T;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession();
+    if (response.status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession(token);
     const message = data?.error?.code ?? data?.error?.message ?? `HTTP ${response.status}`;
     throw new ApiError(message, response.status);
   }

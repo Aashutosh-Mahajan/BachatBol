@@ -24,6 +24,12 @@ export function leftToOtherTab(): boolean {
   return true;
 }
 
+/** The session requests are sent with: this tab's own, never one that another tab has just stored. */
+export function getTabToken(): string | null {
+  migratePrivateAccount();
+  return tabToken;
+}
+
 /** Follow account changes made in other tabs, also after the browser brings this page back from its cache. */
 export function watchOtherTabs(): () => void {
   leftToOtherTab();

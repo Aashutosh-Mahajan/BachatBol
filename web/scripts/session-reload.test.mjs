@@ -15,6 +15,6 @@ assert.equal(otherTabAction("a", null), "start", "signed out, or storage cleared
 
 // Both request helpers check before they read the token, so a stale form cannot reach another account.
 const client = readFileSync(new URL("../lib/api.ts", import.meta.url), "utf8");
-assert.equal(client.match(/if \(leftToOtherTab\(\)\) return new Promise[\s\S]{0,400}?getToken\(\)/g)?.length, 2);
+assert.equal(client.match(/if \(leftToOtherTab\(\)\) return new Promise[\s\S]{0,400}?getTabToken\(\)/g)?.length, 2);
 
 console.log("session-reload test passed");
