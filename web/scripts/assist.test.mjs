@@ -52,6 +52,11 @@ for (const key of ["reviewReason_missing_field", "reviewReason_low_confidence", 
   assert.notEqual(t("hi-IN", key), key);
 }
 
+// A statement can only be checked in Review if each card shows the day and whether money came in.
+const review = readFileSync(new URL("../app/review/page.tsx", import.meta.url), "utf8");
+assert.match(review, /direction === "credit" \? "\+"/);
+assert.match(review, /formatWaitDate\(istYmd\(new Date\(draft\.proposed\.event_time\)\), lang\)/);
+
 // Both features stay hidden unless the build switches them on.
 assert.match(readFileSync(new URL("../app/add/page.tsx", import.meta.url), "utf8"), /NEXT_PUBLIC_RECEIPTS === "1"/);
 assert.match(readFileSync(new URL("../app/buy/page.tsx", import.meta.url), "utf8"), /NEXT_PUBLIC_COACH === "1"/);

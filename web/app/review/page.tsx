@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { CaptureManual, Draft, DraftConfirm, DraftList } from "@/lib/contracts";
 import { parseRupeesToPaise } from "@/lib/amount";
+import { formatWaitDate, istYmd } from "@/lib/calendar";
 import { formatPaise, toIstIso } from "@/lib/format";
 import { getToken } from "@/lib/session";
 import { homeShouldReload } from "@/lib/sessionReload";
@@ -128,12 +129,18 @@ function Review() {
       {drafts?.map((draft) => (
         <div className="tile pale review-tx" key={draft.id}>
           <strong>{draft.proposed.merchant ?? "—"}</strong>
+          {draft.proposed.event_time ? (
+            <div className="muted">{formatWaitDate(istYmd(new Date(draft.proposed.event_time)), lang)}</div>
+          ) : null}
           <div className="muted">{t(lang, `reviewReason_${draft.reason}`)}</div>
           <div className="muted">
             {draft.missing.map((field) => t(lang, `missingField_${field}`)).join(", ")}
           </div>
           {draft.proposed.amount_paise != null ? (
-            <div className="amt">{formatPaise(draft.proposed.amount_paise, lang)}</div>
+            <div className="amt">
+              {draft.proposed.direction === "credit" ? "+" : ""}
+              {formatPaise(draft.proposed.amount_paise, lang)}
+            </div>
           ) : (
             <input
               inputMode="decimal"
