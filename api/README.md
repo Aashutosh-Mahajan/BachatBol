@@ -83,6 +83,10 @@ DELETE /account with that bearer token removes the account, sessions, ledger, co
 
 POST /account/recovery-code with a private bearer token to create or rotate a code. Save the returned code offline. POST /account/recover with recovery_code in the JSON body to consume it and receive a new session. Generate a replacement code from the new session. Both endpoints return no-store responses and never cache replies for replay. Only hashes are stored. Each UTC hour allows ten rotations per account and ten recovery attempts per network.
 
+## Sign-in for fixed accounts
+
+POST /account/login takes an email and password and returns a private session. It is off unless `LOGIN_EMAILS` (comma-separated) and `LOGIN_PASSWORD_HASH` are set. Make the hash at a hidden prompt with `python -m api.login`; keep the password and the hash out of the repo, chat and logs. An account is made the first time its address signs in, and later sign-ins open the same data. There is no sign-up or password reset. All addresses share one password, so anyone who knows it can open all of them: use them for sample data only.
+
 ## Production limits
 
 K_SERVICE or APP_ENV=production disables API docs and OpenAPI. On active instances successful requests schedule cleanup at most once per minute per process. A database advisory lock prevents overlapping batches. Each batch removes up to ten expired demos and clears up to ten replay audio payloads older than one day. Private accounts and replay text stay intact. Legacy replay rows age from migration. Idle instances run no timer. Cleanup transactions time out after five idle seconds. Each batch also removes up to 100 quota counters whose windows started over 48 hours ago. Spending records remain intact.
