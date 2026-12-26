@@ -75,7 +75,7 @@ We sent invented files and questions to Sarvam. No real person's data was used.
 
 | Product | Result |
 |---|---|
-| Document AI | 10 receipt images and 3 statements: all 38 amounts and all 38 dates right. The two images that are not receipts gave nothing. A separate two-column statement gave no rows, so its 12 payments were missed |
+| Document AI | 10 receipt images and 3 statements. All 38 amounts and 38 dates it returned were right. The two images that are not receipts gave nothing. The third statement, printed in two columns, gave no rows, so its 12 payments were missed |
 | Saaras | 12 of 12 short lines right, in English, Hindi and Hinglish |
 | Dictate | One English and one Hindi setup, both filled in correctly |
 | Prism, Sarvam 105B and the Token Factory backup | One question each, all three correct |
