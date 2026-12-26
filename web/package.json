@@ -27,7 +27,9 @@
     "test:languages": "node --experimental-strip-types scripts/languages.test.mjs",
     "test:login": "node --experimental-strip-types scripts/login.test.mjs",
     "test:setup-voice": "node --experimental-strip-types scripts/setup-voice.test.mjs",
-    "test:dates": "node --experimental-strip-types scripts/dates.test.mjs"
+    "test:dates": "node --experimental-strip-types scripts/dates.test.mjs",
+    "test:spending-undo": "node scripts/spending-undo.test.mjs",
+    "test:final-fixes": "node --experimental-strip-types scripts/final-fixes.test.mjs"
   },
   "dependencies": {
     "next": "15.5.9",

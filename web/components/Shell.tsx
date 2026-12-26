@@ -26,7 +26,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [offline, setOffline] = useState(false);
   const [demo, setDemo] = useState(false);
   const [canReturn, setCanReturn] = useState(false);
-  const [showBills, setShowBills] = useState(false);
+  const [showBills, setShowBills] = useState(true);
 
   useEffect(watchOtherTabs, []);
 

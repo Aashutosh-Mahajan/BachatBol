@@ -19,7 +19,7 @@ async function loadPayments(lang: Lang): Promise<Insight<TransactionList>> {
 const FIRST = 8;
 
 /** Pass max for the short list on the overview, without the undo buttons. */
-export function Payments({ lang, version, max }: { lang: Lang; version: number; max?: number }) {
+export function Payments({ lang, version, max, onChanged }: { lang: Lang; version: number; max?: number; onChanged?: () => void }) {
   const state = useInsight(() => loadPayments(lang), `${lang}:${version}`);
   const [error, setError] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -39,6 +39,7 @@ export function Payments({ lang, version, max }: { lang: Lang; version: number; 
       });
       finishWrite(scope);
       state.retry();
+      onChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
     }

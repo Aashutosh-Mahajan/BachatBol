@@ -45,7 +45,7 @@ function SpendingScreen() {
             {t(lang, "add")}
           </Link>
         </div>
-        {session ? <Payments lang={lang} version={session.version} /> : null}
+        {session ? <Payments lang={lang} version={session.version} onChanged={() => state.retry()} /> : null}
       </section>
     </div>
   );
