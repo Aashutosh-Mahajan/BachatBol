@@ -102,7 +102,7 @@ function AddForm() {
       event_time: eventTime.current,
     };
     try {
-      await api<CaptureResult>("/captures/manual", {
+      const result = await api<CaptureResult>("/captures/manual", {
         method: "POST",
         body,
         lang,
@@ -111,6 +111,11 @@ function AddForm() {
       });
       finishWrite("captures/manual");
       eventTime.current = null;
+      if (result.outcome === "review") {
+        // It may already be in an uploaded statement, so nothing is saved yet.
+        router.push("/review/");
+        return;
+      }
       setSaved(true);
       router.push("/home/");
     } catch (err) {

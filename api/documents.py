@@ -217,19 +217,60 @@ def _fail_closed_provider():
     return _Unavailable()
 
 
+def _iso(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
 def _load_existing_txns(t: Tenant) -> list[dict[str, Any]]:
-    rows = t.db.execute(
-        """SELECT amount_paise, direction, ref_id, event_time
-        FROM transactions WHERE user_id=%s AND voided_at IS NULL""",
+    """Payments live in the ledger snapshot, not the unused transactions table."""
+    row = t.db.execute(
+        "SELECT ledger_snapshot FROM accounts WHERE user_id=%s",
         (t.user_id,),
-    ).fetchall()
+    ).fetchone()
+    snap = row[0] if row and isinstance(row[0], dict) else {}
+    alerts = snap.get("alerts") or {}
+    originals = snap.get("originals") or {}
+    # Once "same payment" is chosen, every record of it still counts for the next upload.
+    also: dict[str, list[dict[str, Any]]] = {}
+    for e in snap.get("evidence") or []:
+        if first := originals.get(str(e.get("capture_id"))):
+            also.setdefault(str(e.get("transaction_id")), []).append({
+                "event_time": _iso(first.get("event_time")),
+                "merchant": first.get("merchant"),
+                "ref_id": first.get("ref_id"),
+            })
     out: list[dict[str, Any]] = []
-    for amt, direction, ref_id, ev in rows:
+    for tx in snap.get("transactions") or []:
         out.append({
-            "amount_paise": amt,
-            "direction": direction,
-            "ref_id": ref_id,
-            "event_time": ev.isoformat() if hasattr(ev, "isoformat") else str(ev),
+            "id": tx.get("id"),
+            "amount_paise": tx.get("amount_paise"),
+            "direction": tx.get("direction"),
+            "ref_id": tx.get("ref_id"),
+            "event_time": _iso(tx.get("event_time")),
+            "merchant": tx.get("merchant"),
+            "txn_type": tx.get("txn_type"),
+            "kind": "removed" if tx.get("deleted_at") else "saved",
+            "also": also.get(str(tx.get("id")), []),
+        })
+    draft_captures = snap.get("draft_captures") or {}
+    for draft in snap.get("drafts") or []:
+        status = draft.get("status")
+        if status not in ("open", "rejected"):
+            continue
+        proposed = draft.get("proposed") or {}
+        capture_id = draft_captures.get(str(draft.get("id"))) or draft.get("id")
+        alert = alerts.get(str(capture_id)) or alerts.get(str(draft.get("id"))) or {}
+        out.append({
+            "id": draft.get("id"),
+            "amount_paise": proposed.get("amount_paise"),
+            "direction": proposed.get("direction"),
+            "ref_id": alert.get("ref_id") if isinstance(alert, dict) else None,
+            "event_time": _iso(proposed.get("event_time")),
+            "merchant": proposed.get("merchant"),
+            "txn_type": proposed.get("txn_type"),
+            "kind": "open" if status == "open" else "rejected",
         })
     return out
 
@@ -305,8 +346,12 @@ def _build_draft_result(
         ev_dt = _to_aware_datetime(draft.event_time, taken_at)
         if ev_dt is None:
             missing.append("event_time")
+        txn_type = draft.txn_type if draft.txn_type in (
+            "spend", "refund", "cashback", "income", "self_transfer", "atm",
+            "wallet_topup", "card_bill", "emi", "lending", "unknown",
+        ) else ("spend" if draft.direction == "debit" else "refund")
         proposed = m.DraftProposal(
-            txn_type="spend" if draft.direction == "debit" else "refund",
+            txn_type=txn_type,
             direction=draft.direction,
             amount_paise=draft.amount_paise,
             original_amount_minor=None,
@@ -320,13 +365,21 @@ def _build_draft_result(
             account_last4=None,
             event_time=ev_dt,
         )
+        duplicate_of = None
+        if draft.possible_duplicate_of:
+            try:
+                duplicate_of = UUID(str(draft.possible_duplicate_of))
+            except ValueError:
+                duplicate_of = None
+        if draft.ask_duplicate and "same_or_new" not in missing:
+            missing.append("same_or_new")
         draft_model = m.Draft(
             id=draft_id,
             version=1,
             proposed=proposed,
             missing=missing,  # type: ignore[arg-type]
-            reason="low_confidence",
-            possible_duplicate_of=None,
+            reason="possible_duplicate" if draft.ask_duplicate else "low_confidence",
+            possible_duplicate_of=duplicate_of,
             status="open",
         )
 
@@ -339,6 +392,24 @@ def _build_draft_result(
         undo_until=None,
     )
     return res.model_dump(mode="json")
+
+
+def _statement_summary(parsed: Any, results: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """Counts and suggestions for one statement. Suggestions change nothing by themselves."""
+    if parsed.summary is None:
+        return None
+    ready = sum(
+        1 for r in results
+        if (d := r.get("draft")) and d["reason"] == "low_confidence" and not d["missing"]
+    )
+    return m.StatementSummary(
+        **parsed.summary.to_dict(),
+        rows_read=parsed.rows_read,
+        already_saved=parsed.skipped_duplicates,
+        to_add=ready,
+        to_check=len(results) - ready,
+        unclear=parsed.rows_unclear,
+    ).model_dump(mode="json")
 
 
 def _process_upload(
@@ -576,7 +647,10 @@ def _process_upload(
                 "INSERT INTO drafts(id, user_id, capture_id, proposed, reason, state, version) VALUES (%s, %s, %s, %s, %s, 'open', 1)",
                 (draft_id, t.user_id, capture_id, Jsonb(item["draft"]["proposed"]), item["draft"]["reason"]),
             )
-            draft_items_for_ledger.append((draft_id, item["draft"], _alert_for_item(item)))
+            alert = _alert_for_item(item)
+            if alert is not None:
+                alert["ref_id"] = d.ref_id or None
+            draft_items_for_ledger.append((draft_id, item["draft"], alert))
             results.append(item)
     elif parsed.status == "review" and parsed.reason != "all_already_captured":
         # Unproven amount / non-completed payment: blank Review draft so user can type it.
@@ -638,6 +712,8 @@ def _process_upload(
         "state": "done",
         "results": results,
     }
+    if kind == "statement":
+        payload["statement"] = _statement_summary(parsed, results)
     t.db.execute("UPDATE captures SET result=%s WHERE id=%s AND user_id=%s", (Jsonb(payload), capture_id, t.user_id))
     t.db.execute("UPDATE requests SET status_code=202, response=%s WHERE user_id=%s AND key=%s", (Jsonb(payload), t.user_id, key))
     return payload

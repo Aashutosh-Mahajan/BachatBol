@@ -223,3 +223,50 @@ def test_monthly_question(bank):
     assert client.get("/statements/next", headers=demo).json() == quiet
     app.state.document_provider = None
     assert client.get("/statements/next", headers=other).json() == quiet
+
+
+def test_summary_counts_and_the_same_month_twice(bank):
+    client, app, _ = bank
+    auth, _ = sign_in(client)
+
+    def typed(amount, shop, day):
+        reply = client.post("/captures/manual", headers={**auth, "Idempotency-Key": str(uuid4())}, json={
+            "txn_type": "spend", "direction": "debit", "amount_paise": amount, "merchant": shop,
+            "category": "food", "essential": False, "account_last4": None,
+            "event_time": f"2026-11-{day:02d}T10:00:00+05:30"})
+        assert reply.json()["outcome"] == "created"
+        return reply.json()["transaction"]["id"]
+
+    typed(45_000, "Swiggy", 3)
+    ramesh = typed(20_000, "Chai", 6)
+    app.state.document_provider.text = (
+        "Opening Balance 30,000.00\n"
+        "01/11/2026 NEFT SALARY ACME Cr 20,000.00 50,000.00\n"
+        "03/11/2026 UPI Swiggy Dr 450.00 49,550.00\n"
+        "05/11/2026 House Rent Dr 9,000.00 40,550.00\n"
+        "07/11/2026 UPI Ramesh Dr 200.00 40,350.00\n"
+        "Closing Balance 40,350.00\n"
+    )
+    body = upload(client, auth, compressed_pdf(1)).json()
+    s = body["statement"]
+    assert (s["from_day"], s["to_day"], s["closing_balance_paise"]) == ("2026-11-01", "2026-11-07", 4_035_000)
+    assert (s["rows_read"], s["already_saved"], s["to_add"], s["to_check"], s["unclear"]) == (4, 1, 2, 1, 0)
+    assert [i["amount_paise"] for i in s["income"]] == [2_000_000]
+    assert [b["amount_paise"] for b in s["bills"]] == [900_000]
+    assert client.get(f"/captures/{body['capture_id']}", headers=auth).json()["statement"] == s
+
+    drafts = [r["draft"] for r in body["results"]]
+    [unsure] = [d for d in drafts if d["reason"] == "possible_duplicate"]
+    assert unsure["possible_duplicate_of"] == ramesh
+    assert save(client, auth, [d for d in drafts if d is not unsure]).status_code == 200
+    final = {k: v for k, v in unsure["proposed"].items() if not k.startswith("original_")}
+    same = client.post(f"/drafts/{unsure['id']}/confirm", headers={
+        **auth, "Idempotency-Key": str(uuid4()), "If-Match": str(unsure["version"])},
+        json={"final": final, "merge_into": ramesh})
+    assert same.json()["outcome"] == "merged", same.text
+    assert len(client.get("/transactions", headers=auth).json()["items"]) == 4
+
+    # Another file for the same days adds nothing and asks nothing.
+    again = upload(client, auth, compressed_pdf(2)).json()
+    assert again["results"] == [] and again["statement"]["already_saved"] == 4
+    assert len(client.get("/transactions", headers=auth).json()["items"]) == 4

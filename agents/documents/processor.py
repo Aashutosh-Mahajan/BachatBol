@@ -10,6 +10,7 @@ from .parser import (
     parse_screenshot_text,
     parse_statement_text,
 )
+from .statement_summary import summarize_statement
 from .validator import compute_file_fingerprint, validate_document_file
 
 
@@ -68,6 +69,8 @@ def process_validated_document(
     if not result.drafts:
         return result
 
+    summary = summarize_statement(result.drafts, raw_text=extracted) if kind == "statement" else None
+    unclear = sum(w in ("unproven_statement_row", "unparsed_date_row") for w in result.warnings)
     kept, skipped = filter_overlapping_drafts(result.drafts, existing_txns)
     warnings = list(result.warnings)
     if skipped:
@@ -83,4 +86,7 @@ def process_validated_document(
         tax_paise=result.tax_paise,
         file_fingerprint=result.file_fingerprint,
         warnings=warnings,
+        rows_read=len(result.drafts) + unclear,
+        rows_unclear=unclear,
+        summary=summary,
     )

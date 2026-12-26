@@ -16,6 +16,8 @@ from contracts.models import (
     TransactionList,
 )
 
+from .money import IST
+from .same_payment import NEAR_DAYS, refs_rule_out, types_rule_out
 from .state import Ledger, LedgerError
 
 
@@ -197,6 +199,117 @@ def _record(ledger, cid, fields, now, target=None, alert=None):
     return _result(cid, outcome, reason, now, txn.model_copy())
 
 
+def _day(when):
+    return when.astimezone(IST).date()
+
+
+def _alert_of(ledger, draft):
+    return ledger.alerts.get(ledger.draft_captures.get(draft.id))
+
+
+def _document(alert):
+    """Which upload a record came from, or None when it was typed or a live alert."""
+    if alert is None or not alert.source_app.startswith("doc."):
+        return None
+    return alert.fingerprint.rpartition(":")[0]
+
+
+def _close(one, other, one_ref=None, other_ref=None):
+    """Days between two records that could be one payment, or None."""
+    if (
+        one.amount_paise != other.amount_paise
+        or one.direction != other.direction
+        or one.event_time is None
+        or other.event_time is None
+        or types_rule_out(one.txn_type, other.txn_type)
+        or refs_rule_out(one_ref, other_ref)
+    ):
+        return None
+    gap = abs((_day(one.event_time) - _day(other.event_time)).days)
+    return gap if gap <= NEAR_DAYS else None
+
+
+def _document_twin(ledger, payload):
+    """A payment known only from an uploaded document that this one may repeat.
+
+    Payments that were typed or came as alerts are left alone: tea every day is
+    several payments, not one.
+    """
+    ref = getattr(payload, "ref_id", None)
+    found = []
+    for t in ledger.transactions:
+        if t.deleted_at or t.status not in ("success", "pending"):
+            continue
+        sources = _evidence(ledger, t)
+        if not sources or not all(
+            _document(ledger.alerts.get(e.capture_id)) for e in sources
+        ):
+            continue
+        gap = _close(payload, t, ref, t.ref_id)
+        if gap is not None:
+            found.append((gap, t))
+    return min(found, key=lambda pair: pair[0])[1] if found else None
+
+
+def _ask_open_draft(ledger, txn, document=None):
+    """A payment was just saved. If an open document row may be the same one, ask there.
+
+    Rows of one document are separate payments, so they never question each other.
+    """
+    found = []
+    for d in ledger.drafts:
+        alert = _alert_of(ledger, d)
+        source = _document(alert)
+        if (
+            d.status != "open"
+            or source is None
+            or source == document
+            or d.possible_duplicate_of
+            or d.reason not in ("low_confidence", "possible_duplicate")
+        ):
+            continue
+        gap = _close(d.proposed, txn, alert.ref_id, txn.ref_id)
+        if gap is not None:
+            found.append((gap, d))
+    if not found:
+        return
+    d = min(found, key=lambda pair: pair[0])[1]
+    d.reason = "possible_duplicate"
+    d.possible_duplicate_of = txn.id
+    if "same_or_new" not in d.missing:
+        d.missing.append("same_or_new")
+    d.version += 1
+
+
+def _review_manual(ledger, cid, payload, candidate, now):
+    missing = ["same_or_new"]
+    if not payload.merchant:
+        missing.append("merchant")
+    draft = Draft(
+        id=uuid4(),
+        version=1,
+        proposed=DraftProposal(
+            txn_type=payload.txn_type,
+            direction=payload.direction,
+            amount_paise=payload.amount_paise,
+            original_amount_minor=None,
+            original_currency=None,
+            account_last4=payload.account_last4,
+            merchant=payload.merchant,
+            category=payload.category,
+            essential=payload.essential,
+            event_time=payload.event_time,
+        ),
+        missing=missing,
+        reason="possible_duplicate",
+        possible_duplicate_of=candidate.id,
+        status="open",
+    )
+    ledger.drafts.append(draft)
+    ledger.draft_captures[draft.id] = cid
+    return _result(cid, "review", "needs_review", now, draft=draft)
+
+
 def capture(
     ledger: Ledger,
     payload: CaptureManual | CaptureNotification,
@@ -211,7 +324,12 @@ def capture(
         raise LedgerError()
     if isinstance(payload, CaptureManual):
         ledger.version += 1
-        return _record(ledger, capture_id, payload.model_dump(), now)
+        candidate = _document_twin(ledger, payload)
+        if candidate:
+            return _review_manual(ledger, capture_id, payload, candidate, now)
+        result = _record(ledger, capture_id, payload.model_dump(), now)
+        _ask_open_draft(ledger, result.transaction)
+        return result
     # Compare original phone times, even if we clamp the posting time below.
     repeated = False
     for old in ledger.alerts.values():
@@ -261,6 +379,9 @@ def capture(
             ledger.alerts[capture_id] = payload
             ledger.version += 1
         return _result(capture_id, "ignored", "not_a_payment", now)
+    if target is None and a.amount_paise is not None:
+        target = _document_twin(ledger, a)
+        reason = "possible_duplicate" if target else reason
     if a.amount_paise is None:
         reason = "foreign_currency"
     elif a.confidence < 0.9 or a.txn_type == "unknown":
@@ -294,6 +415,8 @@ def capture(
         "event_time": a.event_time,
     }
     result = _record(ledger, capture_id, fields, now, target, a)
+    if target is None:
+        _ask_open_draft(ledger, result.transaction)
     p = ledger.profile
     if (
         trusted_balance
@@ -371,5 +494,7 @@ def confirm(ledger, draft_id, version, body: DraftConfirm, now):
     result = _record(ledger, cid, body.final.model_dump(), now, target, a)
     draft.status = "confirmed"
     draft.version += 1
+    if target is None:
+        _ask_open_draft(ledger, result.transaction, _document(a))
     ledger.version += 1
     return result
