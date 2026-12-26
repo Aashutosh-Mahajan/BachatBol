@@ -37,7 +37,8 @@ class Api:
         app = create_app(self.settings)
         app.state.voice_processor = sarvam_voice(self.settings, transport=httpx.MockTransport(handle))
         # Its own address, so these uploads do not use up another test's hourly limit.
-        self.http = TestClient(app, client=(str(uuid4()), 1))
+        self.address = str(uuid4())
+        self.http = TestClient(app, client=(self.address, 1))
         self.auth = {"Authorization": "Bearer " + self.http.post("/demo/session").json()["token"]}
         granted = self.http.post(
             "/consents",
@@ -85,6 +86,33 @@ def environment(monkeypatch):
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "100000000")
     monkeypatch.setenv("VOICE_DAILY_CAP_PAISE", "100000000")
     monkeypatch.setenv("VOICE_PER_IP_PER_HOUR", "100000")
+
+
+def test_network_limit_precedes_voice_transport(monkeypatch):
+    from hashlib import sha256
+
+    first, second = Api(heard("chai 30")), Api(heard("chai 30"))
+    calls = []
+
+    def fake(settings, *, network):
+        def handle(request):
+            calls.append(network)
+            return heard("chai 30")(request)
+        return sarvam_voice(settings, network=network, transport=httpx.MockTransport(handle))
+
+    monkeypatch.setattr("api.voice.sarvam_voice", fake)
+    for client in (first, second):
+        client.http.app.state.voice_processor = None
+    # Leave exactly one clip for this network without relying on today's total.
+    with first.settings.connect() as db:
+        network = sha256(first.address.encode()).hexdigest()
+        db.execute("""INSERT INTO quota(scope,bucket,used)
+            VALUES (%s,date_trunc('day',now(),'Asia/Kolkata'),19999995)""",
+            ("voice:paise:daily:" + network,))
+    assert first.say().status_code == 202
+    assert first.say().status_code == 429
+    assert second.say().status_code == 202
+    assert len(set(calls)) == len(calls) == 2
 
 
 def test_two_spends_become_two_drafts_and_cost_uses_the_measured_length():

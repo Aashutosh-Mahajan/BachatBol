@@ -324,6 +324,7 @@ def _process_upload(
         global_cap_paise,
         scope="docs:paise",
         sub_cap_paise=docs_cap_paise,
+        network=ip_hash,
     )
     try:
         reservation = budget.reserve(est_cost_paise, purpose="document_ai")

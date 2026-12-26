@@ -11,6 +11,28 @@ from api.db import Settings, migrate
 from api.spend_cap import PostgresSpendCapStore, ScopedSpendCapStore, SpendCapExceededError
 
 
+@pytest.mark.parametrize("feature", ["voice", "docs"])
+def test_network_attempts_share_one_fifth(feature):
+    settings = Settings(os.environ["TEST_DATABASE_URL"])
+    migrate(settings)
+    day = datetime(2100, 1, 1, tzinfo=UTC) + timedelta(days=randrange(300_000))
+    scope = feature + ":" + uuid4().hex
+    calls = []
+
+    def call(network, amount):
+        budget = ScopedSpendCapStore(settings, 500, scope=scope, network=network,
+                                     sub_cap_paise=100, clock=lambda: day)
+        ticket = budget.reserve(amount, feature)
+        calls.append(network)
+        budget.release(ticket)
+
+    call("first", 20)
+    with pytest.raises(SpendCapExceededError):
+        call("first", 1)
+    call("second", 20)
+    assert calls == ["first", "second"]
+
+
 def test_voice_and_receipts_share_the_daily_total():
     settings = Settings(os.environ["TEST_DATABASE_URL"])
     migrate(settings)

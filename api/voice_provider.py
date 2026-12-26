@@ -70,17 +70,18 @@ def voice_cap_paise() -> int:
 class VoiceBudget(ScopedSpendCapStore):
     """The shared daily budget plus a smaller one for voice, so voice cannot use up spoken answers."""
 
-    def __init__(self, settings: Settings, daily_cap_paise: int = 0, *, clock=None):
+    def __init__(self, settings: Settings, daily_cap_paise: int = 0, *, clock=None, network=None):
         super().__init__(
             settings,
             daily_cap_paise,
             scope="voice:paise",
             sub_cap_paise=voice_cap_paise(),
             clock=clock,
+            network=network,
         )
 
 
-def sarvam_voice(settings: Settings, *, transport: Optional[httpx.BaseTransport] = None):
+def sarvam_voice(settings: Settings, *, network=None, transport: Optional[httpx.BaseTransport] = None):
     """Build the processor used by POST /captures/voice. Tests pass a fake transport."""
 
     def process(
@@ -92,7 +93,7 @@ def sarvam_voice(settings: Settings, *, transport: Optional[httpx.BaseTransport]
             timeout_s=float(os.getenv("SARVAM_STT_TIMEOUT_S", str(DEFAULT_TIMEOUT_S))),
             max_retries=0,
         )
-        budget = VoiceBudget(settings, cap_paise)
+        budget = VoiceBudget(settings, cap_paise, network=network)
         try:
             with SarvamClient(config, spend_cap=budget, transport=transport) as client:
                 # No language code: the hint is the screen's language, and people often speak
