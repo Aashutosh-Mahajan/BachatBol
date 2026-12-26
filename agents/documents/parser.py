@@ -621,6 +621,193 @@ def _row_direction_from_text(row: str) -> Optional[str]:
     return None
 
 
+# Statements that print a Dr/Cr mark and an amount but no running balance (often two columns to a page).
+_DRCR_HEAD = r"(?:dr\s*/\s*cr|cr\s*/\s*dr|debit\s*/\s*credit|credit\s*/\s*debit)"
+_AMT_HEAD = r"(?:amount|amt)"
+_AMOUNT_ONLY_HEADER_RE = re.compile(
+    rf"\bdate\b[^\d]{{0,80}}?(?:\b{_DRCR_HEAD}\b[^\d]{{0,20}}?\b{_AMT_HEAD}\b|\b{_AMT_HEAD}\b[^\d]{{0,20}}?\b{_DRCR_HEAD}\b)",
+    re.IGNORECASE,
+)
+_HEADER_WORDS_LINE_RE = re.compile(
+    rf"(?:[\s|.()]*(?:date|description|particulars|details|narration|{_DRCR_HEAD}|{_AMT_HEAD}|inr|rs|₹))+[\s|.()]*",
+    re.IGNORECASE,
+)
+# On these, Dr and Cr do not mean money leaving and entering the user's own account.
+_OTHER_ACCOUNT_RE = re.compile(
+    r"\b(?:minimum\s+(?:amount|payment)|(?:total|payment)\s+(?:amount\s+)?due|credit\s+limit|card\s+(?:number|no)|loan)\b",
+    re.IGNORECASE,
+)
+_SUMMARY_WORDS_RE = re.compile(r"\b(?:total|sub\s*total|summary|balance|forward|b/f|c/f)\b", re.IGNORECASE)
+_MARK = r"(?:dr|cr|debit|credit)"
+_GAP = r"[\s|.]*(?:₹|\brs\.?|\binr\b)?[\s|]*"
+_MONEY = r"\d{1,3}(?:,\d{2,3})+\.\d{2}|\d+\.\d{2}"
+_MARK_THEN_AMOUNT_RE = re.compile(rf"\b({_MARK})\b{_GAP}({_MONEY})(?![\d.,]|\s+[\d.,])", re.IGNORECASE)
+_AMOUNT_THEN_MARK_RE = re.compile(rf"(?<![\d.,\-])({_MONEY})[\s|]*({_MARK})\b", re.IGNORECASE)
+_ANY_DATE_RE = re.compile("|".join(f"(?:{r.pattern})" for r in (_DATE_ISO_RE, _DATE_MON_DMY_RE, _DATE_DMY_RE)), re.IGNORECASE)
+_LOOSE_DATE_RE = re.compile(
+    r"^\W*(?:\d{1,4}\s*[/\- ]\s*\d{1,2}\b(?!\.\d)|\d{1,4}\.\d{1,2}\.\d|\d{1,2}[\s\-]*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))",
+    re.IGNORECASE,
+)
+
+
+def _side_by_side(line: str) -> list[str]:
+    """Cut a line at each printed date. One part, or none, means the line holds a single entry."""
+    starts = [m.start() for m in _ANY_DATE_RE.finditer(line)]
+    if len(starts) < 2 or line[: starts[0]].strip(" |"):
+        return [line]
+    return [line[a:b].strip(" |") for a, b in zip(starts, [*starts[1:], len(line)])]
+
+
+def _unfold_columns(lines: list[str]) -> list[str]:
+    """Put a page read straight across two columns back in order: all of the left, then all of the right.
+
+    Only when every part has its own amount and balance, so a date plus a value date stays one entry.
+    """
+    out: list[str] = []
+    block: list[list[str]] = []
+
+    def flush() -> None:
+        width = max((len(parts) for parts in block), default=0)
+        for col in range(width):
+            out.extend(parts[col] for parts in block if len(parts) > col)
+        block.clear()
+
+    for ln in lines:
+        parts = _side_by_side(ln)
+        if len(parts) > 1 and all(len(_extract_statement_money_tokens(p)) >= 2 for p in parts):
+            block.append(parts)
+        elif block and len(parts) == 1 and _ANY_DATE_RE.match(ln) and len(_extract_statement_money_tokens(ln)) >= 2:
+            block.append(parts)  # The left column is longer than the right one.
+        else:
+            flush()
+            out.append(ln)
+    flush()
+    return out
+
+
+def _marked_amount(row: str) -> Optional[tuple[int, str]]:
+    """(paise, direction) only when the row has one date, one Dr/Cr mark and one amount beside it."""
+    if len(_ANY_DATE_RE.findall(row)) != 1 or _parse_date(row) is None:
+        return None
+    if _FOREIGN_SYMBOL_RE.search(row) or _SUMMARY_WORDS_RE.search(row) or _NON_COMPLETED_WORDS_RE.search(row):
+        return None
+    plain = _CREDIT_CARD_RE.sub(" card ", _ANY_DATE_RE.sub(" ", row))
+    marks = _DR_CR_TOKEN_RE.findall(plain)
+    if len(marks) != 1 or len(_DECIMAL_AMOUNT_RE.findall(plain)) != 1:
+        return None
+    m = _MARK_THEN_AMOUNT_RE.search(plain)
+    if m:
+        raw = m.group(2)
+    else:
+        m = _AMOUNT_THEN_MARK_RE.search(plain)
+        # "1 250.00 Dr" may be 1,250.00 with a lost comma.
+        if not m or re.search(r"[\d.,\-]\s*$", plain[: m.start()]):
+            return None
+        raw = m.group(1)
+    paise = _to_paise(raw)
+    if paise is None:
+        return None
+    direction = "debit" if marks[0].lower() in ("dr", "debit") else "credit"
+    # Words such as "refund" beside a Dr mark: the side is unclear.
+    said = _row_direction_from_text(_DR_CR_TOKEN_RE.sub(" ", plain))
+    if said is not None and said != direction:
+        return None
+    return paise, direction
+
+
+def _parse_marked_rows(lines: list[str], file_fingerprint: str) -> DocumentParseResult:
+    """Read entries that carry their own Dr/Cr mark. Nothing here proves an amount, so all go to Review."""
+    rows: list[str] = []
+    unclear = 0
+    open_row: Optional[str] = None  # A dated line still waiting for its amount.
+    totals: dict[str, int] = {}
+
+    def drop_open() -> None:
+        nonlocal open_row, unclear
+        if open_row is not None:
+            unclear += 1
+        open_row = None
+
+    for ln in lines:
+        label = "opening" if _OPENING_BAL_RE.search(ln) else "closing" if re.search(r"\bclosing\s+balance\b", ln, re.IGNORECASE) else None
+        if label:
+            drop_open()
+            toks = _extract_statement_money_tokens(ln)
+            if len(toks) == 1:
+                totals[label] = toks[0][0]
+            continue
+        if _HEADER_WORDS_LINE_RE.fullmatch(ln) or _AMOUNT_ONLY_HEADER_RE.search(ln) or _SKIP_STMT_LINE_RE.search(ln):
+            drop_open()
+            continue
+        dated = _ANY_DATE_RE.search(ln)
+        if dated and not ln[: dated.start()].strip(" |"):
+            if open_row is not None:
+                # Two dated lines in a row with no amount: what follows could belong to either.
+                drop_open()
+                unclear += 1
+                continue
+            parts = _side_by_side(ln)
+            if len(parts) > 1:
+                if all(_DECIMAL_AMOUNT_RE.search(p) for p in parts):
+                    rows.extend(parts)
+                else:
+                    unclear += len(parts)
+            elif _DECIMAL_AMOUNT_RE.search(ln):
+                rows.append(ln)
+            else:
+                open_row = ln
+        elif dated or _LOOSE_DATE_RE.match(ln) or _SUMMARY_WORDS_RE.search(ln):
+            drop_open()
+            unclear += bool(_DECIMAL_AMOUNT_RE.search(ln))
+        elif open_row is not None:
+            open_row = f"{open_row} {ln}"
+            if _DECIMAL_AMOUNT_RE.search(ln) and _DR_CR_TOKEN_RE.search(open_row):
+                rows.append(open_row)
+                open_row = None
+        elif _DECIMAL_AMOUNT_RE.search(ln):
+            unclear += 1
+    drop_open()
+
+    drafts: list[DocumentDraft] = []
+    for row in rows:
+        found = _marked_amount(row)
+        if found is None:
+            unclear += 1
+            continue
+        paise, direction = found
+        desc = _DECIMAL_AMOUNT_RE.sub(" ", _strip_metadata(row, strip_chq_ac=True))
+        desc = re.sub(r"\b(?:dr|cr|debit|upi|imps|neft|rtgs|rs|inr)\b\.?|₹", " ", desc, flags=re.IGNORECASE)
+        desc = re.sub(r"[\s|]+", " ", desc).strip(" -|/,")
+        merchant = desc[:60] or None
+        drafts.append(DocumentDraft(
+            amount_paise=paise,
+            direction=direction,  # type: ignore[arg-type]
+            merchant=merchant,
+            category=_infer_category(merchant or row),
+            ref_id=_extract_ref_id(row),
+            event_time=_parse_date(row),
+            confidence=0.7,
+            reason="statement_row_without_balance",
+            raw_line=row[:180],
+        ))
+
+    warnings = ["unproven_statement_row"] * unclear
+    if drafts:
+        warnings.append("no_running_balance")
+        if len(totals) == 2:
+            moved = sum(d.amount_paise if d.direction == "credit" else -d.amount_paise for d in drafts)
+            if totals["opening"] + moved != totals["closing"]:
+                warnings.append("closing_balance_mismatch")
+    return DocumentParseResult(
+        status="review" if warnings else "rejected",
+        kind="statement",
+        reason=warnings[0] if warnings else "no_transactions_found",
+        drafts=drafts,
+        file_fingerprint=file_fingerprint,
+        warnings=warnings,
+    )
+
+
 def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentParseResult:
     """Parse bank statement rows using columns or running-balance proof."""
     normalized = _normalize(text)
@@ -638,6 +825,14 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
         )
 
     raw_lines = [ln.strip() for ln in normalized.splitlines() if ln.strip()]
+    if (
+        _AMOUNT_ONLY_HEADER_RE.search(normalized)
+        and not _OTHER_ACCOUNT_RE.search(normalized)
+        # A balance column proves each amount, so such a statement keeps to the stricter reading below.
+        and not re.search(r"\bbalance\b", re.sub(r"(?i)\b(?:opening|closing)\s+balance\b", " ", normalized), re.IGNORECASE)
+    ):
+        return _parse_marked_rows(raw_lines, file_fingerprint)
+    raw_lines = _unfold_columns(raw_lines)
     has_dcb_columns = False
     credit_first_cols = False
     opening_balance: Optional[int] = None
@@ -648,7 +843,8 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
     for ln in raw_lines:
         if _STMT_COLUMNS_RE.search(ln):
             has_dcb_columns = True
-            credit_first_cols = bool(_STMT_CREDIT_FIRST_RE.search(ln))
+            # Only up to the first "Balance": a two-column page prints the same header twice on one line.
+            credit_first_cols = bool(_STMT_CREDIT_FIRST_RE.search(ln[: re.search(r"\bbalance\b", ln, re.IGNORECASE).end()]))
             continue
         if _OPENING_BAL_RE.search(ln):
             toks = _extract_statement_money_tokens(ln)

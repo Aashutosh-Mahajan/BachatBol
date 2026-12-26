@@ -30,7 +30,7 @@ the live site does not offer it.
 |---|---|---|
 | Spoken entry | Say a payment, check the draft, save it (Saaras) | 12 short computer-voice clips, all right |
 | Spoken setup | Say income, bills and goals to fill in the setup form (Dictate) | One English and one Hindi clip, both right |
-| Receipts and statements | Turn a photo or PDF into drafts for Review (Document AI) | 10 invented images and 3 statements. Every amount returned was right. A two-column statement gave no rows |
+| Receipts and statements | Turn a photo or PDF into drafts for Review (Document AI) | 10 invented images and 3 statements. Every amount returned was right. A two-column statement gave no rows in that test; a new reading for it has been tested with invented text only |
 | Coach | Answer a typed question using read-only figures, with optional advice (Prism, 105B, Token Factory) | One question for each model, all correct |
 
 ## Android

@@ -138,7 +138,7 @@ On 26 December these also passed: 903 Python tests (176 for the API and 727 for 
 - Spoken entry, spoken setup, receipts, statements and the coach are still off on the live site.
 - Screenshots of UPI payments are not read yet. The receipt and coach panels are in English and Hindi only.
 - The Android app does not read payment alerts yet. In the demo you send sample alerts by hand.
-- Statements printed in two columns are not read yet. Nothing wrong is added, but the payments are missed.
+- Statements printed in two columns: the new reading is tested with invented text only, not yet with the real Document AI. Rows that are not clear are left out, and the app does not yet say how many.
 - Voice has only been tested with computer voices.
 - The email accounts are for sample data only. Do not put real financial details in them.
 
