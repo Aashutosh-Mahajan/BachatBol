@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">BachatBol</string>
+    <string name="offline_title">No internet connection</string>
+    <string name="offline_text">BachatBol needs the internet to show your money. Check your connection and try again.</string>
+    <string name="server_title">BachatBol is not opening right now</string>
+    <string name="server_text">Something went wrong on our side. Please try again in a moment.</string>
+    <string name="try_again">Try again</string>
+</resources>

@@ -1,0 +1,8 @@
+<!-- The app's own chart: money left each day until payday. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="@color/pale" android:pathData="M31,34a5,5 0 0 1 10,0v40a5,5 0 0 1 -10,0z" />
+    <path android:fillColor="@color/pale" android:pathData="M43,42a5,5 0 0 1 10,0v32a5,5 0 0 1 -10,0z" />
+    <path android:fillColor="@color/pale" android:pathData="M55,50a5,5 0 0 1 10,0v24a5,5 0 0 1 -10,0z" />
+    <path android:fillColor="@color/coral" android:pathData="M67,60a5,5 0 0 1 10,0v14a5,5 0 0 1 -10,0z" />
+</vector>
