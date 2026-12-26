@@ -91,7 +91,7 @@ class RequestBoundary:
 
         headers = Headers(scope=scope)
         limit = JSON_LIMIT
-        if path in {"/captures/voice", "/captures/image", "/captures/statement"}:
+        if path in {"/captures/voice", "/captures/image", "/captures/statement", "/setup/voice"}:
             limit = 11 * 1024 * 1024
         length = headers.get("content-length", "0")
         if not length.isdecimal() or len(length) > 12 or int(length) > limit:
