@@ -17,6 +17,8 @@ from .session import Tenant, current_tenant
 IST = ZoneInfo("Asia/Kolkata")
 # Some statements show only days with payments, so a quiet first or last day is not a gap.
 QUIET_DAYS = 3
+# A longer span, or a day after the upload, means a date was misread.
+MAX_SPAN = timedelta(days=400)
 
 statements_router = APIRouter()
 
@@ -35,6 +37,8 @@ def covered(start: date, end: date, read: list[tuple[date, date, date]]) -> bool
     vouched = False
     for first, last, uploaded in sorted(read):
         if last < start or first > end:
+            continue
+        if last > uploaded or last - first > MAX_SPAN:
             continue
         if (first - due).days > QUIET_DAYS:
             return False

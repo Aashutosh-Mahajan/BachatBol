@@ -32,6 +32,9 @@ D = date
     # Two halves, in any order, and a hole in the middle.
     ([(D(2026, 11, 16), D(2026, 11, 30), D(2026, 12, 2)), (D(2026, 11, 1), D(2026, 11, 15), D(2026, 11, 16))], True),
     ([(D(2026, 11, 1), D(2026, 11, 9), D(2026, 11, 10)), (D(2026, 11, 20), D(2026, 11, 30), D(2026, 12, 2))], False),
+    # A misread year, too late or too early.
+    ([(D(2026, 11, 1), D(2062, 11, 30), D(2026, 12, 2))], False),
+    ([(D(2016, 11, 1), D(2026, 11, 30), D(2026, 12, 2))], False),
     # Another month never counts, however late it was uploaded.
     ([(D(2026, 10, 1), D(2026, 10, 31), D(2026, 12, 2))], False),
 ])
