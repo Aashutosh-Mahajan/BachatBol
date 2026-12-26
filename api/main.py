@@ -16,6 +16,7 @@ from .insight_routes import router as insight_router
 from .planned_routes import router as planned_router
 from .recovery import router as recovery_router
 from .routes import router
+from .voice import voice_router
 
 
 def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
@@ -71,6 +72,7 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
     app.include_router(planned_router)
     app.include_router(insight_router)
     app.include_router(agent_router)
+    app.include_router(voice_router)
     if configure:
         configure(app)
     # Mount last so web files never shadow registered endpoints.

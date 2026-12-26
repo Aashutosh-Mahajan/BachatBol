@@ -1,0 +1,3 @@
+# Optional pinned audio container decoder for non-WAV voice uploads.
+# WAV clips are verified natively via Python stdlib `wave`.
+av==14.2.0

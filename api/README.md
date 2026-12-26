@@ -73,6 +73,8 @@ GET and POST /forecast, GET /spending and GET /leaks only read and never call a 
 
 POST /agents/ask streams server-sent events. The account is read once at the start and no database connection is held while a model works. Nothing goes to Sarvam unless the person agreed to sarvam_text; this includes demos, because a visitor can type anything. AGENTS_PER_USER_PER_HOUR (default 20) and AGENTS_PER_IP_PER_HOUR (default 300) limit model use. After that, or when SARVAM_DAILY_CAP_PAISE is used up, code still answers and reduced_reason says why. Speech and agents share one daily cap.
 
+POST /captures/voice is off until VOICE_DAILY_CAP_PAISE is set. It is the part of SARVAM_DAILY_CAP_PAISE that voice may use, and it defaults to 0. While it is 0, or with no SARVAM_API_KEY, the answer is 503 and nothing is counted. VOICE_PER_USER_PER_HOUR (default 10) and VOICE_PER_IP_PER_HOUR (default 60) limit uploads. SARVAM_STT_TIMEOUT_S (default 12) is the time allowed for speech to text. The audio and the transcript are not stored or logged by this API. Sarvam keeps its own copy according to the retention period set in its Data policy, so set that before turning voice on.
+
 The question is not stored. The answer is, so the same Idempotency-Key returns it. If the visitor leaves, the step already running finishes and no further step starts. A repeated key gets 429 while its first request is still working.
 
 ## Private accounts
