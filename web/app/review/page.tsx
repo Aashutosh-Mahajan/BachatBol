@@ -147,6 +147,11 @@ function Review() {
         ) : null}
       </div>
       {drafts && drafts.length === 0 ? <div className="tile"><p className="q">{t(lang, "emptyReview")}</p></div> : null}
+      {process.env.NEXT_PUBLIC_STATEMENTS === "1" && drafts?.some(needsSameOrNew) && (
+        <p className="muted">{lang === "hi-IN"
+          ? "मिलते-जुलते भुगतान एक-एक कर जाँचें। एक ही भुगतान को दो बार न जोड़ें।"
+          : "Check possible matches one at a time so you don’t add a payment twice."}</p>
+      )}
       {drafts?.map((draft) => (
         <div className="tile pale review-tx" key={draft.id}>
           <strong>{draft.proposed.merchant ?? "—"}</strong>
