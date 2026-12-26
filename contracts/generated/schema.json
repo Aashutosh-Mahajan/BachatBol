@@ -793,6 +793,7 @@
           "enum": [
             "code",
             "sarvam-105b",
+            "deepseekv4.1-flash-1214",
             "sarvam-prism",
             "mayura:v1",
             "sarvam-translate:v1"

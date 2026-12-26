@@ -51,6 +51,12 @@ DEFAULT_TRANSLATE_PRICE_PAISE_PER_1K_CHARS = 200
 # = 1,000 paise input / 2,500 paise output per 1M tokens.
 DEFAULT_LLM_INPUT_PAISE_PER_1M = 1000
 DEFAULT_LLM_OUTPUT_PAISE_PER_1M = 2500
+# Token Factory backup planner (GET /v2/models, 25 Dec 2026):
+# deepseekv4.1-flash-1214 is ga, supports tools & reasoning_effort="none".
+# PAYG: Rs 14.00 input / Rs 55.00 output per 1M tokens (excl. GST).
+DEFAULT_BACKUP_PLANNER_MODEL = "deepseekv4.1-flash-1214"
+DEFAULT_BACKUP_LLM_INPUT_PAISE_PER_1M = 1400
+DEFAULT_BACKUP_LLM_OUTPUT_PAISE_PER_1M = 5500
 DEFAULT_LLM_ESTIMATED_COST_PAISE = 2
 DEFAULT_PRISM_ESTIMATED_COST_PAISE = 1
 # Saaras v4 PAYG is ~Rs 0.49/min (~Rs 30/hr); reserve conservatively at 50 paise/min.
@@ -128,6 +134,9 @@ class SarvamConfig:
     translate_price_paise_per_1k_chars: int = DEFAULT_TRANSLATE_PRICE_PAISE_PER_1K_CHARS
     llm_model: str = MODELS["llm"]
     llm_estimated_cost_paise: int = DEFAULT_LLM_ESTIMATED_COST_PAISE
+    backup_llm_model: str = DEFAULT_BACKUP_PLANNER_MODEL
+    backup_llm_input_paise_per_1m: int = DEFAULT_BACKUP_LLM_INPUT_PAISE_PER_1M
+    backup_llm_output_paise_per_1m: int = DEFAULT_BACKUP_LLM_OUTPUT_PAISE_PER_1M
     prism_model: str = MODELS["prism"]
     prism_estimated_cost_paise: int = DEFAULT_PRISM_ESTIMATED_COST_PAISE
     stt_model: str = DEFAULT_STT_MODEL
@@ -242,6 +251,9 @@ class SarvamClient:
         estimated_cost_paise: int,
         json_body: Optional[dict[str, Any]] = None,
         actual_cost_fn: Optional[Callable[[dict[str, Any]], Optional[int]]] = None,
+        max_retries: Optional[int] = None,
+        timeout_s: Optional[float] = None,
+        deadline_monotonic: Optional[float] = None,
         data: Optional[dict[str, str]] = None,
         files: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
@@ -250,8 +262,19 @@ class SarvamClient:
         if json_body is not None:
             headers["Content-Type"] = "application/json"
         last_error: Optional[SarvamError] = None
+        effective_retries = self.config.max_retries if max_retries is None else max(0, max_retries)
 
-        for attempt in range(self.config.max_retries + 1):
+        for attempt in range(effective_retries + 1):
+            req_kwargs: dict[str, Any] = {}
+            req_timeout = timeout_s
+            if deadline_monotonic is not None:
+                rem = deadline_monotonic - time.monotonic()
+                if rem <= 0:
+                    raise last_error or SarvamTimeoutError("Sarvam request deadline exceeded")
+                req_timeout = rem if req_timeout is None else min(req_timeout, rem)
+            if req_timeout is not None:
+                req_kwargs["timeout"] = req_timeout
+
             # Reserve BEFORE each outbound HTTP attempt leaves this process.
             reservation = self.spend_cap.reserve(estimated_cost_paise, purpose=purpose)
             try:
@@ -260,6 +283,7 @@ class SarvamClient:
                     path,
                     headers=headers,
                     json=json_body,
+                    **req_kwargs,
                     data=data,
                     files=files,
                 )
@@ -343,13 +367,15 @@ class SarvamClient:
                     request_id=req_id,
                 )
 
-            if attempt < self.config.max_retries:
+            if attempt < effective_retries:
                 delay = (
                     float(last_error.retry_after_s)
                     if last_error.retry_after_s is not None
                     else self.config.backoff_base_s * (2**attempt)
                 )
                 if delay > self.config.max_retry_wait_s:
+                    raise last_error
+                if deadline_monotonic is not None and time.monotonic() + delay >= deadline_monotonic:
                     raise last_error
                 self._sleep(delay)
 
@@ -545,12 +571,22 @@ class SarvamClient:
         max_tokens: int = 1024,
         reasoning_effort: str = "low",
         estimated_cost_paise: Optional[int] = None,
+        model: Optional[str] = None,
+        input_paise_per_1m: Optional[int] = None,
+        output_paise_per_1m: Optional[int] = None,
+        purpose: Optional[str] = None,
+        max_retries: Optional[int] = None,
+        timeout_s: Optional[float] = None,
+        deadline_monotonic: Optional[float] = None,
     ) -> dict[str, Any]:
-        """Call Sarvam 105B (`sarvam-105b`, POST /v2/chat/completions) with optional tools."""
+        """Call Sarvam chat completions (`POST /v2/chat/completions`) with optional tools."""
         if not messages:
             raise InvalidInputError("messages cannot be empty")
+        chosen_model = model or self.config.llm_model
+        in_rate = input_paise_per_1m if input_paise_per_1m is not None else DEFAULT_LLM_INPUT_PAISE_PER_1M
+        out_rate = output_paise_per_1m if output_paise_per_1m is not None else DEFAULT_LLM_OUTPUT_PAISE_PER_1M
         body: dict[str, Any] = {
-            "model": self.config.llm_model,
+            "model": chosen_model,
             "messages": messages,
             "max_tokens": max_tokens,
             "reasoning_effort": reasoning_effort,
@@ -558,7 +594,12 @@ class SarvamClient:
         if tools:
             body["tools"] = tools
         cost = (
-            estimate_llm_cost_paise(_estimate_prompt_tokens(messages, tools), max_tokens)
+            estimate_llm_cost_paise(
+                _estimate_prompt_tokens(messages, tools),
+                max_tokens,
+                input_paise_per_1m=in_rate,
+                output_paise_per_1m=out_rate,
+            )
             if estimated_cost_paise is None
             else estimated_cost_paise
         )
@@ -570,16 +611,24 @@ class SarvamClient:
             p_tok = usage.get("prompt_tokens")
             c_tok = usage.get("completion_tokens")
             if isinstance(p_tok, int) and isinstance(c_tok, int) and not isinstance(p_tok, bool) and not isinstance(c_tok, bool):
-                return estimate_llm_cost_paise(p_tok, c_tok)
+                return estimate_llm_cost_paise(
+                    p_tok,
+                    c_tok,
+                    input_paise_per_1m=in_rate,
+                    output_paise_per_1m=out_rate,
+                )
             return None
 
         return self._request_json(
             "POST",
             "/v2/chat/completions",
             json_body=body,
-            purpose="sarvam_105b",
+            purpose=purpose or ("sarvam_105b" if chosen_model == self.config.llm_model else chosen_model),
             estimated_cost_paise=cost,
             actual_cost_fn=_usage_cost,
+            max_retries=max_retries,
+            timeout_s=timeout_s,
+            deadline_monotonic=deadline_monotonic,
         )
 
     def decide_systemone(

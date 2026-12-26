@@ -809,7 +809,7 @@ export interface AgentStep {
   type: "step";
   seq: number;
   agent: "planner" | "forecaster" | "leak_detective" | "buy_advisor" | "coach" | "checker";
-  engine: "code" | "sarvam-105b" | "sarvam-prism" | "mayura:v1" | "sarvam-translate:v1";
+  engine: "code" | "sarvam-105b" | "deepseekv4.1-flash-1214" | "sarvam-prism" | "mayura:v1" | "sarvam-translate:v1";
   status: "started" | "done" | "failed" | "skipped";
   did_text: string;
   ms: number | null;
