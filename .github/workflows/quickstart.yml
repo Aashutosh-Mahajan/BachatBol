@@ -1,0 +1,32 @@
+name: Quick start
+# Follows the "Run it" and "Check it" steps in README.md from a clean copy.
+on:
+  push:
+    branches: [main, "docs/**", "release/**"]
+permissions:
+  contents: read
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run it
+        run: |
+          export DB_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          export APP_PASSWORD="$(openssl rand -hex 24)"
+          docker compose -f docker-compose.yml -f api/integration.yml up --build -d --wait
+          curl -fsS http://127.0.0.1:8000 | grep -q BachatBol
+      - name: Check it
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r contracts/requirements.txt
+          .venv/bin/python evals/e2e/run_e2e.py --base-url http://127.0.0.1:8000
+      - name: First calls from docs/api.md
+        run: |
+          awk '/^## First calls/{s=1} s&&/^```$/{exit} f{print} s&&/^```bash$/{f=1}' docs/api.md > /tmp/first-calls.sh
+          test -s /tmp/first-calls.sh
+          bash -euo pipefail /tmp/first-calls.sh

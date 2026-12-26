@@ -90,7 +90,10 @@ _MULT_MAP: dict[str, int] = {
     "crore": 10_000_000, "crores": 10_000_000, "करोड़": 10_000_000, "करोड": 10_000_000,
 }
 
-_FOREIGN_OR_SIGN_BEFORE_RE = re.compile(r"(?:[\$€£\-]|\b(?:usd|eur|gbp|dollars?|euros?|pounds?)\s*)$", re.IGNORECASE)
+_FOREIGN_OR_SIGN_BEFORE_RE = re.compile(
+    r"(?:[\$€£\-]|\b(?:usd|eur|gbp|dollars?|euros?|pounds?|minus|negative)\s*|(?:माइनस|ऋणात्मक)\s*)$",
+    re.IGNORECASE,
+)
 _NON_PRICE_BEFORE_RE = re.compile(
     r"\b(?:iphone|ipad|pixel|galaxy|oneplus|redmi|mi|note|series|model|version|size|room|bus|sector|platform)"
     r"(?:\s+[A-Za-z]{1,8}){0,2}\s*$",
