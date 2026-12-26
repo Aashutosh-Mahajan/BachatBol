@@ -59,7 +59,7 @@ _REF_ID_RE = re.compile(
     r"(?:upi\s*ref(?:erence)?(?:\s*no\.?)?|utr|txn\s*id|transaction\s*id|ref(?:\s*no\.?)?)\s*[:#\-]?\s*([A-Za-z0-9]{6,32})",
     re.IGNORECASE,
 )
-_UPI_SLASH_REF_RE = re.compile(r"\b(?:upi|imps|neft|rtgs)/(\d{6,32})(?:/|\b)", re.IGNORECASE)
+_UPI_SLASH_REF_RE = re.compile(r"\b(?:upi|imps|neft|rtgs)/(?:(?:dr|cr|p2a|p2m|p2p)/)?(\d{6,32})(?:/|\b)", re.IGNORECASE)
 _CHQ_AC_ID_RE = re.compile(
     r"\b(?:chq|cheque|check|invoice|inv|order|account|acct?|a/c|shop\s+no\.?|bill\s+no\.?|no\.?)\s*[:#\-]?\s*[A-Za-z0-9]*\d[A-Za-z0-9]*\b",
     re.IGNORECASE,
@@ -620,6 +620,27 @@ def _extract_statement_money_tokens(row: str) -> list[tuple[int, int, int, Optio
     return tokens
 
 
+# "Period: 01/11/2026 to 30/11/2026" names the statement's days. It is not a payment.
+_PERIOD_LINE_RE = re.compile(
+    rf"(?:{_DATE_ISO_RE.pattern}|{_DATE_MON_DMY_RE.pattern}|{_DATE_DMY_RE.pattern})\s*(?:to|till|until|-|–|से)\s*"
+    rf"(?:{_DATE_ISO_RE.pattern}|{_DATE_MON_DMY_RE.pattern}|{_DATE_DMY_RE.pattern})",
+    re.IGNORECASE,
+)
+# UPI/DR/<reference>/NAME/BANK/note
+_UPI_NAME_RE = re.compile(r"\b(?:upi|imps)/(?:(?:dr|cr|p2a|p2m|p2p)/)?\d{6,32}/([^/|]*[^\W\d_][^/|]*)/", re.IGNORECASE)
+
+
+def _statement_name(row: str, description: str) -> Optional[str]:
+    """The shop or person in a row, without bank codes and reference columns."""
+    upi = _UPI_NAME_RE.search(row)
+    if upi:
+        name = upi.group(1)
+    else:
+        cells = [c.strip() for c in description.split("|")]
+        name = " | ".join(c for c in cells if c and not re.fullmatch(r"(?=.*\d)[A-Za-z0-9]{6,}", c)) or description
+    return re.sub(r"\s+", " ", name).strip(" -|/,")[:60] or None
+
+
 def _row_direction_from_text(row: str) -> Optional[str]:
     without_card = _CREDIT_CARD_RE.sub(" ", row)
     has_cr = bool(_CREDIT_WORDS_RE.search(without_card))
@@ -868,6 +889,8 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
             continue
         if _SKIP_STMT_LINE_RE.search(ln):
             continue
+        if _PERIOD_LINE_RE.search(ln) and not _extract_statement_money_tokens(ln):
+            continue
         if _parse_date(ln) is not None:
             merged_rows.append(ln)
         elif merged_rows and not _extract_statement_money_tokens(merged_rows[-1]):
@@ -940,13 +963,13 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
             desc = _DECIMAL_AMOUNT_RE.sub(" ", desc)
             desc = re.sub(r"\b(?:dr|cr|debit|credit|upi|imps|neft|rtgs)\b", " ", desc, flags=re.IGNORECASE)
             desc = re.sub(r"\s+", " ", desc).strip(" -|/,")
-            merchant = desc[:60] if desc else None
+            merchant = _statement_name(row, desc)
 
             out_drafts.append(DocumentDraft(
                 amount_paise=amount_paise,
                 direction=direction,  # type: ignore[arg-type]
                 merchant=merchant,
-                category=_infer_category(merchant or row),
+                category=_infer_category(desc or row),
                 ref_id=ref_id,
                 event_time=event_date,
                 confidence=confidence,
