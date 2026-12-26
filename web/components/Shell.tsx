@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { t, type Lang } from "@/lib/copy";
 import { LANG_HTML, LANG_NATIVE, LANGS, fontHref, isBeta } from "@/lib/langs";
 import {
@@ -23,18 +23,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [lang, setLangState] = useState<Lang>("en-IN");
-  const [langReady, setLangReady] = useState(false);
   const [offline, setOffline] = useState(false);
   const [demo, setDemo] = useState(false);
   const [canReturn, setCanReturn] = useState(false);
   const [showBills, setShowBills] = useState(true);
 
   useEffect(watchOtherTabs, []);
-
-  useLayoutEffect(() => {
-    setLangState(getLang());
-    setLangReady(true);
-  }, []);
 
   useEffect(() => {
     setLangState(getLang());
@@ -88,14 +82,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const inside = pathname !== "/";
   const current = (href: string) => (pathname === href ? "page" : undefined);
-
-  if (!langReady) {
-    return (
-      <div className="app">
-        <p className="muted">{t("en-IN", "loading")}</p>
-      </div>
-    );
-  }
 
   return (
     <div className="app">
@@ -186,8 +172,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export function useLang(): Lang {
-  const [lang, setLangState] = useState<Lang>(() => (typeof window === "undefined" ? "en-IN" : getLang()));
-  useLayoutEffect(() => {
+  const [lang, setLangState] = useState<Lang>("en-IN");
+  useEffect(() => {
     const sync = () => setLangState(getLang());
     sync();
     window.addEventListener("bachatbol:lang", sync);
