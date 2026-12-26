@@ -17,6 +17,7 @@ from .login import router as login_router
 from .planned_routes import router as planned_router
 from .recovery import router as recovery_router
 from .documents import documents_router
+from .documents_provider import sarvam_document_provider
 from .routes import router
 from .voice import voice_router
 
@@ -62,6 +63,14 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
             expose_headers=["X-Request-ID", "Retry-After"],
         )
     app.state.settings = settings
+    if (
+        os.getenv("SARVAM_API_KEY")
+        and int(os.getenv("SARVAM_DAILY_CAP_PAISE", "0")) > 0
+        and int(os.getenv("DOCUMENTS_DAILY_CAP_PAISE", "0")) > 0
+    ):
+        app.state.document_provider = sarvam_document_provider()
+    else:
+        app.state.document_provider = None
     app.include_router(recovery_router)
     app.include_router(login_router)
 

@@ -105,6 +105,7 @@ def build() -> dict[str, object]:
             "pages": 1,
             "locked": False,
             "tag": "blurred",
+            "score_mode": "review_or_exact",
             "expected_http": 202,
             "expected_items": [{"amount_paise": 31500, "date": "2026-12-18", "direction": "debit"}],
             "fake_ocr": (
@@ -215,6 +216,8 @@ def build() -> dict[str, object]:
             "pages": 1,
             "locked": False,
             "tag": "tax_mismatch",
+            "score_mode": "review_or_exact",
+            "must_be_review": True,
             "expected_http": 202,
             "expected_items": [{"amount_paise": 39000, "date": "2026-12-22", "direction": "debit"}],
             "fake_ocr": (
@@ -236,6 +239,17 @@ def build() -> dict[str, object]:
     statements: list[dict[str, object]] = []
     for fid, rel, pages, rpp, seed, locked, tag in stmt_specs:
         rows = _statement_rows(pages * rpp, seed=seed, start_day=date(2026, 12, 1))
+        # At Rs 20 daily cap, api/fair-limits 8b6c4db enforces 1/5 per network = 400p = 8 pages max.
+        # So stmt_04 (9 pages = 450p) is expected to return HTTP 422 without calling Document AI.
+        expected_http = 422 if fid == "stmt_04_nine_pages" else 202
+        expected_items = (
+            []
+            if expected_http == 422
+            else [
+                {"amount_paise": int(r["amount_paise"]), "date": str(r["date"]), "direction": str(r["direction"])}
+                for r in rows
+            ]
+        )
         statements.append({
             "id": fid,
             "path": rel,
@@ -245,11 +259,8 @@ def build() -> dict[str, object]:
             "pages": pages,
             "locked": locked,
             "tag": tag,
-            "expected_http": 202,
-            "expected_items": [
-                {"amount_paise": int(r["amount_paise"]), "date": str(r["date"]), "direction": str(r["direction"])}
-                for r in rows
-            ],
+            "expected_http": expected_http,
+            "expected_items": expected_items,
             "fake_ocr": _statement_fake_ocr(rows),
         })
 
@@ -269,7 +280,9 @@ def build() -> dict[str, object]:
         "fake_ocr": "",
     })
 
-    # Two-column statement PDF (no running Balance column -> parser safely returns 1 blank Review draft, zero guesses)
+    # Two-column statement PDF: list all 12 true dated entries in expected.json.
+    # Scored with review_or_exact: every entry shown must be right or marked for review;
+    # missing rows are reported openly, never hidden.
     two_col_rows = _statement_rows(12, seed=606, start_day=date(2026, 12, 10))
     statements.append({
         "id": "stmt_06_two_column",
@@ -280,8 +293,12 @@ def build() -> dict[str, object]:
         "pages": 1,
         "locked": False,
         "tag": "two_column",
+        "score_mode": "review_or_exact",
         "expected_http": 202,
-        "expected_items": [{"amount_paise": None, "date": None, "direction": "debit"}],
+        "expected_items": [
+            {"amount_paise": int(r["amount_paise"]), "date": str(r["date"]), "direction": str(r["direction"])}
+            for r in two_col_rows
+        ],
         "fake_ocr": _two_col_fake_ocr(two_col_rows),
     })
 
