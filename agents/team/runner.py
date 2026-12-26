@@ -13,7 +13,7 @@ import inspect
 import json
 import re
 import time
-from typing import Any, Iterator, Optional, get_args
+from typing import Any, Callable, Iterator, Optional, Union, get_args
 from uuid import UUID, uuid4
 
 from agents.graph.templates import render_sentence
@@ -157,8 +157,18 @@ def _usable_coach_content(response: dict[str, Any]) -> Optional[str]:
     return _extract_chat_content(response)
 
 
-def _sarvam_text_consented(consent_flags: Optional[dict[str, bool]]) -> bool:
-    return bool((consent_flags or {}).get("sarvam_text", False))
+ConsentSource = Optional[Union[dict[str, bool], Callable[[], bool]]]
+
+
+def _sarvam_text_consented(consent_flags: ConsentSource) -> bool:
+    if consent_flags is None:
+        return False
+    if callable(consent_flags):
+        try:
+            return bool(consent_flags())
+        except Exception:
+            return False
+    return bool(consent_flags.get("sarvam_text", False))
 
 
 def _coach_chat_completion(sarvam: Any, messages: list[dict[str, Any]]) -> dict[str, Any]:
@@ -267,7 +277,7 @@ def run_agent_team(
     language: Language,
     backend: TeamBackend,
     sarvam: Optional[SarvamClient] = None,
-    consent_flags: Optional[dict[str, bool]] = None,
+    consent_flags: ConsentSource = None,
     answer_id: Optional[UUID] = None,
 ) -> Iterator[AgentStep | AgentAnswer]:
     """Stream real AgentStep events followed by exactly one AgentAnswer."""
@@ -348,21 +358,28 @@ def run_agent_team(
         safe_q = wrap_untrusted_data(question)
         s_p, t0_p = started("planner", "sarvam-prism", "Routing question intent")
         yield s_p
-        try:
-            probs = sarvam.decide(
-                safe_q,
-                PRISM_ROUTES,
-                instructions="Select which financial helper best answers this question.",
-            )
-            matches = [name for name, score in probs.items()
-                       if name in ROUTE_TOOLS and not isinstance(score, bool) and 0.55 <= score <= 1]
-            if len(matches) == 1:
-                prism_route = matches[0]
-            description = "Routed question intent" if prism_route else "Question type unclear"
-            yield ended("planner", "sarvam-prism", "done", description, t0_p)
-        except Exception as exc:
-            reduced_reason = _map_sarvam_error(exc)
-            yield ended("planner", "sarvam-prism", "failed", "Intent routing unavailable", t0_p)
+        if not _sarvam_text_consented(consent_flags):
+            reduced_reason = "CONSENT_REQUIRED"
+            yield ended("planner", "sarvam-prism", "skipped", "Intent routing skipped without consent", t0_p)
+        else:
+            try:
+                probs = sarvam.decide(
+                    safe_q,
+                    PRISM_ROUTES,
+                    instructions="Select which financial helper best answers this question.",
+                )
+                matches = [name for name, score in probs.items()
+                           if name in ROUTE_TOOLS and not isinstance(score, bool) and 0.55 <= score <= 1]
+                if len(matches) == 1:
+                    prism_route = matches[0]
+                description = "Routed question intent" if prism_route else "Question type unclear"
+                yield ended("planner", "sarvam-prism", "done", description, t0_p)
+            except Exception as exc:
+                reduced_reason = _map_sarvam_error(exc)
+                yield ended("planner", "sarvam-prism", "failed", "Intent routing unavailable", t0_p)
+
+        if reduced_reason is None and not _sarvam_text_consented(consent_flags):
+            reduced_reason = "CONSENT_REQUIRED"
 
         if reduced_reason is None:
             # An uncertain classification leaves the planner all read-only options.
@@ -382,52 +399,61 @@ def run_agent_team(
             planner_deadline = planner_start_t + PLANNER_DEADLINE_S
             s_l, t0_l = started("planner", "sarvam-105b", "Planning read-only tool calls")
             yield s_l
-            try:
-                resp = sarvam.chat_completion(
-                    planner_msgs,
-                    tools=schemas,
-                    deadline_monotonic=planner_deadline,
-                )
-                planned_tools = [(name, args) for name, args in _parse_tool_calls(resp) if name in allowed]
-                if planned_tools:
-                    yield ended("planner", "sarvam-105b", "done", "Planned read-only tool calls", t0_l)
-                else:
-                    yield ended("planner", "sarvam-105b", "failed", "No matching tool calls", t0_l)
-            except Exception as exc:
-                primary_err = _map_sarvam_error(exc)
-                yield ended("planner", "sarvam-105b", "failed", "Tool planning unavailable", t0_l)
-                remaining_s = planner_deadline - time.monotonic()
-                if (
-                    backup_model is not None
-                    and primary_err != "SPEND_CAP_REACHED"
-                    and remaining_s >= MIN_BACKUP_BUDGET_S
-                ):
-                    s_b, t0_b = started("planner", backup_model, "Planning read-only tool calls with backup model")
-                    yield s_b
-                    try:
-                        b_resp = sarvam.chat_completion(
-                            planner_msgs,
-                            tools=schemas,
-                            model=backup_model,
-                            max_tokens=BACKUP_PLANNER_MAX_TOKENS,
-                            reasoning_effort="none",
-                            input_paise_per_1m=sarvam.config.backup_llm_input_paise_per_1m,
-                            output_paise_per_1m=sarvam.config.backup_llm_output_paise_per_1m,
-                            purpose=backup_model,
-                            max_retries=0,
-                            timeout_s=remaining_s,
-                            deadline_monotonic=planner_deadline,
-                        )
-                        planned_tools = [(name, args) for name, args in _parse_tool_calls(b_resp) if name in allowed]
-                        if planned_tools:
-                            yield ended("planner", backup_model, "done", "Planned read-only tool calls", t0_b)
+            if not _sarvam_text_consented(consent_flags):
+                reduced_reason = "CONSENT_REQUIRED"
+                yield ended("planner", "sarvam-105b", "skipped", "Tool planning skipped without consent", t0_l)
+            else:
+                try:
+                    resp = sarvam.chat_completion(
+                        planner_msgs,
+                        tools=schemas,
+                        deadline_monotonic=planner_deadline,
+                    )
+                    planned_tools = [(name, args) for name, args in _parse_tool_calls(resp) if name in allowed]
+                    if planned_tools:
+                        yield ended("planner", "sarvam-105b", "done", "Planned read-only tool calls", t0_l)
+                    else:
+                        yield ended("planner", "sarvam-105b", "failed", "No matching tool calls", t0_l)
+                except Exception as exc:
+                    primary_err = _map_sarvam_error(exc)
+                    yield ended("planner", "sarvam-105b", "failed", "Tool planning unavailable", t0_l)
+                    remaining_s = planner_deadline - time.monotonic()
+                    if (
+                        backup_model is not None
+                        and primary_err != "SPEND_CAP_REACHED"
+                        and remaining_s >= MIN_BACKUP_BUDGET_S
+                        and _sarvam_text_consented(consent_flags)
+                    ):
+                        s_b, t0_b = started("planner", backup_model, "Planning read-only tool calls with backup model")
+                        yield s_b
+                        if not _sarvam_text_consented(consent_flags):
+                            reduced_reason = "CONSENT_REQUIRED"
+                            yield ended("planner", backup_model, "skipped", "Backup planning skipped without consent", t0_b)
                         else:
-                            yield ended("planner", backup_model, "failed", "No matching tool calls", t0_b)
-                    except Exception as b_exc:
-                        reduced_reason = _map_sarvam_error(b_exc)
-                        yield ended("planner", backup_model, "failed", "Backup tool planning unavailable", t0_b)
-                else:
-                    reduced_reason = primary_err
+                            try:
+                                b_resp = sarvam.chat_completion(
+                                    planner_msgs,
+                                    tools=schemas,
+                                    model=backup_model,
+                                    max_tokens=BACKUP_PLANNER_MAX_TOKENS,
+                                    reasoning_effort="none",
+                                    input_paise_per_1m=sarvam.config.backup_llm_input_paise_per_1m,
+                                    output_paise_per_1m=sarvam.config.backup_llm_output_paise_per_1m,
+                                    purpose=backup_model,
+                                    max_retries=0,
+                                    timeout_s=remaining_s,
+                                    deadline_monotonic=planner_deadline,
+                                )
+                                planned_tools = [(name, args) for name, args in _parse_tool_calls(b_resp) if name in allowed]
+                                if planned_tools:
+                                    yield ended("planner", backup_model, "done", "Planned read-only tool calls", t0_b)
+                                else:
+                                    yield ended("planner", backup_model, "failed", "No matching tool calls", t0_b)
+                            except Exception as b_exc:
+                                reduced_reason = _map_sarvam_error(b_exc)
+                                yield ended("planner", backup_model, "failed", "Backup tool planning unavailable", t0_b)
+                    else:
+                        reduced_reason = primary_err if _sarvam_text_consented(consent_flags) else "CONSENT_REQUIRED"
 
         if not planned_tools:
             local, local_start = started("planner", "code", "Selecting read-only tools locally")
@@ -438,6 +464,7 @@ def run_agent_team(
                 planned_tools = _keyword_fallback_tools(question, language)
         else:
             # Preserve matching arguments only. Code extracts every price from the question.
+            allowed = ROUTE_TOOLS[prism_route]
             by_name = dict(planned_tools)
             if "check_affordability" in allowed:
                 by_name.setdefault("check_affordability", {"item": render_sentence("spoken_item", language)})

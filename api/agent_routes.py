@@ -179,7 +179,26 @@ def _forget(settings, owner, answer_id):
         )
 
 
-def _events(settings, owner, answer_id, body, backend, client, reason):
+def _saved_text_consent(settings, owner):
+    """Read sarvam_text consent for this user. A failed read counts as no consent."""
+
+    def check():
+        try:
+            with settings.connect() as db:
+                set_owner(db, owner)
+                row = db.execute(
+                    """SELECT EXISTS(SELECT 1 FROM consents WHERE user_id=%s
+                    AND purpose='sarvam_text' AND revoked_at IS NULL)""",
+                    (owner,),
+                ).fetchone()
+                return bool(row and row[0])
+        except Exception:
+            return False
+
+    return check
+
+
+def _events(settings, owner, answer_id, body, backend, client, reason, consent_check):
     saved = False
     try:
         for event in run_agent_team(
@@ -188,7 +207,7 @@ def _events(settings, owner, answer_id, body, backend, client, reason):
             language=body.language,
             backend=backend,
             sarvam=client,
-            consent_flags={"sarvam_text": reason != "CONSENT_REQUIRED"},
+            consent_flags=consent_check,
             answer_id=answer_id,
         ):
             if event.type == "answer":
@@ -236,17 +255,21 @@ def ask(request: Request, t: Session, key: Key, body: m.AgentAskRequest):
         return StreamingResponse(
             iter([format_sse(answer)]), media_type="text/event-stream", headers=HEADERS
         )
-    consented = t.db.execute(
-        """SELECT EXISTS(SELECT 1 FROM consents WHERE user_id=%s
-        AND purpose='sarvam_text' AND revoked_at IS NULL)""",
-        (t.user_id,),
-    ).fetchone()[0]
+    consent_check = _saved_text_consent(request.app.state.settings, t.user_id)
+    consented = consent_check()
     backend = LedgerBackend(
         services.Ledger.model_validate(Store(t).load()), datetime.now(UTC)
     )
     client, reason = _model_client(request, t, consented)
     events = _events(
-        request.app.state.settings, t.user_id, answer_id, body, backend, client, reason
+        request.app.state.settings,
+        t.user_id,
+        answer_id,
+        body,
+        backend,
+        client,
+        reason,
+        consent_check,
     )
     return StreamingResponse(
         _stream(request, events), media_type="text/event-stream", headers=HEADERS
