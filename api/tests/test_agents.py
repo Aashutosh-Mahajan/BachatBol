@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 import api.agent_routes as routes
 import api.speech as speech
 from agents.sarvam import SpendCapExceededError
+from agents.sarvam.client import SarvamConfig
 from api.db import Settings, set_owner
 from api.main import create_app
 from contracts import models as m
@@ -28,6 +29,7 @@ class FakeSarvam:
     tools = None
 
     def __init__(self, spend_cap=None):
+        self.config = SarvamConfig()
         self.closed = False
 
     def __enter__(self):
@@ -47,11 +49,16 @@ class FakeSarvam:
 
     def decide(self, text, routes, instructions=None):
         self._call("prism", text)
-        return {"safe_to_spend": 0.9}
+        intents = {"get_safe_to_spend": "safe_to_spend", "check_affordability": "affordability",
+                   "get_forecast": "forecast", "get_leaks": "leaks"}
+        selected = intents[FakeSarvam.tools[0][0]]
+        assert selected in routes and set(routes) == set(intents.values()) | {"multi"}
+        return {selected: 0.9}
 
-    def chat_completion(self, messages, tools=None, max_tokens=None):
+    def chat_completion(self, messages, *, tools=None, max_tokens=None, deadline_monotonic=None):
         self._call("105b", messages)
         if tools:
+            assert {t["function"]["name"] for t in tools} == {n for n, _ in FakeSarvam.tools}
             return {
                 "choices": [
                     {
