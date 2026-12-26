@@ -307,7 +307,7 @@ def _auth_and_consent(client: Any) -> dict[str, str]:
         r = client.post(
             "/consents",
             headers={**headers, "Idempotency-Key": str(uuid4())},
-            json={"purpose": purpose, "granted": True},
+            json={"purpose": purpose, "granted": True, "policy_version": "1", "language": "en-IN"},
         )
         r.raise_for_status()
     return headers

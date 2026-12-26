@@ -262,7 +262,7 @@ def main() -> int:
             client.post(
                 "/consents",
                 headers={**headers_base, "Idempotency-Key": str(uuid4())},
-                json={"purpose": "sarvam_voice", "granted": True},
+                json={"purpose": "sarvam_voice", "granted": True, "policy_version": "1", "language": "en-IN"},
             ).raise_for_status()
 
         for line in lines:
