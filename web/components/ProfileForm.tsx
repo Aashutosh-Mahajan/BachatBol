@@ -1,36 +1,43 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { parseRupeesToPaise, todayIstDate } from "@/lib/amount";
 import { t, type Lang } from "@/lib/copy";
 import type { Profile } from "@/lib/contracts";
 import { toIstIso } from "@/lib/format";
-
-function paiseToRupees(paise: number | null): string {
-  if (paise == null) return "";
-  return paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2);
-}
+import { amountField, type SpokenSetup } from "@/lib/spokenSetup";
 
 export function ProfileForm({
   lang,
   initial,
+  spokenIncome = null,
   submitLabel,
   onSave,
 }: {
   lang: Lang;
   initial: Profile;
+  /** Heard in a recording. It fills the fields, and the person ticks the box again. */
+  spokenIncome?: SpokenSetup["income"];
   submitLabel: string;
   onSave: (profile: Profile) => Promise<void>;
 }) {
-  const [balance, setBalance] = useState(paiseToRupees(initial.balance_paise));
+  const [balance, setBalance] = useState(amountField(initial.balance_paise));
   const [incomeDate, setIncomeDate] = useState(initial.next_income_date ?? "");
-  const [income, setIncome] = useState(paiseToRupees(initial.next_income_paise));
-  const [essentials, setEssentials] = useState(paiseToRupees(initial.daily_essentials_paise));
+  const [income, setIncome] = useState(amountField(initial.next_income_paise));
+  const [essentials, setEssentials] = useState(amountField(initial.daily_essentials_paise));
   const [confirmIncome, setConfirmIncome] = useState(initial.income_confirmed);
   const [confirmFresh, setConfirmFresh] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hadBalance = initial.balance_paise != null && Boolean(initial.balance_as_of);
+
+  useEffect(() => {
+    if (!spokenIncome) return;
+    // What was not heard keeps what is already typed.
+    if (spokenIncome.next_income_date) setIncomeDate(spokenIncome.next_income_date);
+    if (spokenIncome.next_income_paise != null) setIncome(amountField(spokenIncome.next_income_paise));
+    setConfirmIncome(false);
+  }, [spokenIncome]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
