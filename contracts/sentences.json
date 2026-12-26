@@ -1135,6 +1135,22 @@
       "pa-IN": "ਲੈਪਟਾਪ",
       "od-IN": "ଲାପଟପ୍"
     },
+    "error_statement_pages": {
+      "fields": {
+        "pages": "text",
+        "max_pages": "text"
+      },
+      "en-IN": "This statement has {pages} pages. We can read up to {max_pages}. Please upload a shorter one or add the payments yourself.",
+      "hi-IN": "इस स्टेटमेंट में {pages} पन्ने हैं। हम अधिकतम {max_pages} पन्ने पढ़ सकते हैं। कृपया छोटा स्टेटमेंट अपलोड करें या भुगतान की जानकारी खुद भरें।"
+    },
+    "error_statement_over": {
+      "fields": {
+        "pages_over": "text",
+        "max_pages": "text"
+      },
+      "en-IN": "This statement has more than {pages_over} pages. We can read up to {max_pages}. Please upload a shorter one or add the payments yourself.",
+      "hi-IN": "इस स्टेटमेंट में {pages_over} से ज़्यादा पन्ने हैं। हम अधिकतम {max_pages} पन्ने पढ़ सकते हैं। कृपया छोटा स्टेटमेंट अपलोड करें या भुगतान की जानकारी खुद भरें।"
+    },
     "error_validation": {
       "fields": {},
       "en-IN": "Invalid request",
