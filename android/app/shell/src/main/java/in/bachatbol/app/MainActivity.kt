@@ -201,9 +201,10 @@ class MainActivity : AppCompatActivity() {
                     fileChooserLauncher.launch(intent)
                     true
                 } catch (_: Exception) {
+                    // Already answered the callback with null; returning true stops WebView from answering it twice.
                     filePathCallback?.onReceiveValue(null)
                     filePathCallback = null
-                    false
+                    true
                 }
             }
         }
