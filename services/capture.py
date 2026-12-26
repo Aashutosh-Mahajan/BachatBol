@@ -251,10 +251,11 @@ def _document_twin(ledger, payload):
     return min(found, key=lambda pair: pair[0])[1] if found else None
 
 
-def _ask_open_draft(ledger, txn, document=None):
+def _ask_open_draft(ledger, txn, document=None, together=()):
     """A payment was just saved. If an open document row may be the same one, ask there.
 
     Rows of one document are separate payments, so they never question each other.
+    Neither do drafts the person saves together.
     """
     found = []
     for d in ledger.drafts:
@@ -264,6 +265,7 @@ def _ask_open_draft(ledger, txn, document=None):
             d.status != "open"
             or source is None
             or source == document
+            or d.id in together
             or d.possible_duplicate_of
             or d.reason not in ("low_confidence", "possible_duplicate")
         ):
@@ -470,7 +472,7 @@ def reject(ledger, draft_id, version, now):
     ledger.version += 1
 
 
-def confirm(ledger, draft_id, version, body: DraftConfirm, now):
+def confirm(ledger, draft_id, version, body: DraftConfirm, now, together=()):
     draft = _open(ledger, draft_id, version)
     cid = ledger.draft_captures[draft_id]
     a = ledger.alerts.get(cid)
@@ -495,6 +497,6 @@ def confirm(ledger, draft_id, version, body: DraftConfirm, now):
     draft.status = "confirmed"
     draft.version += 1
     if target is None:
-        _ask_open_draft(ledger, result.transaction, _document(a))
+        _ask_open_draft(ledger, result.transaction, _document(a), together)
     ledger.version += 1
     return result

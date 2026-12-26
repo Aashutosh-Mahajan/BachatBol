@@ -210,3 +210,11 @@ def test_money_in_is_named() -> None:
         "02/12/2026 REFUND AMAZON Cr 100.00 21,100.00\n"
     ).drafts
     assert [d.txn_type for d in drafts] == ["income", "refund"]
+
+
+def test_a_shop_called_self_is_spending() -> None:
+    drafts = parse_statement_text(
+        "Opening Balance 1,000.00\n01/12/2026 UPI to Self Service Cafe Dr 300.00 700.00\n"
+        "02/12/2026 UPI to Self Dr 100.00 600.00\n03/12/2026 Self Transfer Dr 100.00 500.00\n"
+    ).drafts
+    assert [d.txn_type for d in drafts] == ["spend", "self_transfer", "self_transfer"]

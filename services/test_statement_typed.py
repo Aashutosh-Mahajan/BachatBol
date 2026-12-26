@@ -4,8 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from contracts.models import CaptureNotification, Draft, DraftConfirm, DraftProposal
-from services import LedgerError, capture, confirm
+from contracts.models import CaptureNotification, Draft, DraftConfirm, DraftProposal, DraftRef
+from services import LedgerError, capture, confirm, confirm_many
 from services.test_services import DAY, NOW, alert, book, manual
 
 
@@ -128,3 +128,12 @@ def test_stale_answer_is_refused():
     with pytest.raises(LedgerError):
         answer(ledger, old)
     assert len(ledger.transactions) == 1
+
+
+def test_two_statements_saved_together():
+    ledger = book()
+    drafts = [row(ledger, when=NOW - n * DAY, file="a" if n > 5 else "b") for n in range(1, 11)]
+    outside = row(ledger, when=NOW - DAY, file="c")
+    confirm_many(ledger, [DraftRef(id=d.id, version=1) for d in drafts], NOW)
+    assert len(ledger.transactions) == 10
+    assert outside.reason == "possible_duplicate"

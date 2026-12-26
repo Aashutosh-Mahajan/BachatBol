@@ -34,4 +34,7 @@ def confirm_many(ledger, refs, now):
             **p.model_dump(exclude={"original_amount_minor", "original_currency"})
         )
         ready.append((ref, DraftConfirm(final=final, merge_into=None)))
-    return [confirm(ledger, ref.id, ref.version, body, now) for ref, body in ready]
+    together = {ref.id for ref in refs}
+    return [
+        confirm(ledger, ref.id, ref.version, body, now, together) for ref, body in ready
+    ]

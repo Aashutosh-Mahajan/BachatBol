@@ -20,6 +20,7 @@ from services.same_payment import (
     shops_fit,
     types_differ,
     types_rule_out,
+    words,
 )
 
 from .models import DocumentDraft, DocumentParseResult
@@ -996,7 +997,7 @@ def _statement_txn_type(direction: Optional[str], merchant: Optional[str], raw: 
     text = f"{merchant or ''} {raw}".lower()
     if direction == "debit" and re.search(r"\b(atm|cash withdrawal|nfs cash|atw)\b", text):
         return "atm"
-    if re.search(r"\b(self[\s-]?transfer|own account|to self)\b", text):
+    if re.search(r"\b(self[\s-]?transfer|own account)\b", text) or words(merchant) == {"self"}:
         return "self_transfer"
     if re.search(r"\b(card bill|credit card payment|cc payment)\b", text):
         return "card_bill"
