@@ -616,6 +616,9 @@ def _infer_merchant(segment: str) -> Optional[str]:
     words: list[str] = []
     for w in cleaned.split():
         wl = w.lower()
+        if wl in {"bharwaya", "bharvaya", "rahenge", "hai", "keemat", "kimat",
+                  "भरवाया", "रहेंगे", "है", "कीमत", "क़ीमत", "क़ीमत"}:
+            continue
         if (
             wl in _NOISE_WORDS
             or wl in _UNIT_WORDS
