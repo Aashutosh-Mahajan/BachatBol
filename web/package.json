@@ -31,7 +31,8 @@
     "test:assist": "node --experimental-strip-types scripts/assist.test.mjs",
     "test:spending-undo": "node scripts/spending-undo.test.mjs",
     "test:final-fixes": "node --experimental-strip-types scripts/final-fixes.test.mjs",
-    "test:first-paint": "node scripts/first-paint.test.mjs"
+    "test:first-paint": "node scripts/first-paint.test.mjs",
+    "test:offline": "node scripts/offline.test.mjs"
   },
   "dependencies": {
     "next": "15.5.9",

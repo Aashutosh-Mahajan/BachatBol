@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BachatBol</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: #1b1c1e;
+        color: #f6f7f9;
+        font: 400 18px/1.4 system-ui, sans-serif;
+        padding: 24px;
+      }
+      main { width: min(420px, 100%); }
+      h1 { font-size: 28px; margin: 0 0 16px; }
+      p { margin: 0 0 12px; }
+      .hi { color: #dae2ee; }
+      button {
+        margin-top: 16px;
+        min-height: 48px;
+        padding: 12px 18px;
+        border: 0;
+        border-radius: 999px;
+        background: #f6f7f9;
+        color: #17181a;
+        font: inherit;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>BachatBol</h1>
+      <p>You are offline. Your numbers will show when you are back.</p>
+      <p class="hi" lang="hi">आप ऑफ़लाइन हैं। इंटरनेट लौटते ही आपका हिसाब दिखेगा।</p>
+      <button type="button" onclick="location.reload()">Try again / फिर कोशिश करें</button>
+    </main>
+  </body>
+</html>
