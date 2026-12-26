@@ -125,6 +125,10 @@ def test_accounts():
                 "INSERT INTO agent_answers(id,user_id,key,request_hash) VALUES (gen_random_uuid(),%s,gen_random_uuid(),'')",
                 (owner,),
             )
+            db.execute(
+                "INSERT INTO logins(email,user_id) VALUES (gen_random_uuid()::text,%s)",
+                (owner,),
+            )
             tables = db.execute(
                 "SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='user_id'"
             ).fetchall()

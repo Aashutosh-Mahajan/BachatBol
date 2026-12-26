@@ -14,6 +14,9 @@
     "RecoveryCode": {
       "$ref": "#/$defs/RecoveryCode"
     },
+    "LoginRequest": {
+      "$ref": "#/$defs/LoginRequest"
+    },
     "Profile": {
       "$ref": "#/$defs/Profile"
     },
@@ -3008,6 +3011,31 @@
         "amount_paise"
       ],
       "title": "Line",
+      "type": "object"
+    },
+    "LoginRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "maxLength": 254,
+          "minLength": 3,
+          "title": "Email",
+          "type": "string"
+        },
+        "password": {
+          "format": "password",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Password",
+          "type": "string",
+          "writeOnly": true
+        }
+      },
+      "required": [
+        "email",
+        "password"
+      ],
+      "title": "LoginRequest",
       "type": "object"
     },
     "Profile": {

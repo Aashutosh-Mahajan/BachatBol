@@ -13,6 +13,7 @@ from .db import Settings, migrate
 from .errors import register_errors
 from .hosting import origins
 from .insight_routes import router as insight_router
+from .login import router as login_router
 from .planned_routes import router as planned_router
 from .recovery import router as recovery_router
 from .documents import documents_router
@@ -62,6 +63,7 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
         )
     app.state.settings = settings
     app.include_router(recovery_router)
+    app.include_router(login_router)
 
     @app.get("/health")
     def health():
