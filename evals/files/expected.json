@@ -1,0 +1,1277 @@
+{
+  "note": "Invented fixtures only. Zero real people, shops, accounts, or bank logos.",
+  "cost_model": {
+    "source": "api/documents.py:DOC_ESTIMATED_COST_PAISE_PER_PAGE",
+    "paise_per_page": 50,
+    "billable_pages": 32
+  },
+  "files": [
+    {
+      "id": "rcpt_01_clear_grocery",
+      "path": "receipts/01_clear_grocery.png",
+      "endpoint": "/captures/image",
+      "kind": "receipt",
+      "mime_type": "image/png",
+      "pages": 1,
+      "locked": false,
+      "tag": "clear",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 44625,
+          "date": "2026-12-20",
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "NIMBUS MART (INVENTED)\nDate: 2026-12-20\nWhole Wheat Flour Rs 180.00\nCooking Oil 1L Rs 160.00\nGreen Peas 500g Rs 85.00\nSubtotal Rs 425.00\nGST 5% Rs 21.25\nGrand Total Rs 446.25\nPaid via UPI Ref 635412009182"
+    },
+    {
+      "id": "rcpt_02_clear_pharmacy",
+      "path": "receipts/02_clear_pharmacy.png",
+      "endpoint": "/captures/image",
+      "kind": "receipt",
+      "mime_type": "image/png",
+      "pages": 1,
+      "locked": false,
+      "tag": "clear",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 28000,
+          "date": "2026-12-21",
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "ASTRA MEDICOS (INVENTED)\nDate: 2026-12-21\nSubtotal Rs 250.00\nGST 12% Rs 30.00\nGrand Total Rs 280.00\nPayment Mode: UPI"
+    },
+    {
+      "id": "rcpt_03_clear_cafe_gst",
+      "path": "receipts/03_clear_cafe_gst.png",
+      "endpoint": "/captures/image",
+      "kind": "receipt",
+      "mime_type": "image/png",
+      "pages": 1,
+      "locked": false,
+      "tag": "clear",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 33600,
+          "date": "2026-12-22",
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "COPPER KETTLE CAFE (INVENTED)\nDate: 2026-12-22\nSubtotal Rs 320.00\nCGST 2.5% Rs 8.00\nSGST 2.5% Rs 8.00\nGrand Total Rs 336.00"
+    },
+    {
+      "id": "rcpt_04_blurred_diner",
+      "path": "receipts/04_blurred_diner.png",
+      "endpoint": "/captures/image",
+      "kind": "receipt",
+      "mime_type": "image/png",
+      "pages": 1,
+      "locked": false,
+      "tag": "blurred",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 31500,
+          "date": "2026-12-18",
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "ORBIT TIFFIN HOUSE (INVENTED)\nDate: 2026-12-18\nSubtotal Rs 300.00\nGST 5% Rs 15.00\nGrand Total Rs 315.00"
+    },
+    {
+      "id": "rcpt_05_tilted_electronics",
+      "path": "receipts/05_tilted_electronics.png",
+      "endpoint": "/captures/image",
+      "kind": "receipt",
+      "mime_type": "image/png",
+      "pages": 1,
+      "locked": false,
+      "tag": "tilted",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 70800,
+          "date": "2026-12-19",
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "PIXEL SPARES (INVENTED)\nDate: 2026-12-19\nSubtotal Rs 600.00\nGST 18% Rs 108.00\nGrand Total Rs 708.00"
+    },
+    {
+      "id": "rcpt_06_hindi_kirana",
+      "path": "receipts/06_hindi_kirana.png",
+      "endpoint": "/captures/image",
+      "kind": "receipt",
+      "mime_type": "image/png",
+      "pages": 1,
+      "locked": false,
+      "tag": "hindi",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 35000,
+          "date": "2026-12-23",
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "काल्पनिक किराना स्टोर\nतारीख: 2026-12-23\nचावल 2 किलो ₹120.00\nदाल 1 किलो ₹145.00\nचाय पत्ती ₹85.00\nTotal ₹350.00\nभुगतान: UPI"
+    },
+    {
+      "id": "rcpt_07_long_supermarket",
+      "path": "receipts/07_long_supermarket.png",
+      "endpoint": "/captures/image",
+      "kind": "receipt",
+      "mime_type": "image/png",
+      "pages": 1,
+      "locked": false,
+      "tag": "long",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 175350,
+          "date": "2026-12-24",
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "MEADOW BAZAAR (INVENTED)\nDate: 2026-12-24\nSubtotal Rs 1670.00\nGST 5% Rs 83.50\nGrand Total Rs 1753.50\nPaid via UPI"
+    },
+    {
+      "id": "rcpt_08_not_a_receipt_landscape",
+      "path": "receipts/08_not_a_receipt_landscape.png",
+      "endpoint": "/captures/image",
+      "kind": "receipt",
+      "mime_type": "image/png",
+      "pages": 1,
+      "locked": false,
+      "tag": "not_a_receipt",
+      "expected_http": 202,
+      "expected_items": [],
+      "fake_ocr": ""
+    },
+    {
+      "id": "rcpt_09_not_a_receipt_note",
+      "path": "receipts/09_not_a_receipt_note.png",
+      "endpoint": "/captures/image",
+      "kind": "receipt",
+      "mime_type": "image/png",
+      "pages": 1,
+      "locked": false,
+      "tag": "not_a_receipt",
+      "expected_http": 202,
+      "expected_items": [],
+      "fake_ocr": "WEEKEND CHECKLIST\nClean balcony planters\nReturn library novel\nCall cousin on Sunday"
+    },
+    {
+      "id": "rcpt_10_tax_mismatch",
+      "path": "receipts/10_tax_mismatch.png",
+      "endpoint": "/captures/image",
+      "kind": "receipt",
+      "mime_type": "image/png",
+      "pages": 1,
+      "locked": false,
+      "tag": "tax_mismatch",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 39000,
+          "date": "2026-12-22",
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "COMET BOOKS (INVENTED)\nDate: 2026-12-22\nSubtotal Rs 300.00\nGST 10% Rs 30.00\nGrand Total Rs 390.00"
+    },
+    {
+      "id": "stmt_01_one_page",
+      "path": "statements/01_one_page.pdf",
+      "endpoint": "/captures/statement",
+      "kind": "statement",
+      "mime_type": "application/pdf",
+      "pages": 1,
+      "locked": false,
+      "tag": "one_page",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 45000,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 12300,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 45300,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 43400,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 39600,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 57700,
+          "date": "2026-12-02",
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "Date Description Debit Credit Balance\n2026-12-01 Opening Balance 25000.00\n2026-12-01 UPI/630000101000/Kestrel Mart Dr 450.00 24550.00\n2026-12-01 UPI/630000101001/Helios Bakery Dr 123.00 24427.00\n2026-12-01 UPI/630000101002/Metro Transit Card Dr 453.00 23974.00\n2026-12-02 UPI/630000101003/Cloudleaf Books Dr 434.00 23540.00\n2026-12-02 UPI/630000101004/Riverbend Cafe Dr 396.00 23144.00\n2026-12-02 UPI/630000101005/Sample Utility Co Dr 577.00 22567.00"
+    },
+    {
+      "id": "stmt_02_three_pages",
+      "path": "statements/02_three_pages.pdf",
+      "endpoint": "/captures/statement",
+      "kind": "statement",
+      "mime_type": "application/pdf",
+      "pages": 3,
+      "locked": false,
+      "tag": "three_pages",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 45000,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 27100,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 40700,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 46700,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 21900,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 96300,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1209500,
+          "date": "2026-12-03",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 38000,
+          "date": "2026-12-03",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 25300,
+          "date": "2026-12-03",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 20000,
+          "date": "2026-12-04",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 39000,
+          "date": "2026-12-04",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 49400,
+          "date": "2026-12-04",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 11300,
+          "date": "2026-12-05",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 130400,
+          "date": "2026-12-05",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 711300,
+          "date": "2026-12-05",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 27500,
+          "date": "2026-12-06",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 82700,
+          "date": "2026-12-06",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 26600,
+          "date": "2026-12-06",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 44200,
+          "date": "2026-12-07",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 32400,
+          "date": "2026-12-07",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 35300,
+          "date": "2026-12-07",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 130600,
+          "date": "2026-12-08",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 999200,
+          "date": "2026-12-08",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 20400,
+          "date": "2026-12-08",
+          "direction": "credit"
+        }
+      ],
+      "fake_ocr": "Date Description Debit Credit Balance\n2026-12-01 Opening Balance 25000.00\n2026-12-01 UPI/630000202000/Kestrel Mart Dr 450.00 24550.00\n2026-12-01 UPI/630000202001/Helios Bakery Dr 271.00 24279.00\n2026-12-01 UPI/630000202002/Metro Transit Card Dr 407.00 23872.00\n2026-12-02 UPI/630000202003/Cloudleaf Books Dr 467.00 23405.00\n2026-12-02 UPI/630000202004/Riverbend Cafe Dr 219.00 23186.00\n2026-12-02 UPI/630000202005/Sample Utility Co Dr 963.00 22223.00\n2026-12-03 UPI/630000202006/Demo Payroll Ltd Cr 12095.00 34318.00\n2026-12-03 UPI/630000202007/Pinecrest Refund Cr 380.00 34698.00\n2026-12-03 UPI/630000202008/Kestrel Mart Dr 253.00 34445.00\n2026-12-04 UPI/630000202009/Helios Bakery Dr 200.00 34245.00\n2026-12-04 UPI/630000202010/Metro Transit Card Dr 390.00 33855.00\n2026-12-04 UPI/630000202011/Cloudleaf Books Dr 494.00 33361.00\n2026-12-05 UPI/630000202012/Riverbend Cafe Dr 113.00 33248.00\n2026-12-05 UPI/630000202013/Sample Utility Co Dr 1304.00 31944.00\n2026-12-05 UPI/630000202014/Demo Payroll Ltd Cr 7113.00 39057.00\n2026-12-06 UPI/630000202015/Pinecrest Refund Cr 275.00 39332.00\n2026-12-06 UPI/630000202016/Kestrel Mart Dr 827.00 38505.00\n2026-12-06 UPI/630000202017/Helios Bakery Dr 266.00 38239.00\n2026-12-07 UPI/630000202018/Metro Transit Card Dr 442.00 37797.00\n2026-12-07 UPI/630000202019/Cloudleaf Books Dr 324.00 37473.00\n2026-12-07 UPI/630000202020/Riverbend Cafe Dr 353.00 37120.00\n2026-12-08 UPI/630000202021/Sample Utility Co Dr 1306.00 35814.00\n2026-12-08 UPI/630000202022/Demo Payroll Ltd Cr 9992.00 45806.00\n2026-12-08 UPI/630000202023/Pinecrest Refund Cr 204.00 46010.00"
+    },
+    {
+      "id": "stmt_03_eight_pages",
+      "path": "statements/03_eight_pages.pdf",
+      "endpoint": "/captures/statement",
+      "kind": "statement",
+      "mime_type": "application/pdf",
+      "pages": 8,
+      "locked": false,
+      "tag": "eight_pages",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 45000,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 13800,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 22700,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 25900,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 25900,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 149400,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 665300,
+          "date": "2026-12-03",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 38800,
+          "date": "2026-12-03",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 79900,
+          "date": "2026-12-03",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 31800,
+          "date": "2026-12-04",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 48100,
+          "date": "2026-12-04",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 74100,
+          "date": "2026-12-04",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 14700,
+          "date": "2026-12-05",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 112200,
+          "date": "2026-12-05",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1054200,
+          "date": "2026-12-05",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 14100,
+          "date": "2026-12-06",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 33900,
+          "date": "2026-12-06",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 28700,
+          "date": "2026-12-06",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 35600,
+          "date": "2026-12-07",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 28900,
+          "date": "2026-12-07",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 41300,
+          "date": "2026-12-07",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 120900,
+          "date": "2026-12-08",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1468900,
+          "date": "2026-12-08",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 12200,
+          "date": "2026-12-08",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 72100,
+          "date": "2026-12-09",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 15100,
+          "date": "2026-12-09",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 12500,
+          "date": "2026-12-09",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 34900,
+          "date": "2026-12-10",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 23100,
+          "date": "2026-12-10",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 133500,
+          "date": "2026-12-10",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 655800,
+          "date": "2026-12-11",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 22200,
+          "date": "2026-12-11",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 45200,
+          "date": "2026-12-11",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 25300,
+          "date": "2026-12-12",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 29200,
+          "date": "2026-12-12",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 72000,
+          "date": "2026-12-12",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 16000,
+          "date": "2026-12-13",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 110100,
+          "date": "2026-12-13",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1367300,
+          "date": "2026-12-13",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 28400,
+          "date": "2026-12-14",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 86800,
+          "date": "2026-12-14",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 14100,
+          "date": "2026-12-14",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 11300,
+          "date": "2026-12-15",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 37700,
+          "date": "2026-12-15",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 27000,
+          "date": "2026-12-15",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 78400,
+          "date": "2026-12-16",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1325300,
+          "date": "2026-12-16",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 35000,
+          "date": "2026-12-16",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 27400,
+          "date": "2026-12-17",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 27000,
+          "date": "2026-12-17",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 42300,
+          "date": "2026-12-17",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 30900,
+          "date": "2026-12-18",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 26700,
+          "date": "2026-12-18",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 81800,
+          "date": "2026-12-18",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1418200,
+          "date": "2026-12-19",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 20000,
+          "date": "2026-12-19",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 40800,
+          "date": "2026-12-19",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 21800,
+          "date": "2026-12-20",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 16100,
+          "date": "2026-12-20",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 31800,
+          "date": "2026-12-20",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 33600,
+          "date": "2026-12-21",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 55000,
+          "date": "2026-12-21",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 838200,
+          "date": "2026-12-21",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 27400,
+          "date": "2026-12-22",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 39700,
+          "date": "2026-12-22",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 29400,
+          "date": "2026-12-22",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 14700,
+          "date": "2026-12-23",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 66100,
+          "date": "2026-12-23",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 37200,
+          "date": "2026-12-23",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 45500,
+          "date": "2026-12-24",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 611800,
+          "date": "2026-12-24",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 33200,
+          "date": "2026-12-24",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 35600,
+          "date": "2026-12-25",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 11500,
+          "date": "2026-12-25",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 26400,
+          "date": "2026-12-25",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 32400,
+          "date": "2026-12-26",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 10700,
+          "date": "2026-12-26",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 179600,
+          "date": "2026-12-26",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1160800,
+          "date": "2026-12-27",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 12200,
+          "date": "2026-12-27",
+          "direction": "credit"
+        }
+      ],
+      "fake_ocr": "Date Description Debit Credit Balance\n2026-12-01 Opening Balance 25000.00\n2026-12-01 UPI/630000303000/Kestrel Mart Dr 450.00 24550.00\n2026-12-01 UPI/630000303001/Helios Bakery Dr 138.00 24412.00\n2026-12-01 UPI/630000303002/Metro Transit Card Dr 227.00 24185.00\n2026-12-02 UPI/630000303003/Cloudleaf Books Dr 259.00 23926.00\n2026-12-02 UPI/630000303004/Riverbend Cafe Dr 259.00 23667.00\n2026-12-02 UPI/630000303005/Sample Utility Co Dr 1494.00 22173.00\n2026-12-03 UPI/630000303006/Demo Payroll Ltd Cr 6653.00 28826.00\n2026-12-03 UPI/630000303007/Pinecrest Refund Cr 388.00 29214.00\n2026-12-03 UPI/630000303008/Kestrel Mart Dr 799.00 28415.00\n2026-12-04 UPI/630000303009/Helios Bakery Dr 318.00 28097.00\n2026-12-04 UPI/630000303010/Metro Transit Card Dr 481.00 27616.00\n2026-12-04 UPI/630000303011/Cloudleaf Books Dr 741.00 26875.00\n2026-12-05 UPI/630000303012/Riverbend Cafe Dr 147.00 26728.00\n2026-12-05 UPI/630000303013/Sample Utility Co Dr 1122.00 25606.00\n2026-12-05 UPI/630000303014/Demo Payroll Ltd Cr 10542.00 36148.00\n2026-12-06 UPI/630000303015/Pinecrest Refund Cr 141.00 36289.00\n2026-12-06 UPI/630000303016/Kestrel Mart Dr 339.00 35950.00\n2026-12-06 UPI/630000303017/Helios Bakery Dr 287.00 35663.00\n2026-12-07 UPI/630000303018/Metro Transit Card Dr 356.00 35307.00\n2026-12-07 UPI/630000303019/Cloudleaf Books Dr 289.00 35018.00\n2026-12-07 UPI/630000303020/Riverbend Cafe Dr 413.00 34605.00\n2026-12-08 UPI/630000303021/Sample Utility Co Dr 1209.00 33396.00\n2026-12-08 UPI/630000303022/Demo Payroll Ltd Cr 14689.00 48085.00\n2026-12-08 UPI/630000303023/Pinecrest Refund Cr 122.00 48207.00\n2026-12-09 UPI/630000303024/Kestrel Mart Dr 721.00 47486.00\n2026-12-09 UPI/630000303025/Helios Bakery Dr 151.00 47335.00\n2026-12-09 UPI/630000303026/Metro Transit Card Dr 125.00 47210.00\n2026-12-10 UPI/630000303027/Cloudleaf Books Dr 349.00 46861.00\n2026-12-10 UPI/630000303028/Riverbend Cafe Dr 231.00 46630.00\n2026-12-10 UPI/630000303029/Sample Utility Co Dr 1335.00 45295.00\n2026-12-11 UPI/630000303030/Demo Payroll Ltd Cr 6558.00 51853.00\n2026-12-11 UPI/630000303031/Pinecrest Refund Cr 222.00 52075.00\n2026-12-11 UPI/630000303032/Kestrel Mart Dr 452.00 51623.00\n2026-12-12 UPI/630000303033/Helios Bakery Dr 253.00 51370.00\n2026-12-12 UPI/630000303034/Metro Transit Card Dr 292.00 51078.00\n2026-12-12 UPI/630000303035/Cloudleaf Books Dr 720.00 50358.00\n2026-12-13 UPI/630000303036/Riverbend Cafe Dr 160.00 50198.00\n2026-12-13 UPI/630000303037/Sample Utility Co Dr 1101.00 49097.00\n2026-12-13 UPI/630000303038/Demo Payroll Ltd Cr 13673.00 62770.00\n2026-12-14 UPI/630000303039/Pinecrest Refund Cr 284.00 63054.00\n2026-12-14 UPI/630000303040/Kestrel Mart Dr 868.00 62186.00\n2026-12-14 UPI/630000303041/Helios Bakery Dr 141.00 62045.00\n2026-12-15 UPI/630000303042/Metro Transit Card Dr 113.00 61932.00\n2026-12-15 UPI/630000303043/Cloudleaf Books Dr 377.00 61555.00\n2026-12-15 UPI/630000303044/Riverbend Cafe Dr 270.00 61285.00\n2026-12-16 UPI/630000303045/Sample Utility Co Dr 784.00 60501.00\n2026-12-16 UPI/630000303046/Demo Payroll Ltd Cr 13253.00 73754.00\n2026-12-16 UPI/630000303047/Pinecrest Refund Cr 350.00 74104.00\n2026-12-17 UPI/630000303048/Kestrel Mart Dr 274.00 73830.00\n2026-12-17 UPI/630000303049/Helios Bakery Dr 270.00 73560.00\n2026-12-17 UPI/630000303050/Metro Transit Card Dr 423.00 73137.00\n2026-12-18 UPI/630000303051/Cloudleaf Books Dr 309.00 72828.00\n2026-12-18 UPI/630000303052/Riverbend Cafe Dr 267.00 72561.00\n2026-12-18 UPI/630000303053/Sample Utility Co Dr 818.00 71743.00\n2026-12-19 UPI/630000303054/Demo Payroll Ltd Cr 14182.00 85925.00\n2026-12-19 UPI/630000303055/Pinecrest Refund Cr 200.00 86125.00\n2026-12-19 UPI/630000303056/Kestrel Mart Dr 408.00 85717.00\n2026-12-20 UPI/630000303057/Helios Bakery Dr 218.00 85499.00\n2026-12-20 UPI/630000303058/Metro Transit Card Dr 161.00 85338.00\n2026-12-20 UPI/630000303059/Cloudleaf Books Dr 318.00 85020.00\n2026-12-21 UPI/630000303060/Riverbend Cafe Dr 336.00 84684.00\n2026-12-21 UPI/630000303061/Sample Utility Co Dr 550.00 84134.00\n2026-12-21 UPI/630000303062/Demo Payroll Ltd Cr 8382.00 92516.00\n2026-12-22 UPI/630000303063/Pinecrest Refund Cr 274.00 92790.00\n2026-12-22 UPI/630000303064/Kestrel Mart Dr 397.00 92393.00\n2026-12-22 UPI/630000303065/Helios Bakery Dr 294.00 92099.00\n2026-12-23 UPI/630000303066/Metro Transit Card Dr 147.00 91952.00\n2026-12-23 UPI/630000303067/Cloudleaf Books Dr 661.00 91291.00\n2026-12-23 UPI/630000303068/Riverbend Cafe Dr 372.00 90919.00\n2026-12-24 UPI/630000303069/Sample Utility Co Dr 455.00 90464.00\n2026-12-24 UPI/630000303070/Demo Payroll Ltd Cr 6118.00 96582.00\n2026-12-24 UPI/630000303071/Pinecrest Refund Cr 332.00 96914.00\n2026-12-25 UPI/630000303072/Kestrel Mart Dr 356.00 96558.00\n2026-12-25 UPI/630000303073/Helios Bakery Dr 115.00 96443.00\n2026-12-25 UPI/630000303074/Metro Transit Card Dr 264.00 96179.00\n2026-12-26 UPI/630000303075/Cloudleaf Books Dr 324.00 95855.00\n2026-12-26 UPI/630000303076/Riverbend Cafe Dr 107.00 95748.00\n2026-12-26 UPI/630000303077/Sample Utility Co Dr 1796.00 93952.00\n2026-12-27 UPI/630000303078/Demo Payroll Ltd Cr 11608.00 105560.00\n2026-12-27 UPI/630000303079/Pinecrest Refund Cr 122.00 105682.00"
+    },
+    {
+      "id": "stmt_04_nine_pages",
+      "path": "statements/04_nine_pages.pdf",
+      "endpoint": "/captures/statement",
+      "kind": "statement",
+      "mime_type": "application/pdf",
+      "pages": 9,
+      "locked": false,
+      "tag": "nine_pages",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": 45000,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 19200,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 10200,
+          "date": "2026-12-01",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 53800,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 15100,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 69900,
+          "date": "2026-12-02",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 848900,
+          "date": "2026-12-03",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 20700,
+          "date": "2026-12-03",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 69900,
+          "date": "2026-12-03",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 9200,
+          "date": "2026-12-04",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 11300,
+          "date": "2026-12-04",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 62800,
+          "date": "2026-12-04",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 40400,
+          "date": "2026-12-05",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 68700,
+          "date": "2026-12-05",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1057800,
+          "date": "2026-12-05",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 12400,
+          "date": "2026-12-06",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 41400,
+          "date": "2026-12-06",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 27600,
+          "date": "2026-12-06",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 48300,
+          "date": "2026-12-07",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 69000,
+          "date": "2026-12-07",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 21000,
+          "date": "2026-12-07",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 94900,
+          "date": "2026-12-08",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 648100,
+          "date": "2026-12-08",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 20600,
+          "date": "2026-12-08",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 57600,
+          "date": "2026-12-09",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 19300,
+          "date": "2026-12-09",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 27500,
+          "date": "2026-12-09",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 56300,
+          "date": "2026-12-10",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 12000,
+          "date": "2026-12-10",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 117600,
+          "date": "2026-12-10",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 856100,
+          "date": "2026-12-11",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 25600,
+          "date": "2026-12-11",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 27700,
+          "date": "2026-12-11",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 7700,
+          "date": "2026-12-12",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 27800,
+          "date": "2026-12-12",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 26000,
+          "date": "2026-12-12",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 36800,
+          "date": "2026-12-13",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 160400,
+          "date": "2026-12-13",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1299000,
+          "date": "2026-12-13",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 40100,
+          "date": "2026-12-14",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 39200,
+          "date": "2026-12-14",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 23900,
+          "date": "2026-12-14",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 35300,
+          "date": "2026-12-15",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 27100,
+          "date": "2026-12-15",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 23000,
+          "date": "2026-12-15",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 122500,
+          "date": "2026-12-16",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 531000,
+          "date": "2026-12-16",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 32900,
+          "date": "2026-12-16",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 63600,
+          "date": "2026-12-17",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 27700,
+          "date": "2026-12-17",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 26400,
+          "date": "2026-12-17",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 64800,
+          "date": "2026-12-18",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 21900,
+          "date": "2026-12-18",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 154700,
+          "date": "2026-12-18",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1347200,
+          "date": "2026-12-19",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 25800,
+          "date": "2026-12-19",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 78900,
+          "date": "2026-12-19",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 13800,
+          "date": "2026-12-20",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 38600,
+          "date": "2026-12-20",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 36800,
+          "date": "2026-12-20",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 25600,
+          "date": "2026-12-21",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 177700,
+          "date": "2026-12-21",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 822400,
+          "date": "2026-12-21",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 24900,
+          "date": "2026-12-22",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 86500,
+          "date": "2026-12-22",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 7400,
+          "date": "2026-12-22",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 19300,
+          "date": "2026-12-23",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 43100,
+          "date": "2026-12-23",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 13800,
+          "date": "2026-12-23",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 164800,
+          "date": "2026-12-24",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 511700,
+          "date": "2026-12-24",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 43600,
+          "date": "2026-12-24",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 75000,
+          "date": "2026-12-25",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 9700,
+          "date": "2026-12-25",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 16700,
+          "date": "2026-12-25",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 53500,
+          "date": "2026-12-26",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 31900,
+          "date": "2026-12-26",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 56000,
+          "date": "2026-12-26",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 1492300,
+          "date": "2026-12-27",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 29800,
+          "date": "2026-12-27",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 90200,
+          "date": "2026-12-27",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 15700,
+          "date": "2026-12-28",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 47200,
+          "date": "2026-12-28",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 48500,
+          "date": "2026-12-28",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 27500,
+          "date": "2026-12-29",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 97500,
+          "date": "2026-12-29",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 990900,
+          "date": "2026-12-29",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 13100,
+          "date": "2026-12-30",
+          "direction": "credit"
+        },
+        {
+          "amount_paise": 42400,
+          "date": "2026-12-30",
+          "direction": "debit"
+        },
+        {
+          "amount_paise": 24700,
+          "date": "2026-12-30",
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "Date Description Debit Credit Balance\n2026-12-01 Opening Balance 25000.00\n2026-12-01 UPI/630000404000/Kestrel Mart Dr 450.00 24550.00\n2026-12-01 UPI/630000404001/Helios Bakery Dr 192.00 24358.00\n2026-12-01 UPI/630000404002/Metro Transit Card Dr 102.00 24256.00\n2026-12-02 UPI/630000404003/Cloudleaf Books Dr 538.00 23718.00\n2026-12-02 UPI/630000404004/Riverbend Cafe Dr 151.00 23567.00\n2026-12-02 UPI/630000404005/Sample Utility Co Dr 699.00 22868.00\n2026-12-03 UPI/630000404006/Demo Payroll Ltd Cr 8489.00 31357.00\n2026-12-03 UPI/630000404007/Pinecrest Refund Cr 207.00 31564.00\n2026-12-03 UPI/630000404008/Kestrel Mart Dr 699.00 30865.00\n2026-12-04 UPI/630000404009/Helios Bakery Dr 92.00 30773.00\n2026-12-04 UPI/630000404010/Metro Transit Card Dr 113.00 30660.00\n2026-12-04 UPI/630000404011/Cloudleaf Books Dr 628.00 30032.00\n2026-12-05 UPI/630000404012/Riverbend Cafe Dr 404.00 29628.00\n2026-12-05 UPI/630000404013/Sample Utility Co Dr 687.00 28941.00\n2026-12-05 UPI/630000404014/Demo Payroll Ltd Cr 10578.00 39519.00\n2026-12-06 UPI/630000404015/Pinecrest Refund Cr 124.00 39643.00\n2026-12-06 UPI/630000404016/Kestrel Mart Dr 414.00 39229.00\n2026-12-06 UPI/630000404017/Helios Bakery Dr 276.00 38953.00\n2026-12-07 UPI/630000404018/Metro Transit Card Dr 483.00 38470.00\n2026-12-07 UPI/630000404019/Cloudleaf Books Dr 690.00 37780.00\n2026-12-07 UPI/630000404020/Riverbend Cafe Dr 210.00 37570.00\n2026-12-08 UPI/630000404021/Sample Utility Co Dr 949.00 36621.00\n2026-12-08 UPI/630000404022/Demo Payroll Ltd Cr 6481.00 43102.00\n2026-12-08 UPI/630000404023/Pinecrest Refund Cr 206.00 43308.00\n2026-12-09 UPI/630000404024/Kestrel Mart Dr 576.00 42732.00\n2026-12-09 UPI/630000404025/Helios Bakery Dr 193.00 42539.00\n2026-12-09 UPI/630000404026/Metro Transit Card Dr 275.00 42264.00\n2026-12-10 UPI/630000404027/Cloudleaf Books Dr 563.00 41701.00\n2026-12-10 UPI/630000404028/Riverbend Cafe Dr 120.00 41581.00\n2026-12-10 UPI/630000404029/Sample Utility Co Dr 1176.00 40405.00\n2026-12-11 UPI/630000404030/Demo Payroll Ltd Cr 8561.00 48966.00\n2026-12-11 UPI/630000404031/Pinecrest Refund Cr 256.00 49222.00\n2026-12-11 UPI/630000404032/Kestrel Mart Dr 277.00 48945.00\n2026-12-12 UPI/630000404033/Helios Bakery Dr 77.00 48868.00\n2026-12-12 UPI/630000404034/Metro Transit Card Dr 278.00 48590.00\n2026-12-12 UPI/630000404035/Cloudleaf Books Dr 260.00 48330.00\n2026-12-13 UPI/630000404036/Riverbend Cafe Dr 368.00 47962.00\n2026-12-13 UPI/630000404037/Sample Utility Co Dr 1604.00 46358.00\n2026-12-13 UPI/630000404038/Demo Payroll Ltd Cr 12990.00 59348.00\n2026-12-14 UPI/630000404039/Pinecrest Refund Cr 401.00 59749.00\n2026-12-14 UPI/630000404040/Kestrel Mart Dr 392.00 59357.00\n2026-12-14 UPI/630000404041/Helios Bakery Dr 239.00 59118.00\n2026-12-15 UPI/630000404042/Metro Transit Card Dr 353.00 58765.00\n2026-12-15 UPI/630000404043/Cloudleaf Books Dr 271.00 58494.00\n2026-12-15 UPI/630000404044/Riverbend Cafe Dr 230.00 58264.00\n2026-12-16 UPI/630000404045/Sample Utility Co Dr 1225.00 57039.00\n2026-12-16 UPI/630000404046/Demo Payroll Ltd Cr 5310.00 62349.00\n2026-12-16 UPI/630000404047/Pinecrest Refund Cr 329.00 62678.00\n2026-12-17 UPI/630000404048/Kestrel Mart Dr 636.00 62042.00\n2026-12-17 UPI/630000404049/Helios Bakery Dr 277.00 61765.00\n2026-12-17 UPI/630000404050/Metro Transit Card Dr 264.00 61501.00\n2026-12-18 UPI/630000404051/Cloudleaf Books Dr 648.00 60853.00\n2026-12-18 UPI/630000404052/Riverbend Cafe Dr 219.00 60634.00\n2026-12-18 UPI/630000404053/Sample Utility Co Dr 1547.00 59087.00\n2026-12-19 UPI/630000404054/Demo Payroll Ltd Cr 13472.00 72559.00\n2026-12-19 UPI/630000404055/Pinecrest Refund Cr 258.00 72817.00\n2026-12-19 UPI/630000404056/Kestrel Mart Dr 789.00 72028.00\n2026-12-20 UPI/630000404057/Helios Bakery Dr 138.00 71890.00\n2026-12-20 UPI/630000404058/Metro Transit Card Dr 386.00 71504.00\n2026-12-20 UPI/630000404059/Cloudleaf Books Dr 368.00 71136.00\n2026-12-21 UPI/630000404060/Riverbend Cafe Dr 256.00 70880.00\n2026-12-21 UPI/630000404061/Sample Utility Co Dr 1777.00 69103.00\n2026-12-21 UPI/630000404062/Demo Payroll Ltd Cr 8224.00 77327.00\n2026-12-22 UPI/630000404063/Pinecrest Refund Cr 249.00 77576.00\n2026-12-22 UPI/630000404064/Kestrel Mart Dr 865.00 76711.00\n2026-12-22 UPI/630000404065/Helios Bakery Dr 74.00 76637.00\n2026-12-23 UPI/630000404066/Metro Transit Card Dr 193.00 76444.00\n2026-12-23 UPI/630000404067/Cloudleaf Books Dr 431.00 76013.00\n2026-12-23 UPI/630000404068/Riverbend Cafe Dr 138.00 75875.00\n2026-12-24 UPI/630000404069/Sample Utility Co Dr 1648.00 74227.00\n2026-12-24 UPI/630000404070/Demo Payroll Ltd Cr 5117.00 79344.00\n2026-12-24 UPI/630000404071/Pinecrest Refund Cr 436.00 79780.00\n2026-12-25 UPI/630000404072/Kestrel Mart Dr 750.00 79030.00\n2026-12-25 UPI/630000404073/Helios Bakery Dr 97.00 78933.00\n2026-12-25 UPI/630000404074/Metro Transit Card Dr 167.00 78766.00\n2026-12-26 UPI/630000404075/Cloudleaf Books Dr 535.00 78231.00\n2026-12-26 UPI/630000404076/Riverbend Cafe Dr 319.00 77912.00\n2026-12-26 UPI/630000404077/Sample Utility Co Dr 560.00 77352.00\n2026-12-27 UPI/630000404078/Demo Payroll Ltd Cr 14923.00 92275.00\n2026-12-27 UPI/630000404079/Pinecrest Refund Cr 298.00 92573.00\n2026-12-27 UPI/630000404080/Kestrel Mart Dr 902.00 91671.00\n2026-12-28 UPI/630000404081/Helios Bakery Dr 157.00 91514.00\n2026-12-28 UPI/630000404082/Metro Transit Card Dr 472.00 91042.00\n2026-12-28 UPI/630000404083/Cloudleaf Books Dr 485.00 90557.00\n2026-12-29 UPI/630000404084/Riverbend Cafe Dr 275.00 90282.00\n2026-12-29 UPI/630000404085/Sample Utility Co Dr 975.00 89307.00\n2026-12-29 UPI/630000404086/Demo Payroll Ltd Cr 9909.00 99216.00\n2026-12-30 UPI/630000404087/Pinecrest Refund Cr 131.00 99347.00\n2026-12-30 UPI/630000404088/Kestrel Mart Dr 424.00 98923.00\n2026-12-30 UPI/630000404089/Helios Bakery Dr 247.00 98676.00"
+    },
+    {
+      "id": "stmt_05_locked",
+      "path": "statements/05_locked.pdf",
+      "endpoint": "/captures/statement",
+      "kind": "statement",
+      "mime_type": "application/pdf",
+      "pages": 1,
+      "locked": true,
+      "password_hint_never_sent": "invented-test-pass",
+      "tag": "locked",
+      "expected_http": 422,
+      "expected_items": [],
+      "fake_ocr": ""
+    },
+    {
+      "id": "stmt_06_two_column",
+      "path": "statements/06_two_column.pdf",
+      "endpoint": "/captures/statement",
+      "kind": "statement",
+      "mime_type": "application/pdf",
+      "pages": 1,
+      "locked": false,
+      "tag": "two_column",
+      "expected_http": 202,
+      "expected_items": [
+        {
+          "amount_paise": null,
+          "date": null,
+          "direction": "debit"
+        }
+      ],
+      "fake_ocr": "Date Description Dr/Cr Amount\n2026-12-10 UPI/630000606000/Kestrel Mart Dr 450.00\n2026-12-10 UPI/630000606001/Helios Bakery Dr 178.00\n2026-12-10 UPI/630000606002/Metro Transit Card Dr 384.00\n2026-12-11 UPI/630000606003/Cloudleaf Books Dr 631.00\n2026-12-11 UPI/630000606004/Riverbend Cafe Dr 319.00\n2026-12-11 UPI/630000606005/Sample Utility Co Dr 799.00\n2026-12-12 UPI/630000606006/Demo Payroll Ltd Cr 9761.00\n2026-12-12 UPI/630000606007/Pinecrest Refund Cr 431.00\n2026-12-12 UPI/630000606008/Kestrel Mart Dr 773.00\n2026-12-13 UPI/630000606009/Helios Bakery Dr 113.00\n2026-12-13 UPI/630000606010/Metro Transit Card Dr 217.00\n2026-12-13 UPI/630000606011/Cloudleaf Books Dr 628.00"
+    }
+  ]
+}
