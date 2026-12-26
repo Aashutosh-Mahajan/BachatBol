@@ -20,7 +20,7 @@ export const PRIVACY: Pair = {
         body: [
           "The numbers you enter: your balance, next income date and amount, daily needs, payments, bills and goals, and the names you give them.",
           "The answers we work out for you, a history of changes to your payments, the permissions you gave, and your language.",
-          "We do not ask for your name, phone number, email address, bank password or card number. The app does not connect to your bank and never moves money.",
+          "We do not ask for your name, phone number, bank password or card number. A private account does not need an email address; only our five demo accounts use one to sign in. The app does not connect to your bank and never moves money.",
         ],
       },
       {
@@ -28,6 +28,7 @@ export const PRIVACY: Pair = {
         body: [
           "A private account has no login. A secret key is saved on your phone or in your browser. Our server keeps only a one-way code made from it, so we cannot read the key or send it to you again.",
           "You can make a recovery code in Settings and keep it somewhere safe. It opens your account on a new phone if you lose the key. We keep only a one-way code made from it too.",
+          "“Sign in with email” works only for five demo accounts that we made for testing. We keep the demo address with that account until the account is deleted, and only a scrambled copy of the password. Any other address is refused and not saved. Everyone who has the password can open these accounts, so do not put your own information in them.",
         ],
       },
       {
@@ -75,12 +76,12 @@ export const PRIVACY: Pair = {
         body: [
           "आपकी लिखी जानकारी: बैलेंस, अगली आमदनी की तारीख और रकम, रोज़ की ज़रूरतें, भुगतान, बिल, लक्ष्य और उनके नाम।",
           "आपके लिए निकाले गए जवाब, भुगतानों में हुए बदलाव, आपकी दी हुई अनुमतियाँ और आपकी भाषा।",
-          "हम आपका नाम, फ़ोन नंबर, ईमेल, बैंक का पासवर्ड या कार्ड नंबर नहीं माँगते। ऐप आपके बैंक से नहीं जुड़ता और कभी पैसे नहीं भेजता।",
+          "हम आपका नाम, फ़ोन नंबर, बैंक का पासवर्ड या कार्ड नंबर नहीं माँगते। निजी खाते के लिए ईमेल नहीं चाहिए; सिर्फ़ हमारे पाँच डेमो खाते ईमेल से खुलते हैं। ऐप आपके बैंक से नहीं जुड़ता और कभी पैसे नहीं भेजता।",
         ],
       },
       {
         title: "आपके खाते की कुंजी",
-        body: ["निजी खाते में लॉगिन नहीं होता। एक गुप्त कुंजी आपके फ़ोन या ब्राउज़र में रहती है। हमारे सर्वर पर उससे बना सिर्फ़ एक कोड रहता है, जिससे कुंजी वापस नहीं निकल सकती। इसलिए हम कुंजी न पढ़ सकते हैं, न दोबारा भेज सकते हैं।", "सेटिंग में रिकवरी कोड बनाकर उसे सुरक्षित जगह रखें। कुंजी खो जाए, तो उससे नए फ़ोन पर आपका खाता खुलता है। उससे बना भी सिर्फ़ एक कोड हमारे पास रहता है।"],
+        body: ["निजी खाते में लॉगिन नहीं होता। एक गुप्त कुंजी आपके फ़ोन या ब्राउज़र में रहती है। हमारे सर्वर पर उससे बना सिर्फ़ एक कोड रहता है, जिससे कुंजी वापस नहीं निकल सकती। इसलिए हम कुंजी न पढ़ सकते हैं, न दोबारा भेज सकते हैं।", "सेटिंग में रिकवरी कोड बनाकर उसे सुरक्षित जगह रखें। कुंजी खो जाए, तो उससे नए फ़ोन पर आपका खाता खुलता है। उससे बना भी सिर्फ़ एक कोड हमारे पास रहता है।", "“ईमेल से साइन इन करें” सिर्फ़ उन पाँच डेमो खातों के लिए है, जो हमने जाँच के लिए बनाए हैं। डेमो ईमेल उस खाते के साथ तब तक रहता है, जब तक खाता हटाया न जाए। पासवर्ड से बना सिर्फ़ एक कोड रहता है, पासवर्ड नहीं। कोई और ईमेल लिखने पर साइन इन नहीं होता और वह ईमेल सहेजा नहीं जाता। जिसके पास पासवर्ड है, वह ये खाते खोल सकता है, इसलिए इनमें अपनी जानकारी न लिखें।"],
       },
       {
         title: "आपका नेटवर्क पता",
@@ -143,7 +144,7 @@ export const DELETE_ACCOUNT: Pair = {
       },
       {
         title: "If you lost your phone or key",
-        body: ["If you saved a recovery code, use it to open your account on another phone or browser, then delete it in Settings.", "We do not know your name, phone number or email address, so we cannot tell which account is yours. Without the key or the recovery code, neither you nor we can open or delete that one account."],
+        body: ["If you saved a recovery code, use it to open your account on another phone or browser, then delete it in Settings.", "A private account is not linked to your name, phone number or email address, so we cannot tell which account is yours. Without the key or the recovery code, neither you nor we can open or delete that one account."],
       },
     ],
   },
@@ -169,7 +170,7 @@ export const DELETE_ACCOUNT: Pair = {
       },
       {
         title: "अगर फ़ोन या कुंजी खो गई",
-        body: ["रिकवरी कोड सहेजा हो, तो उससे दूसरे फ़ोन या ब्राउज़र पर खाता खोलें और सेटिंग में उसे हटा दें।", "हमारे पास आपका नाम, फ़ोन नंबर या ईमेल नहीं है, इसलिए हम नहीं पहचान सकते कि कौन सा खाता आपका है। कुंजी या रिकवरी कोड के बिना उस खाते को न आप खोल या हटा सकते हैं, न हम।"],
+        body: ["रिकवरी कोड सहेजा हो, तो उससे दूसरे फ़ोन या ब्राउज़र पर खाता खोलें और सेटिंग में उसे हटा दें।", "निजी खाता आपके नाम, फ़ोन नंबर या ईमेल से नहीं जुड़ा है, इसलिए हम नहीं पहचान सकते कि कौन सा खाता आपका है। कुंजी या रिकवरी कोड के बिना उस खाते को न आप खोल या हटा सकते हैं, न हम।"],
       },
     ],
   },
