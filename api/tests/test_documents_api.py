@@ -813,15 +813,22 @@ def test_pdf_budget_page_limit(monkeypatch, cap, limit):
     monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "8000")
     monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", str(cap))
 
-    def upload(n):
+    def upload(n, language="ta-IN"):
         return client.post("/captures/statement",
-                           headers={"Idempotency-Key": str(uuid4()), "Language": "ta-IN"},
+                           headers={"Idempotency-Key": str(uuid4()), "Language": language},
                            files={"file": ("s.pdf", compressed_pdf(n), "application/pdf")})
 
     reply = upload(limit + 1)
     assert reply.status_code == 422
     count = "more than 20" if limit == 20 else "9"
     assert f"has {count} pages. We can read up to {limit}." in reply.json()["error"]["message"]
+    hindi = upload(limit + 1, "hi-IN")
+    assert hindi.status_code == 422
+    pages = "20 से ज़्यादा" if limit == 20 else "9"
+    assert hindi.json()["error"]["message"] == (
+        f"इस स्टेटमेंट में {pages} पन्ने हैं। हम अधिकतम {limit} पन्ने पढ़ सकते हैं। "
+        "कृपया छोटा स्टेटमेंट अपलोड करें या भुगतान की जानकारी खुद भरें।"
+    )
     assert provider.calls == 0
     assert upload(limit).status_code == 202
     assert upload(1).status_code == 429
