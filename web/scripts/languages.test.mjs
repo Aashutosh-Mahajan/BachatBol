@@ -47,6 +47,6 @@ assert.equal(t("ta-IN", "headLowest").includes("₹"), false);
 
 console.log("languages test passed");
 
-// Both request helpers tell the server which language to answer errors in.
+// All request helpers tell the server which language to answer errors in.
 const client = readFileSync(new URL("../lib/api.ts", import.meta.url), "utf8");
-assert.equal(client.match(/Language: options\.lang,/g)?.length, 2);
+assert.equal(client.match(/Language: options\.lang,/g)?.length, 3);

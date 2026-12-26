@@ -272,6 +272,15 @@ input, select {
 .voice-timer { margin-top: 10px; font-size: 22px; font-weight: 500; }
 .voice-panel .voice-manual { display: none; }
 .review-tx > * + * { margin-top: 8px; }
+
+/* Receipts and the coach */
+.file-pick { position: relative; margin-top: 14px; cursor: pointer; }
+.file-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-pick.off { opacity: 0.55; }
+.file-pick:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
+.coach-panel form > * + *, .coach-panel .why > * + *, .coach-panel details { margin-top: 12px; }
+.coach-panel summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.coach-panel ol { padding-left: 20px; }
 .amt { font-size: 40px; font-weight: 450; font-stretch: 125%; letter-spacing: -0.05em; line-height: 1; }
 
 @media (max-width: 350px) {

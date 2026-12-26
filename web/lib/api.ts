@@ -140,3 +140,38 @@ export async function apiForm<T>(
   }
   return data as T;
 }
+
+/** POST that answers with a stream of text. The caller reads each part as it arrives. */
+export async function apiStream(
+  path: string,
+  options: { body: unknown; lang: Lang; idempotencyKey: string; signal?: AbortSignal },
+  onText: (text: string) => void,
+): Promise<void> {
+  if (leftToOtherTab()) return new Promise<void>(() => {});
+  if (usingMock()) throw new ApiError("SARVAM_UNAVAILABLE", 503);
+  const token = getTabToken();
+  const response = await fetch(joinApiUrl(apiBase() ?? "", path), {
+    method: "POST",
+    headers: {
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
+      Language: options.lang,
+      "Idempotency-Key": options.idempotencyKey,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(options.body),
+    signal: options.signal,
+  });
+  if (!response.ok || !response.body) {
+    if (response.status === 401) expireSession(token);
+    const data = await response.json().catch(() => null);
+    throw new ApiError(data?.error?.message ?? `HTTP ${response.status}`, response.status);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    onText(decoder.decode(value, { stream: true }));
+  }
+}

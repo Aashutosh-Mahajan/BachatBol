@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Arrow } from "@/components/Arrow";
+import { CoachPanel } from "@/components/CoachPanel";
 import { FitText } from "@/components/FitText";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
@@ -14,6 +15,9 @@ import { rememberGrant } from "@/lib/consentGrants";
 import { isDemo } from "@/lib/session";
 import { capitalizeSentences } from "@/lib/sentenceCase";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
+
+// Off until the server answers POST /agents/ask.
+const COACH = process.env.NEXT_PUBLIC_COACH === "1";
 
 const SAMPLES = [
   { item: "headphones", rupees: "2000", essential: false },
@@ -315,6 +319,8 @@ function Buy() {
             </div>
         </section>
       ) : null}
+
+      {COACH ? <CoachPanel lang={lang} /> : null}
     </div>
   );
 }

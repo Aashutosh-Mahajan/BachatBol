@@ -39,11 +39,12 @@ export const PRIVACY: Pair = {
         ],
       },
       {
-        title: "Sarvam AI: spoken answers and typed questions",
+        title: "Sarvam AI: spoken answers, questions, recordings and receipts",
         body: [
           "If you ask to hear an answer, its text goes to Sarvam AI, an Indian company, which turns it into speech. The text contains amounts and dates. If you typed your own item name, we send “This item” instead of the name.",
           "If you type a question to BachatBol, the question may go to Sarvam exactly as you wrote it, with any names and amounts in it. A spoken answer about repeated spending can include shop names from your payments. Do not type passwords, OTPs or card numbers.",
           "In a private account, nothing goes to Sarvam until you allow it. You can turn it off in Settings. The demo does not ask before it speaks an answer about a purchase, because it uses sample data. It does ask before a typed question or an answer with shop names is sent.",
+          "If you record your voice, or add a photo of a receipt or a bank statement, that recording or file goes to Sarvam to be read. We always ask first, in the demo too. A statement can show your name, your account number and all its payments. BachatBol does not keep the recording or the file. We keep the payments you see for checking, and a one-way code made from the file so that it is not added twice. Sarvam handles what it receives under its own privacy policy.",
           "The sound of a spoken reply is saved with your account, so that a repeated request does not have to be made again. Once it is 24 hours old, it is cleared automatically while BachatBol is in use, so it can stay somewhat longer. The text stays until you delete the account.",
         ],
       },
@@ -91,11 +92,12 @@ export const PRIVACY: Pair = {
         ],
       },
       {
-        title: "Sarvam AI: बोले गए जवाब और लिखे हुए सवाल",
+        title: "Sarvam AI: बोले गए जवाब, सवाल, रिकॉर्डिंग और रसीदें",
         body: [
           "जब आप जवाब सुनना चाहते हैं, तो उसका टेक्स्ट भारतीय कंपनी Sarvam AI को जाता है, जो उसे आवाज़ में बदलती है। उसमें रकम और तारीखें होती हैं। चीज़ का नाम आपने खुद लिखा हो, तो नाम की जगह “इस चीज़” भेजा जाता है।",
           "BachatBol से लिखकर सवाल पूछने पर आपका सवाल, उसमें लिखे नाम और रकम के साथ, ज्यों का त्यों Sarvam को जा सकता है। बार-बार होने वाले खर्च के बारे में बोले गए जवाब में आपके भुगतानों से दुकानों के नाम हो सकते हैं। पासवर्ड, OTP या कार्ड नंबर न लिखें।",
           "निजी खाते से आपकी अनुमति के बिना Sarvam को कुछ नहीं जाता। इसे सेटिंग में बंद कर सकते हैं। डेमो में नमूना डेटा है, इसलिए खरीदारी का जवाब सुनाने से पहले नहीं पूछा जाता। लिखा हुआ सवाल या दुकानों के नाम वाला जवाब भेजने से पहले डेमो में भी पूछा जाता है।",
+          "अगर आप आवाज़ रिकॉर्ड करते हैं, या रसीद की फ़ोटो या बैंक स्टेटमेंट जोड़ते हैं, तो वह रिकॉर्डिंग या फ़ाइल पढ़ने के लिए Sarvam को जाती है। हम पहले अनुमति लेते हैं, डेमो में भी। स्टेटमेंट में आपका नाम, खाता नंबर और सारे भुगतान दिख सकते हैं। BachatBol रिकॉर्डिंग या फ़ाइल नहीं रखता। हम वे भुगतान रखते हैं जो आपको जाँचने के लिए दिखते हैं, और फ़ाइल से बना एक कोड, ताकि वही फ़ाइल दोबारा न जुड़े। Sarvam को मिली जानकारी पर उसकी अपनी निजता नीति लागू होती है।",
           "बोले गए जवाब की आवाज़ आपके खाते के साथ सहेजी जाती है, ताकि वही अनुरोध दोबारा न भेजना पड़े। 24 घंटे पुरानी होने पर वह अपने आप हटती है, पर यह काम तभी होता है जब BachatBol इस्तेमाल में हो। इसलिए वह कुछ और देर रह सकती है। टेक्स्ट खाता हटाने तक रहता है।",
         ],
       },

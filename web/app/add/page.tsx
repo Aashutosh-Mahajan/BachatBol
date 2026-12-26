@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shell, useLang } from "@/components/Shell";
 import { SampleAlerts } from "@/components/SampleAlerts";
+import { ReceiptPanel } from "@/components/ReceiptPanel";
 import { VoicePanel } from "@/components/VoicePanel";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
@@ -15,6 +16,7 @@ import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 // Off until the server has POST /captures/voice, so nobody meets a mic that cannot work.
 const VOICE_INPUT = process.env.NEXT_PUBLIC_VOICE_INPUT === "1";
+const RECEIPTS = process.env.NEXT_PUBLIC_RECEIPTS === "1";
 
 const CATEGORIES = [
   "food",
@@ -122,6 +124,7 @@ function AddForm() {
     <div className="page two">
     <div>
     {VOICE_INPUT ? <VoicePanel lang={lang} /> : null}
+    {RECEIPTS ? <ReceiptPanel lang={lang} /> : null}
     {demo ? (
       <section className="tile pale row" aria-live="polite">
         <h2 className="label">{t(lang, "safeToSpendToday")}</h2>
