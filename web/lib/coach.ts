@@ -27,6 +27,15 @@ export function readEvents(text: string, onEvent: (event: AgentStep | AgentAnswe
   return rest;
 }
 
+/** Who did a step, as shown beside it. Product names stay the same in every language. */
+export function engineName(engine: AgentStep["engine"]): string {
+  if (engine === "code") return "BachatBol";
+  if (engine === "sarvam-105b") return "Sarvam 105B";
+  if (engine === "sarvam-prism") return "Sarvam Prism";
+  if (engine === "mayura:v1" || engine === "sarvam-translate:v1") return "Sarvam Translate";
+  return "Token Factory";
+}
+
 /** The steps that ended well, in order, for "How it got there". */
 export function finishedSteps(steps: AgentStep[]): AgentStep[] {
   return steps.filter((step) => step.status === "done");

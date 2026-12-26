@@ -3,7 +3,7 @@ import type { Lang } from "./copy";
 /** Words for the receipt and coach panels. Languages other than Hindi show English until a fluent person has written them. */
 const en = {
   scanTitle: "Add a receipt or statement",
-  scanHint: "Choose a photo of a receipt, a UPI screenshot, or a bank statement PDF without a password. You check every payment before it is saved.",
+  scanHint: "Choose a photo of a receipt, or a bank statement PDF without a password. You check every payment before it is saved.",
   scanConsentImage: "Allow sending this photo to Sarvam so it can read the shop, date and amount. BachatBol does not keep the photo.",
   scanConsentStatement: "Allow sending this statement to Sarvam so it can read the payments. BachatBol does not keep the file.",
   scanAllow: "Allow and read it",
@@ -13,7 +13,7 @@ const en = {
   scanFound: "Payments to check: {n}",
   scanReview: "Check them in Review",
   scanNothing: "No payment was found in that file. Add it by hand instead.",
-  scanRepeat: "You already added this file. Nothing was added again.",
+  scanRepeat: "This file was read before, so nothing was added again. Any payments found then are in Review or Spending.",
   scanUnreadable: "That file could not be read. Try a clearer photo, or add the payment by hand.",
   scanType: "Choose a JPG or PNG photo, or a PDF.",
   scanTooLarge: "That file is over 10 MB. Choose a smaller one.",
@@ -39,7 +39,7 @@ const en = {
 
 const hi: Record<keyof typeof en, string> = {
   scanTitle: "रसीद या स्टेटमेंट जोड़ें",
-  scanHint: "रसीद की फ़ोटो, UPI का स्क्रीनशॉट या बिना पासवर्ड वाला बैंक स्टेटमेंट PDF चुनें। सहेजने से पहले हर भुगतान आप जाँचेंगे।",
+  scanHint: "रसीद की फ़ोटो या बिना पासवर्ड वाला बैंक स्टेटमेंट PDF चुनें। सहेजने से पहले हर भुगतान आप जाँचेंगे।",
   scanConsentImage: "यह फ़ोटो Sarvam को भेजने की अनुमति दें, ताकि दुकान, तारीख और रकम पढ़ी जा सके। BachatBol फ़ोटो नहीं रखता।",
   scanConsentStatement: "यह स्टेटमेंट Sarvam को भेजने की अनुमति दें, ताकि भुगतान पढ़े जा सकें। BachatBol फ़ाइल नहीं रखता।",
   scanAllow: "अनुमति दें और पढ़ें",
@@ -49,7 +49,7 @@ const hi: Record<keyof typeof en, string> = {
   scanFound: "जाँचने के लिए भुगतान: {n}",
   scanReview: "जाँच में देखें",
   scanNothing: "उस फ़ाइल में कोई भुगतान नहीं मिला। उसे खुद लिखकर जोड़ें।",
-  scanRepeat: "यह फ़ाइल आप पहले जोड़ चुके हैं। दोबारा कुछ नहीं जोड़ा गया।",
+  scanRepeat: "यह फ़ाइल पहले पढ़ी जा चुकी है, इसलिए दोबारा कुछ नहीं जोड़ा गया। तब मिले भुगतान जाँच या खर्च में हैं।",
   scanUnreadable: "वह फ़ाइल पढ़ी नहीं जा सकी। साफ़ फ़ोटो लें या भुगतान खुद लिखें।",
   scanType: "JPG या PNG फ़ोटो, या PDF चुनें।",
   scanTooLarge: "वह फ़ाइल 10 MB से बड़ी है। छोटी फ़ाइल चुनें।",

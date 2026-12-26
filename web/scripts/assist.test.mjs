@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ASSIST_KEYS, assist } from "../lib/assist.ts";
-import { finishedSteps, readEvents } from "../lib/coach.ts";
+import { engineName, finishedSteps, readEvents } from "../lib/coach.ts";
 import { scanErrorKey, scanKind, scanOutcome } from "../lib/scan.ts";
 import { t } from "../lib/copy.ts";
 
@@ -36,6 +36,10 @@ assert.deepEqual(seen.map((item) => item.type), ["step", "answer"]);
 assert.equal(seen[1].reply_text, "₹5");
 assert.equal(rest, "");
 assert.equal(finishedSteps([{ status: "started" }, { status: "done" }, { status: "failed" }]).length, 1);
+
+// Each step says who did it, and a screenshot is not offered: the reader has only been tested on receipts and statements.
+assert.deepEqual(["code", "sarvam-105b", "sarvam-prism", "deepseekv4.1-flash-1214"].map(engineName), ["BachatBol", "Sarvam 105B", "Sarvam Prism", "Token Factory"]);
+assert.doesNotMatch(assist("en-IN", "scanHint") + assist("hi-IN", "scanHint"), /screenshot|स्क्रीनशॉट/i);
 
 // Review can explain every reason and gap a receipt draft can have.
 for (const key of ["reviewReason_missing_field", "reviewReason_low_confidence", "missingField_amount", "missingField_merchant", "missingField_event_time"]) {

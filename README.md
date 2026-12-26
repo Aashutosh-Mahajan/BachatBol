@@ -23,8 +23,8 @@ Pictures of the live demo on 26 December 2026. All data in them is invented.
 | Screens in Hindi and nine more Indian languages | Live. Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi and Odia are marked Beta: no fluent reader has checked them |
 | Private accounts with a recovery code, email sign-in for fixed demo accounts, privacy pages | Live |
 | Spoken entry and spoken setup | Built, switched off on the live site. Tested with real Sarvam calls on invented recordings |
-| Receipts, statements, and a coach for typed questions | Server part built and tested with real Sarvam calls. No screen for them yet |
-| Android app | In the code. Today's build opens the web app. Reading payment alerts is written and unit tested, but switched off, and it has not been tried on a phone. Not on Google Play |
+| Receipts, statements, and a coach for typed questions | Built, switched off on the live site. The server part was tested with real Sarvam calls on invented files, the screens with a stand-in reader |
+| Android app | In the code. Today's build opens the web app. Reading payment alerts is written and unit tested, but switched off. An earlier signed build was opened on one Samsung phone with sample data. Not on Google Play |
 
 [docs/features.md](docs/features.md) lists every feature with its state.
 
@@ -82,12 +82,12 @@ stop command before starting with new ones.
 |---|---|---|---|
 | Bulbul | Speaks the answer | `agents/sarvam/`, `api/speech.py` | Live in English and Hindi |
 | Sarvam 105B | Drafted the nine newer languages from our own fixed texts, and translated them back as a check | `contracts/sentences.json`, `web/lib/` | Done, waiting for fluent readers |
-| Sarvam 105B | Coach advice, with no numbers in it | `agents/team/`, `agents/graph/` | Tested, no screen yet |
+| Sarvam 105B | Coach advice, with no numbers in it | `agents/team/`, `agents/graph/` | Tested, switched off on the live site |
 | Saaras | Turns a spoken entry into a draft to review | `agents/voice/`, `api/voice.py` | Tested, switched off on the live site |
 | Dictate | Fills in income, bills and goals from one recording | `agents/voice/`, `api/setup_voice.py` | Tested, switched off on the live site |
-| Document AI | Reads receipts and statements into drafts | `agents/documents/`, `api/documents.py` | Tested, no screen yet |
-| Prism | Works out what a question is about | `agents/team/` | Tested, no screen yet |
-| Token Factory | A backup model chooses which figures to look up when Sarvam 105B fails | `agents/team/` | Tested, no screen yet |
+| Document AI | Reads receipts and statements into drafts | `agents/documents/`, `api/documents.py` | Tested, switched off on the live site |
+| Prism | Works out what a question is about | `agents/team/` | Tested, switched off on the live site |
+| Token Factory | A backup model chooses which figures to look up when Sarvam 105B fails | `agents/team/` | Tested, switched off on the live site |
 
 ### Real tests, 26 December 2026
 
@@ -135,7 +135,8 @@ On 26 December these also passed: 903 Python tests (176 for the API and 727 for 
 ## Known gaps
 
 - Fluent readers have not checked the wording in the nine newer languages.
-- Spoken entry and spoken setup are still off on the live site. Receipts, statements and the coach have no screen yet.
+- Spoken entry, spoken setup, receipts, statements and the coach are still off on the live site.
+- Screenshots of UPI payments are not read yet. The receipt and coach panels are in English and Hindi only.
 - The Android app does not read payment alerts yet. In the demo you send sample alerts by hand.
 - Statements printed in two columns are not read yet. Nothing wrong is added, but the payments are missed.
 - Voice has only been tested with computer voices.

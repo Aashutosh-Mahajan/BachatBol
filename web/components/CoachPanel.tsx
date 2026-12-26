@@ -3,10 +3,11 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { api, apiStream } from "@/lib/api";
 import { assist, type AssistKey } from "@/lib/assist";
-import { finishedSteps, readEvents, type AgentAnswer } from "@/lib/coach";
+import { engineName, finishedSteps, readEvents, type AgentAnswer } from "@/lib/coach";
 import { rememberGrant } from "@/lib/consentGrants";
 import type { AgentStep, ConsentRequest, SpeechResponse } from "@/lib/contracts";
 import { t, type Lang } from "@/lib/copy";
+import { getToken } from "@/lib/session";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 /** A typed question to the coach. Code states every amount; Sarvam's part is shown apart and has no numbers. */
@@ -18,11 +19,14 @@ export function CoachPanel({ lang }: { lang: Lang }) {
   const [error, setError] = useState<string | null>(null);
   const [speechNote, setSpeechNote] = useState<string | null>(null);
   const running = useRef<AbortController | null>(null);
+  /** The answer on screen now. A reply that arrives for an older one is dropped. */
+  const latest = useRef<AgentAnswer | null>(null);
 
   function reset() {
     running.current?.abort();
     running.current = null;
     setSteps([]);
+    latest.current = null;
     setAnswer(null);
     setBusy(false);
     setError(null);
@@ -37,6 +41,7 @@ export function CoachPanel({ lang }: { lang: Lang }) {
     window.addEventListener("bachatbol:session", forget);
     return () => {
       running.current?.abort();
+      latest.current = null;
       window.removeEventListener("bachatbol:session", forget);
     };
   }, []);
@@ -67,6 +72,7 @@ export function CoachPanel({ lang }: { lang: Lang }) {
         },
       );
       if (running.current !== mine) return;
+      latest.current = last;
       setAnswer(last);
       if (!last) setError(say("coachFailed"));
     } catch {
@@ -77,19 +83,29 @@ export function CoachPanel({ lang }: { lang: Lang }) {
   }
 
   async function allow() {
+    if (busy) return;
+    const token = getToken();
+    const shown = answer;
+    setBusy(true);
     const body: ConsentRequest = { purpose: "sarvam_text", granted: true, policy_version: "1", language: lang };
     try {
-      await api("/consents", { method: "POST", body, lang, idempotent: true, idempotencyKey: beginWrite("consents", body) });
+      await api("/consents", { method: "POST", body, lang, idempotent: true, idempotencyKey: beginWrite("consents", body), token });
       finishWrite("consents");
+      if (token !== getToken()) return;
       rememberGrant("sarvam_text");
+      if (shown !== latest.current) return;
       await ask();
     } catch {
+      if (token !== getToken() || shown !== latest.current) return;
+      setBusy(false);
       setError(say("coachFailed"));
     }
   }
 
   async function speak() {
     if (!answer) return;
+    const token = getToken();
+    const same = () => token === getToken() && latest.current === answer;
     const scope = `speech:${answer.answer_id}`;
     try {
       const speech = await api<SpeechResponse>(`/agents/answers/${answer.answer_id}/speech`, {
@@ -99,10 +115,11 @@ export function CoachPanel({ lang }: { lang: Lang }) {
         idempotencyKey: beginWrite(scope, { id: answer.answer_id }),
       });
       finishWrite(scope);
+      if (!same()) return;
       if (speech.audio_url) await new Audio(speech.audio_url).play();
       else setSpeechNote(t(lang, speech.audio_error === "CONSENT_REQUIRED" ? "consentSpeech" : "voiceDown"));
     } catch {
-      setSpeechNote(t(lang, "voiceDown"));
+      if (same()) setSpeechNote(t(lang, "voiceDown"));
     }
   }
 
@@ -136,7 +153,7 @@ export function CoachPanel({ lang }: { lang: Lang }) {
             {needsConsent ? (
               <div className="ask-consent">
                 <p className="muted">{say("coachConsent")}</p>
-                <button className="btn secondary" type="button" onClick={() => void allow()}>
+                <button className="btn secondary" type="button" disabled={busy} onClick={() => void allow()}>
                   {say("coachAllow")}
                 </button>
               </div>
@@ -155,7 +172,9 @@ export function CoachPanel({ lang }: { lang: Lang }) {
           <summary>{say("coachSteps")}</summary>
           <ol>
             {done.map((step) => (
-              <li key={step.seq}>{step.did_text}</li>
+              <li key={step.seq}>
+                {step.did_text} <span className="muted">({engineName(step.engine)})</span>
+              </li>
             ))}
           </ol>
         </details>

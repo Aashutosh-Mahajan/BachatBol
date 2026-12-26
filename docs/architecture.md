@@ -46,7 +46,7 @@ BUY, WAIT, SKIP, or ASK when income or balance is missing or too old. The formul
 
 - All amounts are whole paise and all sums are Python.
 - A line with a verdict or an amount is a prewritten sentence from `contracts/sentences.json`, filled in by code.
-- For a typed question to the coach (server only, no screen yet), Sarvam Prism picks the topic and Sarvam 105B picks which read-only figures to look up.
+- For a typed question to the coach (switched off on the live site), Sarvam Prism picks the topic and Sarvam 105B picks which read-only figures to look up.
   If 105B fails, a Token Factory model does that step. If that fails too, plain code does it.
 - The coach may add advice in words. Advice containing any number, date, currency or opposite verdict is dropped,
   and the prewritten answer still appears.

@@ -3,7 +3,7 @@
 Checked against the code and <https://bachatbol.vercel.app> on 26 December 2026.
 
 **Live** means anyone can use it at that address. **Switched off** means the screen and the server code exist, but
-the live site does not offer it. **No screen yet** means only the server part exists.
+the live site does not offer it.
 
 ## Live
 
@@ -30,18 +30,14 @@ the live site does not offer it. **No screen yet** means only the server part ex
 |---|---|---|
 | Spoken entry | Say a payment, check the draft, save it (Saaras) | 12 short computer-voice clips, all right |
 | Spoken setup | Say income, bills and goals to fill in the setup form (Dictate) | One English and one Hindi clip, both right |
-
-## No screen yet
-
-| Feature | What the server can do | Tested with |
-|---|---|---|
 | Receipts and statements | Turn a photo or PDF into drafts for Review (Document AI) | 10 invented images and 3 statements. Every amount returned was right. A two-column statement gave no rows |
 | Coach | Answer a typed question using read-only figures, with optional advice (Prism, 105B, Token Factory) | One question for each model, all correct |
 
 ## Android
 
 The app in `android/` opens the web app. The code that reads payment alerts has unit tests, but the current build does
-not include the alert listener. It has not been tried on a phone and is not on Google Play.
+not include the alert listener. An earlier signed build was
+opened on one Samsung phone with sample data. It is not on Google Play.
 
 ## Not built
 
