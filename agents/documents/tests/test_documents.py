@@ -113,7 +113,14 @@ def test_statement_running_balance_and_column_reconciliation() -> None:
         {"ref_id": "999888777666", "amount_paise": 45_000, "direction": "debit", "event_time": "2026-12-24T12:00:00+05:30"},
         {"ref_id": None, "amount_paise": 20_000, "direction": "credit", "event_time": "2026-12-25T15:00:00+05:30"},
     ]
-    res = process_document(b"%PDF-1.4", "application/pdf", "statement", FakeDocAI(stmt_ok), secret_key=KEY, existing_txns=existing)
+    import io
+    import pikepdf
+
+    out = io.BytesIO()
+    with pikepdf.Pdf.new() as pdf:
+        pdf.add_blank_page()
+        pdf.save(out)
+    res = process_document(out.getvalue(), "application/pdf", "statement", FakeDocAI(stmt_ok), secret_key=KEY, existing_txns=existing)
     assert res.status == "review"  # Statements also always go to review
     assert res.skipped_duplicates == 2
     assert len(res.drafts) == 1
@@ -167,7 +174,7 @@ def test_statement_newest_first_and_dedup_rules() -> None:
 
 def test_locked_huge_duplicate_and_bad_mime_rejected_before_provider() -> None:
     provider = FakeDocAI("never called")
-    assert process_document(b"%PDF-1.4 /Encrypt 10 0 R", "application/pdf", "statement", provider, secret_key=KEY).reason == "password_required"
+    assert process_document(b"%PDF-1.4 /Encrypt 10 0 R", "application/pdf", "statement", provider, secret_key=KEY).reason == "invalid_pdf"
     assert process_document(b"x" * (MAX_DOCUMENT_BYTES + 1), "image/png", "receipt", provider, secret_key=KEY).reason == "file_too_large"
     assert process_document(b"abc", "video/mp4", "receipt", provider, secret_key=KEY).reason == "unsupported_mime_type"
     content = b"same-receipt-bytes"

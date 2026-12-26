@@ -75,6 +75,8 @@ POST /agents/ask streams server-sent events. The account is read once at the sta
 
 POST /captures/voice is off until VOICE_DAILY_CAP_PAISE is set. It is the part of SARVAM_DAILY_CAP_PAISE that voice may use, and it defaults to 0. While it is 0, or with no SARVAM_API_KEY, the answer is 503 and nothing is counted. VOICE_PER_USER_PER_HOUR (default 10) and VOICE_PER_IP_PER_HOUR (default 60) limit uploads. SARVAM_STT_TIMEOUT_S (default 12) is the time allowed for speech to text. The audio and the transcript are not stored or logged by this API. Sarvam keeps its own copy according to the retention period set in its Data policy, so set that before turning voice on.
 
+POST /setup/voice turns one spoken clip into suggestions for the next income, bills and goals (Sarvam Dictate, then plain Python). It saves none of them: the setup screen shows them, and the person saves with PUT /profile, POST /bills and POST /goals. It takes `file` and an Idempotency-Key, and needs the `sarvam_voice` consent. It is off until DICTATE_DAILY_CAP_PAISE is set, which is its part of SARVAM_DAILY_CAP_PAISE; one network may use a fifth of it. It shares the hourly limits and SARVAM_STT_TIMEOUT_S with /captures/voice. An amount or date is kept only if the word-for-word transcript has it too; anything unclear is null. A key that already worked answers 409, because the suggestions are not stored.
+
 The question is not stored. The answer is, so the same Idempotency-Key returns it. If the visitor leaves, the step already running finishes and no further step starts. A repeated key gets 429 while its first request is still working.
 
 ## Private accounts

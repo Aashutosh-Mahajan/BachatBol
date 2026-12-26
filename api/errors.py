@@ -28,7 +28,11 @@ def register_errors(app: FastAPI):
         )
         message = str(exc)
         if language and language != "en-IN":
-            message = label("error_" + exc.code.lower(), language, message)
+            if exc.code == "VALIDATION" and "max_pages" in exc.details:
+                key = "error_statement_over" if "pages_over" in exc.details else "error_statement_pages"
+                message = label(key, language, message).format(**exc.details)
+            else:
+                message = label("error_" + exc.code.lower(), language, message)
         headers = {}
         if exc.status == 401:
             headers["WWW-Authenticate"] = "Bearer"

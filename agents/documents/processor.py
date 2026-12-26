@@ -45,6 +45,17 @@ def process_document(
             file_fingerprint=fingerprint,
         )
 
+    return process_validated_document(
+        file_bytes, mime_type, kind, provider, fingerprint=fingerprint,
+        password=password, existing_txns=existing_txns,
+    )
+
+
+def process_validated_document(
+    file_bytes: bytes, mime_type: str, kind: DocumentKind, provider: DocumentAIProvider,
+    *, fingerprint: str, password: Optional[str], existing_txns: Optional[list[dict[str, Any]]],
+) -> DocumentParseResult:
+    """Extract only after validation and duplicate checks on these same immutable bytes."""
     extracted = provider.extract_text(file_bytes, mime_type, password=password)
 
     if kind == "receipt":

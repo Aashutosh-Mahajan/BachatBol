@@ -312,14 +312,14 @@ def _process_voice_upload(
 
     # Voice switched off, or no key: say so before anything is counted or reserved.
     settings = request.app.state.settings
-    processor: VoiceProcessor = getattr(request.app.state, "voice_processor", None) or sarvam_voice(settings)
+    ip_hash = sha256(visitor(request).encode()).hexdigest()
+    processor: VoiceProcessor = getattr(request.app.state, "voice_processor", None) or sarvam_voice(settings, network=ip_hash)
     if voice_cap_paise() <= 0 or not getattr(processor, "ready", lambda: True)():
         raise ApiError(503, "SARVAM_UNAVAILABLE", "Voice is unavailable right now. Please use manual entry.")
 
     # 5. Per-user and per-network hourly rate limits (outside provider I/O).
     user_limit = int(os.getenv("VOICE_PER_USER_PER_HOUR", str(VOICE_USER_LIMIT_DEFAULT)))
     ip_limit = int(os.getenv("VOICE_PER_IP_PER_HOUR", str(VOICE_IP_LIMIT_DEFAULT)))
-    ip_hash = sha256(visitor(request).encode()).hexdigest()
     with settings.connect() as quota_db:
         if not allow_request(quota_db, f"voice:user:{t.user_id}", user_limit) or not allow_request(
             quota_db, f"voice:ip:{ip_hash}", ip_limit

@@ -21,7 +21,9 @@ class PostgresSpendCapStore:
     ):
         self.settings = settings
         self.speech_network = speech_network
+        self.network_scope = "speech:daily:" + speech_network if speech_network else None
         self.daily_cap_paise = _amount(daily_cap_paise)
+        self.network_allowance = self.daily_cap_paise // 5
         self.clock = clock or (lambda: datetime.now(UTC))
 
     def spent_today_paise(self):
@@ -51,20 +53,20 @@ class PostgresSpendCapStore:
                     cap_paise=self.daily_cap_paise,
                     day_ist=day,
                 )
-            if self.speech_network:
+            if self.network_scope:
                 # Charge attempts against a conservative network allowance even
                 # if the provider fails. The global counter still settles normally.
-                allowance = self.daily_cap_paise // 5
+                allowance = self.network_allowance
                 attempts = db.execute(
                     """INSERT INTO quota(scope,bucket,used)
                     VALUES (%s,%s::date::timestamp AT TIME ZONE 'Asia/Kolkata',%s)
                     ON CONFLICT(scope,bucket) DO UPDATE SET used=quota.used+excluded.used
                     RETURNING used""",
-                    ("speech:daily:" + self.speech_network, day, amount),
+                    (self.network_scope, day, amount),
                 ).fetchone()[0]
                 if attempts > allowance:
                     raise SpendCapExceededError(
-                        "Network speech allowance reached",
+                        "Network daily allowance reached",
                         requested_paise=amount,
                         spent_paise=attempts - amount,
                         cap_paise=allowance,
@@ -120,11 +122,15 @@ class ScopedSpendCapStore(PostgresSpendCapStore):
         *,
         scope: str,
         sub_cap_paise: int = 0,
+        network: str | None = None,
         clock=None,
     ):
         super().__init__(settings, daily_cap_paise, clock=clock)
         self.scope = scope
         self.sub_cap_paise = _amount(sub_cap_paise)
+        if network:
+            self.network_scope = f"{scope}:daily:{network}"
+            self.network_allowance = self.sub_cap_paise // 5
 
     def _adjust_scope(self, day_ist: str, change: int, cap: int | None = None) -> bool:
         with self.settings.connect() as db:

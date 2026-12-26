@@ -3,11 +3,15 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import re
+import os
+import subprocess
+import sys
+from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Optional
 
 MAX_DOCUMENT_BYTES = 10_000_000  # 10 MB
-MAX_PDF_PAGES = 50
+MAX_PDF_PAGES = 20
 ALLOWED_DOCUMENT_MIME_TYPES: frozenset[str] = frozenset({
     "image/png",
     "image/jpeg",
@@ -15,8 +19,33 @@ ALLOWED_DOCUMENT_MIME_TYPES: frozenset[str] = frozenset({
     "application/pdf",
 })
 
-_PDF_ENCRYPT_RE = re.compile(rb"/Encrypt\b")
-_PDF_COUNT_RE = re.compile(rb"/Count\s+(\d+)")
+
+_reader = BoundedSemaphore(1)
+
+
+class ReaderBusy(Exception):
+    """Another upload is already being inspected."""
+
+
+def pdf_page_count(data: bytes) -> int:
+    """Return -1 for encrypted, 0 for unreadable, or a count capped at 21."""
+    if len(data) > MAX_DOCUMENT_BYTES or not data.startswith(b"%PDF-"):
+        return 0
+    if not _reader.acquire(timeout=0.1):
+        raise ReaderBusy
+    try:
+        result = subprocess.run(
+            [sys.executable, "-P", str(Path(__file__).with_name("pdf_probe.py"))],
+            env={k: os.environ[k] for k in ("SYSTEMROOT", "PATH", "PYTHONPATH", "LD_LIBRARY_PATH")
+                 if k in os.environ},
+            input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=3, check=True,
+        )
+        return int(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0
+    finally:
+        _reader.release()
 
 
 def compute_file_fingerprint(file_bytes: bytes, secret_key: bytes) -> str:
@@ -42,10 +71,11 @@ def validate_document_file(
     if len(file_bytes) > max_bytes:
         return "file_too_large"
     if base_mime == "application/pdf":
-        # Encrypted PDF without a password -> ask user instead of wasting Document AI call
-        if _PDF_ENCRYPT_RE.search(file_bytes) and not password:
+        pages = pdf_page_count(file_bytes)
+        if pages == -1:
             return "password_required"
-        counts = [int(m.group(1)) for m in _PDF_COUNT_RE.finditer(file_bytes)]
-        if counts and max(counts) > max_pages:
+        if pages <= 0:
+            return "invalid_pdf"
+        if pages > min(max_pages, MAX_PDF_PAGES):
             return "too_many_pages"
     return None

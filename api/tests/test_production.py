@@ -27,6 +27,24 @@ def auth(session):
     return {"Authorization": "Bearer " + session["token"]}
 
 
+def test_delete_account_clears_capture_quotas_only(settings):
+    with TestClient(create_app(settings), client=(uuid4().hex, 1)) as client:
+        account = client.post("/account").json()
+        with settings.connect() as db:
+            digest = sha256(account["token"].encode()).digest()
+            db.execute("SELECT set_config('app.token_hash',%s,true)", (digest.hex(),))
+            owner = db.execute("SELECT user_id FROM sessions WHERE token_hash=%s", (digest,)).fetchone()[0]
+        scopes = [f"{kind}:user:{owner}" for kind in ("voice", "docs")]
+        shared = "voice:paise:daily:" + uuid4().hex
+        with settings.connect() as db:
+            for name in scopes + [shared]:
+                db.execute("INSERT INTO quota(scope,bucket,used) VALUES (%s,now(),1)", (name,))
+        assert client.delete("/account", headers=auth(account)).status_code == 204
+        with settings.connect() as db:
+            rows = db.execute("SELECT scope FROM quota WHERE scope=ANY(%s)", (scopes + [shared],))
+            assert rows.fetchall() == [(shared,)]
+
+
 def test_recovery(settings, caplog):
     caplog.set_level(logging.INFO, logger="uvicorn.error")
     with TestClient(create_app(settings), client=(uuid4().hex, 1)) as c:
