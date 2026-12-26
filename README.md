@@ -1,13 +1,22 @@
 # BachatBol
 
 Log UPI spending with almost no effort, see what is safe to spend today, and ask
-"can I buy this?" to get BUY, WAIT or SKIP with the arithmetic, in English or Hindi.
+"can I buy this?" to get BUY, WAIT or SKIP with the arithmetic, on screen and spoken in English or Hindi.
+
+**Live demo: <https://bachatbol.vercel.app>** (sample data, no sign-up)
 
 Built for the Sarvam Year-End Hackathon, track "Save More Money".
 
-**Status, 25 Dec 2026:** the main flow works in a browser on your own computer, with sample data.
-There is no public link yet. Spoken answers are built but switched off until a Sarvam key and a
-daily spending cap are set, so answers appear as text. The Android app is in progress.
+## Status, 26 December 2026
+
+| Part | State |
+|---|---|
+| Safe to spend, Buy or Wait, spending, leaks, forecast, goals, bills, review | Live |
+| Spoken answers in English and Hindi | Live, with a daily limit. After it, answers stay as text |
+| Screens in Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi and Odia | In `main`, not deployed yet. Marked Beta: no fluent reader has checked them |
+| Email sign-in for fixed demo accounts, account recovery, privacy pages | In `main`, not deployed yet |
+| Spoken entry, receipts and statements | In `main`, switched off. Tested with fake readers only |
+| Android app that reads payment alerts | Built, not in `main` or on Google Play yet |
 
 ## Run it
 
@@ -45,14 +54,17 @@ stop command before starting with new ones.
 4. Every line with a verdict or an amount is a prewritten sentence, filled in by code.
 5. Typed entries, safe-to-spend and verdicts work without Sarvam.
 
-The rules and formulas are in [docs/PLAN.md](docs/PLAN.md). The product brief is [AGENTS.md](AGENTS.md).
+The rules and formulas are in [docs/PLAN.md](docs/PLAN.md), and the hosting steps in [docs/deploy.md](docs/deploy.md). The product brief is [AGENTS.md](AGENTS.md).
 
 ## Sarvam
 
 | Product | Use | Code | State |
 |---|---|---|---|
-| Bulbul | Speaks the verdict | `agents/sarvam/client.py`, `api/speech.py` | Connected, off until a key and cap are set. Tested against a fake server only |
-| Sarvam 105B | Coach advice, with no numbers in it | `agents/graph/` | Built and tested alone, not connected to the app yet |
+| Bulbul | Speaks the answer | `agents/sarvam/`, `api/speech.py` | Live in English and Hindi |
+| Sarvam 105B | Drafted the nine newer languages from our own fixed texts, and translated them back as a check | `contracts/sentences.json`, `web/lib/` | Done, waiting for fluent readers |
+| Sarvam 105B | Coach advice, with no numbers in it | `agents/team/`, `agents/graph/` | In the code, not yet confirmed on the live site |
+| Saaras | Turns a spoken entry into a draft to review | `agents/voice/`, `api/voice.py` | Switched off, no real recording tested yet |
+| Document AI | Reads receipts and statements into drafts | `agents/documents/`, `api/documents.py` | Switched off, no real document tested yet |
 
 In the demo, the name of an item you type is never sent to be spoken. The line says "This item" instead.
 
@@ -76,16 +88,16 @@ retries, privacy and reply formats. Each run uses two of the 100 demo sessions o
 |---|---|
 | `contracts/` | Shared data formats and prewritten sentences |
 | `services/` | Ledger and money rules |
-| `api/` | FastAPI server, database and speech endpoint |
-| `agents/` | Sarvam client, coach and its checks |
+| `api/` | FastAPI server, database, sign-in, speech, voice and document endpoints |
+| `agents/` | Sarvam client, coach, voice and document readers, and their checks |
 | `web/` | Next.js web app |
 | `evals/` | Sample alerts and the end-to-end check |
 
 ## Known gaps
 
-- No real Sarvam call has been made yet, so audio is untested.
-- The Hindi wording has not been checked by a fluent reader. No other language is available yet.
-- Voice entry, receipts, goals and the Android app are not in this version.
+- Fluent readers have not checked the wording in the nine newer languages.
+- Spoken entry, receipts and statements stay off until their spending limits and real files are tested.
+- The email accounts are for sample data only. Do not put real financial details in them.
 
 ## Privacy
 
