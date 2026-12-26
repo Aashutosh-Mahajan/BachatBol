@@ -1,4 +1,5 @@
 import type { Lang } from "./copy";
+import drafted from "./i18n/signin.json" with { type: "json" };
 
 /** Set to the account id when the account was opened with an email, so it can be opened again. */
 const LOGIN_KEY = "bachatbol.login";
@@ -33,10 +34,12 @@ const hi: typeof en = {
   signOutHint: "आपकी जानकारी आपके खाते में रहेगी। उसे देखने के लिए ईमेल से फिर साइन इन करें।",
   signOut: "इस फ़ोन पर साइन आउट करें",
 };
-export const LOGIN_COPY = { "en-IN": en, "hi-IN": hi };
+// The nine newer languages were drafted by Sarvam and checked by translating them back.
+// No fluent reader has read them yet, so the app marks those languages Beta.
+export const LOGIN_COPY: Record<Lang, typeof en> = { "en-IN": en, "hi-IN": hi, ...drafted };
 
 export function lt(lang: Lang, key: keyof typeof en): string {
-  return (lang === "hi-IN" ? hi : en)[key];
+  return LOGIN_COPY[lang][key];
 }
 
 /** status is undefined when the request never got an answer. */

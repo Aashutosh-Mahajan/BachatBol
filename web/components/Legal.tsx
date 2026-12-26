@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { DELETE_ACCOUNT, LEGAL_TEXT, PRIVACY, SUPPORT_EMAIL, UPDATED, legalLang } from "@/lib/legal";
+import { DELETE_ACCOUNT, LEGAL_TEXT, PRIVACY, SUPPORT_EMAIL, UPDATED, legalLang, legalLinks } from "@/lib/legal";
 import type { Lang } from "@/lib/copy";
 import { getLang, setLang } from "@/lib/session";
 
@@ -77,7 +77,7 @@ export function LegalPage({ doc }: { doc: keyof typeof DOCS }) {
 }
 
 export function LegalLinks({ lang }: { lang: Lang }) {
-  const text = LEGAL_TEXT[legalLang(lang)];
+  const text = legalLinks(lang);
   return (
     <p className="legal-links">
       <Link href="/privacy/">{text.privacy}</Link>

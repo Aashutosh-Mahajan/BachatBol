@@ -1,4 +1,5 @@
 import type { Lang } from "./copy";
+import drafted from "./i18n/signin.json" with { type: "json" };
 
 /** Empty until the team gives an address. The build check in scripts/legal.test.mjs says so. */
 export const SUPPORT_EMAIL = "";
@@ -180,3 +181,9 @@ export const LEGAL_TEXT = {
 };
 
 export const legalLang = (lang: Lang): "en" | "hi" => (lang === "hi-IN" ? "hi" : "en");
+
+/** The link names are in every language. The pages behind them are only in English and Hindi. */
+export function legalLinks(lang: Lang): { privacy: string; remove: string } {
+  const own = lang === "en-IN" || lang === "hi-IN" ? null : drafted[lang];
+  return own ? { privacy: own.link_privacy, remove: own.link_remove } : LEGAL_TEXT[legalLang(lang)];
+}

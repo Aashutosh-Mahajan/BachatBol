@@ -32,6 +32,15 @@ for (const key of [...keys, "voiceFailed", "voiceNoAmount", "voiceTitle", "voice
 
 assert.match(recorder, /next\.onerror = \(\) => \{\s*abortCapture\(\);/, "a broken recording is dropped");
 
+// Every newer language has all of these texts, with the same amounts and the same promise.
+const source = Object.fromEntries([...keys].map((key) => [setupVoiceKey(key), t("en-IN", setupVoiceKey(key))]));
+for (const code of ["bn", "ta", "te", "kn", "ml", "mr", "gu", "pa", "od"]) {
+  const table = JSON.parse(readFileSync(new URL(`../lib/i18n/${code}-IN.json`, import.meta.url), "utf8"));
+  for (const key of [...Object.keys(source), "setupVoiceHint", "setupVoiceConsent", "repeatsNeeded", "chooseRepeats"]) assert.ok(table[key], `${code} misses ${key}`);
+  for (const amount of ["50,000", "8,000", "20,000", "29"]) assert.ok(table.setupVoiceHint.includes(amount), `${code} hint misses ${amount}`);
+  assert.match(table.setupVoiceConsent, /Sarvam.*BachatBol/, `${code} consent`);
+}
+
 const page = readFileSync(new URL("../app/setup/page.tsx", import.meta.url), "utf8");
 assert.match(page, /process\.env\.NEXT_PUBLIC_VOICE_SETUP === "1"/, "off unless the build turns it on");
 const panel = readFileSync(new URL("../components/SetupVoice.tsx", import.meta.url), "utf8");
