@@ -14,6 +14,7 @@ import {
   isDemo,
   restorePrivateSession,
   setLang,
+  watchOtherTabs,
 } from "@/lib/session";
 import { nativeSetSession } from "@/lib/native";
 import { billsMenuVisible } from "@/lib/insights";
@@ -26,6 +27,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [demo, setDemo] = useState(false);
   const [canReturn, setCanReturn] = useState(false);
   const [showBills, setShowBills] = useState(false);
+
+  useEffect(watchOtherTabs, []);
 
   useEffect(() => {
     setLangState(getLang());

@@ -2,13 +2,13 @@ import type { Lang } from "./copy";
 import { joinApiUrl } from "./apiUrl";
 import { mockFetch } from "./mock";
 import { nativeLogout } from "./native";
-import { clearSession, getToken } from "./session";
+import { clearSession, getToken, leftToOtherTab } from "./session";
 
 const EXPIRED_KEY = "bachatbol.sessionExpired";
 let expiring = false;
 
 function expireSession() {
-  if (typeof window === "undefined" || expiring) return;
+  if (typeof window === "undefined" || expiring || leftToOtherTab()) return;
   expiring = true;
   nativeLogout();
   clearSession();
@@ -48,6 +48,8 @@ export async function api<T>(
     token?: string | null;
   },
 ): Promise<T> {
+  // The page is loading again as the other account. Nothing from this one may be sent.
+  if (leftToOtherTab()) return new Promise<T>(() => {});
   const headers: Record<string, string> = {
     Accept: "application/json",
     // The server words its error messages in this language.
@@ -101,6 +103,8 @@ export async function apiForm<T>(
     token?: string | null;
   },
 ): Promise<T> {
+  // The page is loading again as the other account. Nothing from this one may be sent.
+  if (leftToOtherTab()) return new Promise<T>(() => {});
   const headers: Record<string, string> = {
     Accept: "application/json",
     // The server words its error messages in this language.

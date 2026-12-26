@@ -1,5 +1,6 @@
 import type { Lang } from "./copy";
 import { deviceLang, isLang } from "./langs";
+import { otherTabAction } from "./otherTab";
 
 const TOKEN_KEY = "bachatbol.token";
 const LANG_KEY = "bachatbol.lang";
@@ -8,6 +9,31 @@ const ACCOUNT_KEY = "bachatbol.account";
 const PRIVATE_TOKEN_KEY = "bachatbol.private.token";
 const PRIVATE_ACCOUNT_KEY = "bachatbol.private.account";
 const DEMO_VOICE_KEY = "bachatbol.demoVoice";
+
+// The session this tab was loaded with, or has opened itself since.
+let tabToken: string | null = typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY);
+
+/** True when another tab changed the account. This tab is then already loading again: send nothing. */
+export function leftToOtherTab(): boolean {
+  if (typeof window === "undefined") return false;
+  const action = otherTabAction(tabToken, localStorage.getItem(TOKEN_KEY));
+  if (action === "stay") return false;
+  // Loading again empties every form and turns the microphone off.
+  if (action === "reload") window.location.reload();
+  else window.location.replace("/");
+  return true;
+}
+
+/** Follow account changes made in other tabs, also after the browser brings this page back from its cache. */
+export function watchOtherTabs(): () => void {
+  leftToOtherTab();
+  window.addEventListener("storage", leftToOtherTab);
+  window.addEventListener("pageshow", leftToOtherTab);
+  return () => {
+    window.removeEventListener("storage", leftToOtherTab);
+    window.removeEventListener("pageshow", leftToOtherTab);
+  };
+}
 
 function migratePrivateAccount() {
   if (typeof window === "undefined") return;
@@ -25,6 +51,7 @@ function rotateDemoVoiceKey() {
 }
 
 function setActiveSession(token: string, isDemo: boolean, accountId: string | null) {
+  tabToken = token;
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(DEMO_KEY, isDemo ? "1" : "0");
   if (accountId) localStorage.setItem(ACCOUNT_KEY, accountId);
@@ -93,6 +120,9 @@ export function getDemoVoiceKey(): string | null {
 }
 
 export function clearSession() {
+  // Never sign out an account that another tab opened.
+  if (leftToOtherTab()) return;
+  tabToken = null;
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(DEMO_KEY);
   localStorage.removeItem(ACCOUNT_KEY);
@@ -100,6 +130,7 @@ export function clearSession() {
 }
 
 export function clearPrivateAccount() {
+  if (leftToOtherTab()) return;
   localStorage.removeItem(PRIVATE_TOKEN_KEY);
   localStorage.removeItem(PRIVATE_ACCOUNT_KEY);
   clearSession();
