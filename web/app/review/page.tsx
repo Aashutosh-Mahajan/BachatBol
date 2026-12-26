@@ -184,8 +184,9 @@ function Review() {
               <button
                 className="pick"
                 type="button"
-                disabled={!draft.possible_duplicate_of}
-                onClick={() => void confirm(draft, draft.possible_duplicate_of)}
+                onClick={() => void (draft.possible_duplicate_of
+                  ? confirm(draft, draft.possible_duplicate_of)
+                  : reject(draft))}
               >
                 {t(lang, "samePayment")}
               </button>
