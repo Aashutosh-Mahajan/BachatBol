@@ -7,6 +7,7 @@ import { t } from "../lib/copy.ts";
 
 for (const key of ASSIST_KEYS) assert.notEqual(assist("hi-IN", key), assist("en-IN", key), `${key} has no Hindi text`);
 assert.equal(assist("en-IN", "scanFound", { n: 3 }), "Payments to check: 3");
+for (const lang of ["en-IN", "hi-IN"]) assert.ok(assist(lang, "scanMissing").length > 20);
 
 assert.equal(scanKind({ type: "image/jpeg", name: "a.jpg" }), "image");
 assert.equal(scanKind({ type: "", name: "IMG_1.HEIC" }), "image");

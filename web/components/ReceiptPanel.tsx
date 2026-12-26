@@ -36,6 +36,7 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
   const [needConsent, setNeedConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState(0);
+  const [statement, setStatement] = useState(false);
   const [note, setNote] = useState<AssistKey | null>(null);
   const [pages, setPages] = useState(0);
   const run = useRef(0);
@@ -92,6 +93,7 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
       if (mine !== run.current) return;
       const outcome = scanOutcome(status);
       setFound(outcome.found);
+      setStatement(next.kind !== "image");
       setNote(outcome.message);
       setChosen(null);
     } catch (err) {
@@ -172,6 +174,7 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
             </Link>
           </p>
         ) : null}
+        {found && statement ? <p className="muted">{assist(lang, "scanMissing")}</p> : null}
       </div>
     </section>
   );

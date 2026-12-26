@@ -253,6 +253,8 @@ input, select {
 
 /* Buy or Wait */
 .verdict { display: block; margin: 2px 0 14px -4px; font-weight: 450; font-stretch: 125%; letter-spacing: -0.05em; line-height: 1; white-space: nowrap; }
+/* Bengali and Odia letters hang lower than Latin ones. */
+.verdict:lang(bn), .verdict:lang(od), .verdict:lang(or), .verdict:lang(te), .verdict:lang(kn), .verdict:lang(ml) { line-height: 1.35; }
 .verdict-tile.BUY { background: var(--pale); color: var(--ink); --stripe: #17181a; }
 .verdict-tile.BUY .muted { color: var(--soft-ink); }
 .verdict-tile.BUY .speak { background: var(--ink); color: var(--white); }
