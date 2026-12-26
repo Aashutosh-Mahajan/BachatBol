@@ -7,7 +7,7 @@ commit the lead names. These steps leave Sarvam off:
 `SARVAM_DAILY_CAP_PAISE=0` and no Sarvam key. Spoken answers were turned on later, with their own approval and a daily limit.
 
 **Status:** live since 25 December 2026 at https://bachatbol.vercel.app, from `main` commit `1bf82d9`. The steps
-below are the ones used that day.
+below are the ones used for that first launch. Later releases reuse them from step 3, with a newer commit.
 
 Cloud Run adds the address it saw to the **end** of `X-Forwarded-For`, and keeps what the visitor sent in
 front of it. The first value can be faked, so the limits must not use it.

@@ -1,6 +1,6 @@
 # BachatBol: build plan (for Aashutosh's approval)
 
-Merged from seven designs by the agent team and challenged by two of them, 25 Dec 2026. The product brief is `AGENTS.md`; where this plan differs from it, the difference is listed in section 2. Nothing has been built yet.
+Merged from seven designs by the agent team and challenged by two of them, 25 Dec 2026. The product brief is `AGENTS.md`; where this plan differs from it, the difference is listed in section 2. This is the plan as approved that day. For what was built, see [features.md](features.md).
 
 ## 1. The idea in one flow
 
