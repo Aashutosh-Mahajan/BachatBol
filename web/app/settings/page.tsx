@@ -68,6 +68,7 @@ function Settings() {
   const [granted, setGranted] = useState<ConsentRequest["purpose"][]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [sessionKnown, setSessionKnown] = useState(false);
   const [canSignOut, setCanSignOut] = useState(false);
   const [android, setAndroid] = useState(false);
   const [status, setStatus] = useState<NativeStatus | null>(null);
@@ -78,6 +79,7 @@ function Settings() {
     const sync = () => {
       if (!homeShouldReload(getToken())) return;
       setDemo(isDemo());
+      setSessionKnown(true);
       setCanSignOut(!isDemo() && openedWithEmail(getAccountId()));
       setGranted(grantedOnThisDevice());
       const bridge = getNativeBridge();
@@ -416,7 +418,7 @@ function Settings() {
 
       {!demo ? <RecoverySettingsSection lang={lang} /> : null}
 
-      {!demo ? (
+      {sessionKnown && !demo ? (
         <div className="tile">
           <strong>{t(lang, "deleteTitle")}</strong>
           <p>{t(lang, "deleteHint")}</p>
