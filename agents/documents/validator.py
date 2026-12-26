@@ -48,6 +48,38 @@ def pdf_page_count(data: bytes) -> int:
         _reader.release()
 
 
+def unlock_pdf(data: bytes, password: str) -> Optional[bytes]:
+    """Return the PDF without its password, or None when the password is wrong.
+
+    Raises ValueError when the file cannot be read. Nothing is stored or logged.
+    """
+    secret = password.encode("utf-8")
+    if len(data) > MAX_DOCUMENT_BYTES or not data.startswith(b"%PDF-"):
+        raise ValueError("unreadable")
+    if len(secret) > 128:
+        return None
+    if not _reader.acquire(timeout=0.1):
+        raise ReaderBusy
+    try:
+        result = subprocess.run(
+            [sys.executable, "-P", str(Path(__file__).with_name("pdf_unlock.py"))],
+            env={k: os.environ[k] for k in ("SYSTEMROOT", "PATH", "PYTHONPATH", "LD_LIBRARY_PATH")
+                 if k in os.environ},
+            input=len(secret).to_bytes(2, "big") + secret + data,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=6,
+        )
+    except (OSError, subprocess.SubprocessError):
+        # "from None": the original error would carry the password in its input.
+        raise ValueError("unreadable") from None
+    finally:
+        _reader.release()
+    if result.returncode == 3:
+        return None
+    if result.returncode or not result.stdout.startswith(b"%PDF-"):
+        raise ValueError("unreadable")
+    return result.stdout
+
+
 def compute_file_fingerprint(file_bytes: bytes, secret_key: bytes) -> str:
     """Compute a keyed HMAC-SHA256 fingerprint (never stores file content)."""
     digest = hmac.new(secret_key, file_bytes, hashlib.sha256).hexdigest()

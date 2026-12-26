@@ -27,7 +27,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from agents.documents.processor import process_validated_document
-from agents.documents.validator import ReaderBusy, pdf_page_count
+from agents.documents.validator import ReaderBusy, pdf_page_count, unlock_pdf
 from agents.documents import (
     DocumentDraft,
     DocumentKind,
@@ -140,13 +140,46 @@ def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> None:
                 raise ApiError(422, "VALIDATION", "Image dimensions are too large. Please upload a normal photo.")
 
 
+class LockedPdf(ApiError):
+    """The PDF needs a password, or another one."""
+
+
+def _open_statement(data: bytes, password: Optional[str], daily_cap: int) -> tuple[bytes, int]:
+    """Return a readable PDF and its page count.
+
+    A locked PDF is opened here, so its password never leaves this server. An empty
+    password opens files that are only protected against editing.
+    """
+    try:
+        return data, _statement_pages(data, daily_cap)
+    except LockedPdf:
+        pass
+    try:
+        unlocked = unlock_pdf(data, password or "")
+    except ReaderBusy:
+        raise ApiError(429, "RATE_LIMITED", "PDF reader busy. Please try again.", retry_after=1) from None
+    except ValueError:
+        raise ApiError(
+            422, "VALIDATION", "Could not open this PDF. Please upload a standard PDF."
+        ) from None
+    if unlocked is None:
+        raise LockedPdf(
+            422, "VALIDATION",
+            "That password did not open the PDF." if password else "This PDF needs its password.",
+            details={"password": "wrong" if password else "required"},
+        )
+    return unlocked, _statement_pages(unlocked, daily_cap)
+
+
 def _statement_pages(data: bytes, daily_cap: int) -> int:
     try:
         pages = pdf_page_count(data)
     except ReaderBusy:
         raise ApiError(429, "RATE_LIMITED", "PDF reader busy. Please try again.", retry_after=1) from None
     if pages == -1:
-        raise ApiError(422, "VALIDATION", "Please upload an unlocked PDF.")
+        raise LockedPdf(
+            422, "VALIDATION", "This PDF needs its password.", details={"password": "required"}
+        )
     if pages == 0:
         raise ApiError(422, "VALIDATION", "Could not determine PDF page count. Please upload a standard PDF.")
     limit = min(MAX_PDF_PAGES, daily_cap // 5 // DOC_ESTIMATED_COST_PAISE_PER_PAGE)
@@ -393,7 +426,10 @@ def _process_upload(
 
     # Reserve idempotency row and spend budget (separate docs:paise sub-cap + shared SARVAM_DAILY_CAP_PAISE)
     # BEFORE releasing DB lock & calling provider.
-    page_count = _statement_pages(file_bytes, docs_cap_paise) if kind == "statement" else 1
+    page_count = 1
+    if kind == "statement":
+        file_bytes, page_count = _open_statement(file_bytes, password, docs_cap_paise)
+        password = None
     est_cost_paise = page_count * DOC_ESTIMATED_COST_PAISE_PER_PAGE
     budget = getattr(request.app.state, "document_spend_cap", None) or ScopedSpendCapStore(
         settings,

@@ -168,6 +168,15 @@ class Store:
         )
         return result
 
+    def confirm_many(self, refs):
+        results = self.call("confirm_many", refs)
+        with self.db.cursor() as cur:
+            cur.executemany(
+                "UPDATE captures SET result=%s WHERE id=%s",
+                [(Jsonb(r.model_dump(mode="json")), r.capture_id) for r in results],
+            )
+        return m.CaptureResultList(results=results)
+
     def capture(self, key, body):
         self.lock()
         capture_id = self.db.execute(
