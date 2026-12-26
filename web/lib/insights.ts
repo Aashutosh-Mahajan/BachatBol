@@ -129,18 +129,25 @@ export function loadForecast(lang: Lang, purchase: Purchase | null) {
     async () => {
       const all = (await samples()).forecast;
       const found = all[purchase ? (`${purchase.sample}:${purchase.when}` as keyof typeof all) : "none"];
-      return { ...found, message_text: found.message_text[lang] } as unknown as Forecast;
+      const text = found.message_text as Record<string, string>;
+      return { ...found, message_text: text[lang] ?? text["en-IN"] } as unknown as Forecast;
     },
     body,
   );
 }
 
 export function loadSpending(lang: Lang) {
-  return load<Spending>(`/spending?language=${lang}`, lang, (v) => list(v, "items"), async () => (await samples()).spending[lang]);
+  return load<Spending>(`/spending?language=${lang}`, lang, (v) => list(v, "items"), async () => {
+    const all = (await samples()).spending as Record<string, Spending>;
+    return all[lang] ?? all["en-IN"];
+  });
 }
 
 export function loadLeaks(lang: Lang) {
-  return load<LeakList>(`/leaks?language=${lang}`, lang, (v) => list(v, "items"), async () => (await samples()).leaks[lang]);
+  return load<LeakList>(`/leaks?language=${lang}`, lang, (v) => list(v, "items"), async () => {
+    const all = (await samples()).leaks as Record<string, LeakList>;
+    return all[lang] ?? all["en-IN"];
+  });
 }
 
 export function loadGoals(lang: Lang) {

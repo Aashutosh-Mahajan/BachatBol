@@ -10,7 +10,7 @@ from datetime import date
 from typing import Annotated, Any, Literal, Optional
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 MAX_PAISE = 2**53 - 1  # largest integer JavaScript reads exactly
 
@@ -67,6 +67,15 @@ class DemoSession(Model):
     token: str
     expires_at: AwareDatetime
     is_demo: Literal[True]
+
+
+class RecoveryCode(Model):
+    recovery_code: str = Field(pattern=r"^[- ]*([0-9A-HJKMNP-TV-Za-hjkmnp-tv-z][- ]*){26}$", min_length=26, max_length=64, repr=False)
+
+
+class LoginRequest(Model):
+    email: str = Field(min_length=3, max_length=254)
+    password: SecretStr = Field(min_length=1, max_length=128)
 
 
 class AccountSession(Model):
@@ -799,7 +808,7 @@ HTTP_STATUS: dict[str, int] = {
 
 # Everything that crosses the wire on its own. Order is the order in types.ts.
 WIRE_MODELS: tuple[type[Model], ...] = (
-    DemoSession, AccountSession, Profile, ConsentRequest, CaptureNotification, CaptureManual,
+    DemoSession, AccountSession, RecoveryCode, LoginRequest, Profile, ConsentRequest, CaptureNotification, CaptureManual,
     CaptureVoiceMeta, CaptureImageMeta, CaptureResult, CaptureStatus,
     TransactionDetail, TransactionList, DraftList, DraftConfirm, SafeToSpend,
     AffordabilityRequest, AffordabilityResponse, SpeechRequest, SpeechResponse,

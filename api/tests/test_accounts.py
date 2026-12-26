@@ -11,7 +11,7 @@ from api.main import create_app
 
 
 def test_accounts():
-    settings = Settings(os.environ["TEST_DATABASE_URL"])
+    settings = Settings(os.environ["TEST_DATABASE_URL"], account_limit=5)
     with TestClient(create_app(settings), client=(str(uuid4()), 54321)) as c:
         ids = []
 
@@ -29,6 +29,7 @@ def test_accounts():
 
         a, b = create(), create()
         assert a != b
+        assert c.post("/account/recovery-code", headers=a).status_code == 200
 
         def post(url, body):
             return c.post(
@@ -124,6 +125,10 @@ def test_accounts():
                 "INSERT INTO agent_answers(id,user_id,key,request_hash) VALUES (gen_random_uuid(),%s,gen_random_uuid(),'')",
                 (owner,),
             )
+            db.execute(
+                "INSERT INTO logins(email,user_id) VALUES (gen_random_uuid()::text,%s)",
+                (owner,),
+            )
             tables = db.execute(
                 "SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='user_id'"
             ).fetchall()
@@ -131,7 +136,10 @@ def test_accounts():
                 assert db.execute(
                     sql.SQL("SELECT 1 FROM {}").format(sql.Identifier(name))
                 ).fetchone(), name
-            scopes = [f"speech:user:{owner}", f"agents:user:{owner}"]
+            scopes = [
+                f"{name}:user:{owner}"
+                for name in ("speech", "agents", "recovery", "voice", "docs")
+            ]
             for scope in scopes:
                 db.execute("INSERT INTO quota VALUES (%s,now(),1)", (scope,))
         assert c.delete(f"/account?account_id={ids[1]}", headers=a).status_code == 204

@@ -66,7 +66,7 @@ class FakeSarvam:
             }
         return {"choices": [{"message": {"content": "Small steady habits help."}}]}
 
-    def synthesize_speech_safe(self, text, language):
+    def synthesize_speech_safe(self, text, language, *, speaker=None):
         FakeSarvam.calls.append(("speak", text))
         return None, "SARVAM_UNAVAILABLE"
 
@@ -88,7 +88,7 @@ def settings(**kw):
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(create_app(settings())) as c:
+    with TestClient(create_app(settings()), client=(uuid4().hex, 1)) as c:
         yield c
 
 

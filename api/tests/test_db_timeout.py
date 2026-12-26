@@ -46,3 +46,24 @@ def test_stalled_statement(monkeypatch):
 
     check_unavailable(app, "/stall")
     assert TestClient(app).get("/health").status_code == 200
+
+
+def test_transaction_connection_diagnostic(caplog):
+    from uuid import uuid4
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        client = TestClient(
+            create_app(Settings(f"host=127.0.0.1 port={sock.getsockname()[1]}"))
+        )
+        identifier = str(uuid4())
+        response = client.get(
+            f"/transactions/{identifier}", headers={"Authorization": "Bearer synthetic"}
+        )
+    assert response.status_code == 503
+    logs = [r.message for r in caplog.records if r.name == "uvicorn.error"]
+    assert any(
+        "GET route=/transactions/{tx_id} pool=none phase=connect" in line
+        for line in logs
+    )
+    assert all(identifier not in line and "synthetic" not in line for line in logs)

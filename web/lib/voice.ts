@@ -1,4 +1,5 @@
-export const MAX_VOICE_MS = 30_000;
+// The server refuses clips over 30 s, and MP4 recorders add a little padding. Stop one second early.
+export const MAX_VOICE_MS = 29_000;
 
 const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/aac"];
 
@@ -23,6 +24,7 @@ export function voiceErrorKey(err: {
   if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") return "voiceBlocked";
   if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") return "voiceNoMic";
   if (err.status === 403 || err.code === "CONSENT_REQUIRED") return "voiceNeedConsent";
+  if (err.code === "SPEND_CAP_REACHED") return "voiceDayLimit";
   if (err.status === 429) return "voiceTooMany";
   if (err.status === 503 || err.status === 404) return "voiceUnavailable";
   return "voiceUnavailable";

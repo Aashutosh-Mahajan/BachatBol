@@ -3,12 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ProfileForm } from "@/components/ProfileForm";
+import { LegalLinks } from "@/components/Legal";
+import { RecoverySettingsSection } from "@/components/RecoverySettingsSection";
 import { Shell, useLang } from "@/components/Shell";
 import { BillsScreen } from "@/app/bills/screen";
 import { GoalsScreen } from "@/app/goals/screen";
 import { api } from "@/lib/api";
 import { PAYMENT_APPS, appLabel } from "@/lib/apps";
 import { t } from "@/lib/copy";
+import { formatWhen } from "@/lib/format";
+import { forgetLogin, lt, openedWithEmail } from "@/lib/login";
 import type { ConsentRequest, DemoSession, Profile } from "@/lib/contracts";
 import {
   getNativeBridge,
@@ -64,6 +68,7 @@ function Settings() {
   const [granted, setGranted] = useState<ConsentRequest["purpose"][]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [canSignOut, setCanSignOut] = useState(false);
   const [android, setAndroid] = useState(false);
   const [status, setStatus] = useState<NativeStatus | null>(null);
   const [retryOff, setRetryOff] = useState(false);
@@ -73,6 +78,7 @@ function Settings() {
     const sync = () => {
       if (!homeShouldReload(getToken())) return;
       setDemo(isDemo());
+      setCanSignOut(!isDemo() && openedWithEmail(getAccountId()));
       setGranted(grantedOnThisDevice());
       const bridge = getNativeBridge();
       const show = showAndroidAlerts(isDemo(), bridge);
@@ -222,6 +228,15 @@ function Settings() {
     }
   }
 
+  /** Leaves this device only. The account and its data stay on the server. */
+  function signOut() {
+    nativeLogout();
+    clearPrivateAccount();
+    clearGrants();
+    forgetLogin();
+    router.replace("/");
+  }
+
   async function deleteAccount() {
     try {
       await api("/account", {
@@ -231,6 +246,7 @@ function Settings() {
       nativeLogout();
       clearPrivateAccount();
       clearGrants();
+      forgetLogin();
       router.replace("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
@@ -263,13 +279,7 @@ function Settings() {
 
   const lastCapture =
     status && status.lastCaptureAtMs > 0
-      ? new Intl.DateTimeFormat(lang === "hi-IN" ? "hi-IN" : "en-IN", {
-          day: "numeric",
-          month: "short",
-          hour: "2-digit",
-          minute: "2-digit",
-          timeZone: "Asia/Kolkata",
-        }).format(new Date(status.lastCaptureAtMs))
+      ? formatWhen(new Date(status.lastCaptureAtMs).toISOString(), lang)
       : t(lang, "noCaptureYet");
 
   return (
@@ -394,6 +404,18 @@ function Settings() {
         </div>
       ) : null}
 
+      {canSignOut ? (
+        <div className="tile">
+          <strong>{lt(lang, "signOutTitle")}</strong>
+          <p>{lt(lang, "signOutHint")}</p>
+          <button className="btn secondary" type="button" style={{ width: "100%" }} onClick={signOut}>
+            {lt(lang, "signOut")}
+          </button>
+        </div>
+      ) : null}
+
+      {!demo ? <RecoverySettingsSection lang={lang} /> : null}
+
       {!demo ? (
         <div className="tile">
           <strong>{t(lang, "deleteTitle")}</strong>
@@ -416,6 +438,7 @@ function Settings() {
           </button>
         </div>
       ) : null}
+      <LegalLinks lang={lang} />
     </div>
   );
 }

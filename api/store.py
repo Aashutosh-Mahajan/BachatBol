@@ -193,6 +193,8 @@ class Store:
                 "SELECT result FROM captures WHERE id=%s", (capture_id,)
             ).fetchone()
         )[0]
+        if isinstance(saved, dict) and "results" in saved:
+            return m.CaptureStatus.model_validate(saved)
         return m.CaptureStatus(
             capture_id=capture_id,
             state="done" if saved else "processing",

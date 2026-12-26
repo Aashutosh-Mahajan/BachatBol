@@ -16,13 +16,14 @@ from agents.sarvam import SarvamClient
 from agents.team import format_sse, run_agent_team
 from agents.team.runner import _build_code_reply
 from contracts import models as m
+from services.money import SAMPLES, label
 
 from .db import set_owner
 from .errors import ApiError
 from .hosting import visitor
 from .replay import once
 from .routes import Key, Session
-from .speech import ITEM, SAMPLES, allow_request, say
+from .speech import allow_request, say
 from .spend_cap import PostgresSpendCapStore
 from .store import Store, required
 
@@ -43,7 +44,7 @@ class LedgerBackend:
 
     def _both(self, slot, item, lang, run):
         result = run(item)
-        plain = ITEM.get(lang, ITEM["en-IN"])
+        plain = label("spoken_item", lang, "This item")
         known = item is None or item.casefold() in SAMPLES
         self.spoken[slot] = result if known else run(plain)
         return result

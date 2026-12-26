@@ -32,7 +32,7 @@ python -m contracts.export --check
 DATABASE_URL="$TEST_DATABASE_URL" python -m uvicorn api.main:create_app --factory
 ```
 
-Set STATIC_DIR to the exported web directory to serve it on the same origin. The API registers its routes first. For shared Wi-Fi, DEMO_SESSIONS_PER_HOUR defaults to 100 sessions per IP and SPEECH_PER_IP_PER_HOUR to 300 attempts per IP, enough for 100 visitors trying three verdicts each. SPEECH_PER_USER_PER_HOUR stays at 5. These limits reset on the UTC hour. Zero blocks that operation. The independent daily spending cap stays at zero by default. Only trust forwarded IPs from a configured reverse proxy.
+Set STATIC_DIR to the exported web directory to serve it on the same origin. The API registers its routes first. For shared Wi-Fi, DEMO_SESSIONS_PER_HOUR defaults to 100 sessions per IP and SPEECH_PER_IP_PER_HOUR to 60 attempts per IP. SPEECH_PER_USER_PER_HOUR stays at 5. These limits reset on the UTC hour. Zero blocks that operation. The independent daily spending cap stays at zero by default. Only trust forwarded IPs from a configured reverse proxy.
 
 Startup applies ordered SQL migrations in one transaction under an advisory lock. Add a new migration for schema changes. Existing migration checksums must match. The application rejects superusers and roles with BYPASSRLS. All tenant queries run in a transaction with a local owner ID. The server derives this ID from a hashed Bearer token. Demo sessions expire after 24 hours.
 
@@ -73,10 +73,30 @@ GET and POST /forecast, GET /spending and GET /leaks only read and never call a 
 
 POST /agents/ask streams server-sent events. The account is read once at the start and no database connection is held while a model works. Nothing goes to Sarvam unless the person agreed to sarvam_text; this includes demos, because a visitor can type anything. AGENTS_PER_USER_PER_HOUR (default 20) and AGENTS_PER_IP_PER_HOUR (default 300) limit model use. After that, or when SARVAM_DAILY_CAP_PAISE is used up, code still answers and reduced_reason says why. Speech and agents share one daily cap.
 
+POST /captures/voice is off until VOICE_DAILY_CAP_PAISE is set. It is the part of SARVAM_DAILY_CAP_PAISE that voice may use, and it defaults to 0. While it is 0, or with no SARVAM_API_KEY, the answer is 503 and nothing is counted. VOICE_PER_USER_PER_HOUR (default 10) and VOICE_PER_IP_PER_HOUR (default 60) limit uploads. SARVAM_STT_TIMEOUT_S (default 12) is the time allowed for speech to text. The audio and the transcript are not stored or logged by this API. Sarvam keeps its own copy according to the retention period set in its Data policy, so set that before turning voice on.
+
 The question is not stored. The answer is, so the same Idempotency-Key returns it. If the visitor leaves, the step already running finishes and no further step starts. A repeated key gets 429 while its first request is still working.
 
 ## Private accounts
 
-POST /account creates an empty private account. ACCOUNTS_PER_HOUR defaults to 5 per visitor network per UTC hour, separate from demo sessions. Use the random account_id as Android ownerId only. Authorization always uses the bearer token. DELETE also accepts a demo token and clears that demo only. Keep the returned bearer token in secure device storage. It has no scheduled expiry and its hash is the only stored credential. Losing the token means losing access. The profile and ledger are stored on the server.
+POST /account creates an empty private account. ACCOUNTS_PER_HOUR defaults to 30 per visitor network per UTC hour. ACCOUNTS_PER_DAY defaults to 1000 across all networks per India calendar day. The server logs a warning at 80% and 100% of the daily account limit. Demo sessions use a separate limit. Use the random account_id as Android ownerId only. Authorization always uses the bearer token. DELETE also accepts a demo token and clears that demo only. Keep the returned bearer token in secure device storage. It has no scheduled expiry. Recovery invalidates all previous sessions. Without the token or a saved recovery code, the account cannot be recovered. The profile and ledger are stored on the server.
 
 DELETE /account with that bearer token removes the account, sessions, ledger, consents, cached replies and user speech quota in one transaction. Shared network limits and global provider spending totals remain. No token is needed in a URL. These endpoints do not enable Android uploads or grant consent.
+
+POST /account/recovery-code with a private bearer token to create or rotate a code. Save the returned code offline. POST /account/recover with recovery_code in the JSON body to consume it and receive a new session. Generate a replacement code from the new session. Both endpoints return no-store responses and never cache replies for replay. Only hashes are stored. Each UTC hour allows ten rotations per account and ten recovery attempts per network.
+
+## Sign-in for fixed accounts
+
+POST /account/login takes an email and password and returns a private session. It is off unless `LOGIN_EMAILS` (comma-separated) and `LOGIN_PASSWORD_HASH` are set. Make the hash at a hidden prompt with `python -m api.login`; keep the password and the hash out of the repo, chat and logs. An account is made the first time its address signs in, and later sign-ins open the same data. There is no sign-up or password reset. All addresses share one password, so anyone who knows it can open all of them: use them for sample data only.
+
+## Production limits
+
+K_SERVICE or APP_ENV=production disables API docs and OpenAPI. On active instances successful requests schedule cleanup at most once per minute per process. A database advisory lock prevents overlapping batches. Each batch removes up to ten expired demos and clears up to ten replay audio payloads older than one day. Private accounts and replay text stay intact. Legacy replay rows age from migration. Idle instances run no timer. Cleanup transactions time out after five idle seconds. Each batch also removes up to 100 quota counters whose windows started over 48 hours ago. Spending records remain intact.
+
+Speech attempts from one network can reserve at most one fifth of the daily global cap per IST day across accounts and demos. Failed attempts still count against that network. The global provider counter continues to settle actual charges. Shared networks share both allowances.
+
+The API limits request bodies before parsing to 256 KiB, with 11 MiB allowed for voice, image and statement capture paths. The application logs generated request IDs and response status. Unexpected errors also log the HTTP method, route template, exception class and up to four application file and line locations. The handler omits exception messages, source text and request values. The hosting entry point disables Uvicorn access logs. Check infrastructure logging separately. Keep recovery codes, tokens and personal data out of URLs.
+
+## Document uploads
+
+Set `DOCUMENT_FINGERPRINT_KEY` to a stable random secret (for example `openssl rand -hex 32`) shared across all API instances and restarts. Without it, the server generates a per-process random key, so restarting or running multiple copies can read and charge the same receipt twice. `POST /captures/image` and `POST /captures/statement` require `sarvam_image` and `sarvam_statement` consent respectively (demos included), reserve page cost in the shared daily spend counter before calling the provider, and never store uploaded bytes, PDF passwords or raw OCR text.

@@ -50,6 +50,8 @@ export async function api<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
+    // The server words its error messages in this language.
+    Language: options.lang,
   };
   const token = options.token === undefined ? getToken() : options.token;
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -83,7 +85,7 @@ export async function api<T>(
   if (response.status === 204) return null as T;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401 && path !== "/demo/session") expireSession();
+    if (response.status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession();
     const message = data?.error?.message ?? `HTTP ${response.status}`;
     throw new ApiError(message, response.status);
   }
@@ -101,6 +103,8 @@ export async function apiForm<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
+    // The server words its error messages in this language.
+    Language: options.lang,
   };
   const token = options.token === undefined ? getToken() : options.token;
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -125,7 +129,7 @@ export async function apiForm<T>(
   if (response.status === 204) return null as T;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401 && path !== "/demo/session") expireSession();
+    if (response.status === 401 && path !== "/demo/session" && path !== "/account/recover" && path !== "/account/login") expireSession();
     const message = data?.error?.code ?? data?.error?.message ?? `HTTP ${response.status}`;
     throw new ApiError(message, response.status);
   }

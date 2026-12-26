@@ -11,6 +11,12 @@
     "AccountSession": {
       "$ref": "#/$defs/AccountSession"
     },
+    "RecoveryCode": {
+      "$ref": "#/$defs/RecoveryCode"
+    },
+    "LoginRequest": {
+      "$ref": "#/$defs/LoginRequest"
+    },
     "Profile": {
       "$ref": "#/$defs/Profile"
     },
@@ -3007,6 +3013,31 @@
       "title": "Line",
       "type": "object"
     },
+    "LoginRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "maxLength": 254,
+          "minLength": 3,
+          "title": "Email",
+          "type": "string"
+        },
+        "password": {
+          "format": "password",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Password",
+          "type": "string",
+          "writeOnly": true
+        }
+      },
+      "required": [
+        "email",
+        "password"
+      ],
+      "title": "LoginRequest",
+      "type": "object"
+    },
     "Profile": {
       "additionalProperties": false,
       "description": "What the user tells us. next_income_paise is an estimate, never cash in hand.",
@@ -3113,6 +3144,23 @@
         "daily_essentials_paise"
       ],
       "title": "Profile",
+      "type": "object"
+    },
+    "RecoveryCode": {
+      "additionalProperties": false,
+      "properties": {
+        "recovery_code": {
+          "maxLength": 64,
+          "minLength": 26,
+          "pattern": "^[- ]*([0-9A-HJKMNP-TV-Za-hjkmnp-tv-z][- ]*){26}$",
+          "title": "Recovery Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recovery_code"
+      ],
+      "title": "RecoveryCode",
       "type": "object"
     },
     "SafeToSpend": {

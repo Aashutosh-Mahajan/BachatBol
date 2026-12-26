@@ -6,7 +6,7 @@ import { FitText } from "@/components/FitText";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { formatWaitDate } from "@/lib/calendar";
-import { missingLabel, t } from "@/lib/copy";
+import { fill, missingLabel, t } from "@/lib/copy";
 import type { AffordabilityRequest, AffordabilityResponse, SpeechResponse } from "@/lib/contracts";
 import { parseRupeesToPaise } from "@/lib/amount";
 import { formatPaise } from "@/lib/format";
@@ -87,7 +87,7 @@ function Buy() {
     const askedItem = preset?.item ?? item.trim();
     const askedEssential = preset?.essential ?? essential;
     if (!askedItem || price_paise == null) {
-      setError(lang === "hi-IN" ? "चीज़ और कीमत लिखें।" : "Enter the item and price.");
+      setError(t(lang, "buyNeedItemPrice"));
       return;
     }
     setBusy(true);
@@ -118,11 +118,7 @@ function Buy() {
       if (seq !== askSeq.current) return;
       const message = err instanceof Error ? err.message : "error";
       setError(
-        message === "SAMPLE_PRICE"
-          ? lang === "hi-IN"
-            ? "नमूना डेटा में ये उदाहरण कीमतें हैं: 250, 300, 2000, 18000, 20000, 90000।"
-            : "Sample data answers these example prices: 250, 300, 2000, 18000, 20000, 90000."
-          : message,
+        message === "SAMPLE_PRICE" ? t(lang, "buySamplePrices") : message,
       );
     } finally {
       if (seq === askSeq.current) setBusy(false);
@@ -268,7 +264,12 @@ function Buy() {
             {result.verdict === "BUY" && result.safe_today_paise != null && result.safe_today_after_paise != null ? (
               <div className="amounts">
                 <span>{formatPaise(result.safe_today_paise, lang)}</span>
-                <Arrow label={lang === "hi-IN" ? "से" : "to"} />
+                <Arrow
+                  label={fill(lang, "amountTo", {
+                    from: formatPaise(result.safe_today_paise, lang),
+                    to: formatPaise(result.safe_today_after_paise, lang),
+                  })}
+                />
                 <span>{formatPaise(result.safe_today_after_paise, lang)}</span>
               </div>
             ) : null}
@@ -280,7 +281,12 @@ function Buy() {
               {result.verdict !== "BUY" && result.safe_today_paise != null && result.safe_today_after_paise != null ? (
                 <p className="muted amounts" style={{ padding: 0 }}>
                   <span>{formatPaise(result.safe_today_paise, lang)}</span>
-                  <Arrow label={lang === "hi-IN" ? "से" : "to"} />
+                  <Arrow
+                    label={fill(lang, "amountTo", {
+                      from: formatPaise(result.safe_today_paise, lang),
+                      to: formatPaise(result.safe_today_after_paise, lang),
+                    })}
+                  />
                   <span>{formatPaise(result.safe_today_after_paise, lang)}</span>
                 </p>
               ) : null}

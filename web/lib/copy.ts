@@ -1,6 +1,39 @@
-export type Lang = "en-IN" | "hi-IN";
+import bn from "./i18n/bn-IN.json" with { type: "json" };
+import ta from "./i18n/ta-IN.json" with { type: "json" };
+import te from "./i18n/te-IN.json" with { type: "json" };
+import kn from "./i18n/kn-IN.json" with { type: "json" };
+import ml from "./i18n/ml-IN.json" with { type: "json" };
+import mr from "./i18n/mr-IN.json" with { type: "json" };
+import gu from "./i18n/gu-IN.json" with { type: "json" };
+import pa from "./i18n/pa-IN.json" with { type: "json" };
+import od from "./i18n/od-IN.json" with { type: "json" };
+
+export type Lang =
+  | "en-IN"
+  | "hi-IN"
+  | "bn-IN"
+  | "ta-IN"
+  | "te-IN"
+  | "kn-IN"
+  | "ml-IN"
+  | "mr-IN"
+  | "gu-IN"
+  | "pa-IN"
+  | "od-IN";
 
 type Dict = Record<string, string>;
+
+const EXTRA: Partial<Record<Lang, Dict>> = {
+  "bn-IN": bn,
+  "ta-IN": ta,
+  "te-IN": te,
+  "kn-IN": kn,
+  "ml-IN": ml,
+  "mr-IN": mr,
+  "gu-IN": gu,
+  "pa-IN": pa,
+  "od-IN": od,
+};
 
 const en: Dict = {
   appName: "BachatBol",
@@ -12,7 +45,7 @@ const en: Dict = {
   billsNotCounted: "No bills added yet. Add them, and they will be counted for you.",
   demoAgain: "To try the demo again, open Settings and tap Try demo.",
   setupTitle: "Your numbers",
-  accountLocal: "Your numbers are stored on our server. Only the access key stays on this device. If that key is lost, the account cannot be recovered.",
+  accountLocal: "Your numbers are stored on our server. Only the access key stays on this device.",
   setupBalance: "Bank balance (₹)",
   setupIncomeDate: "Next income date",
   setupIncomeAmount: "Next income amount (₹)",
@@ -102,7 +135,7 @@ const en: Dict = {
   allowSpeech: "Allow spoken answer",
   sampleHint: "Sample questions",
   voiceTitle: "Say a spend",
-  voiceHint: "Tap the mic, say the spend, then tap again. Recording stops at 30 seconds.",
+  voiceHint: "Tap the mic, say the spend, then tap again. Recording stops at 29 seconds.",
   voiceConsent: "Allow sending this recording to Sarvam so it can find spends. The audio is not kept after that. You can type the spend instead.",
   voiceAllow: "Allow voice capture",
   voiceStart: "Start recording",
@@ -115,6 +148,8 @@ const en: Dict = {
   voiceBlocked: "The microphone is blocked. Allow it in the browser, or type the spend.",
   voiceNoMic: "No microphone was found. Type the spend instead.",
   voiceSilence: "No spend was heard. Try again, or type it.",
+  voiceNoAmount: "No amount was heard. Say the spend with its amount, like “chai 20”, or type it.",
+  voiceDayLimit: "Voice has reached its limit for today. Type the spend instead.",
   voiceOffline: "You are offline. Type the spend when you are back.",
   voiceUnavailable: "Voice is not available right now. Type the spend instead.",
   voiceTooMany: "Too many voice tries. Wait, or type the spend.",
@@ -254,6 +289,39 @@ const en: Dict = {
   amountsNeeded: "Enter a target above zero, and fill in the other amounts. They can be 0.",
   dateNeeded: "Choose a date.",
   paidCheckBalance: "Marked paid. Check your balance, because this was not matched to a payment.",
+  ageUnknown: "Balance age unknown",
+  ageMinutes: "{n} min ago",
+  ageHours: "{n} h ago",
+  ageDays: "{n} days ago",
+  amountInvalid: "Enter a valid amount.",
+  buyNeedItemPrice: "Enter the item and price.",
+  buySamplePrices: "Sample data answers these example prices: 250, 300, 2000, 18000, 20000, 90000.",
+  amountTo: "{from} → {to}",
+  langBeta: "Beta",
+  chooseLanguage: "Choose language",
+  sampleTitle: "Sample alerts",
+  sampleIntro: "Made-up alerts, like the ones your phone gets. Tap one and watch the numbers above.",
+  sampleSend: "Send",
+  sampleSending: "Sending…",
+  sampleRetry: "Try again",
+  sampleFirst: "Send the UPI payment first.",
+  sampleFailed: "This sample did not go through.",
+  samplePayment: "A UPI payment",
+  sampleRepost: "The same alert again",
+  sampleBankCopy: "The bank's alert for that payment",
+  sampleIdenticalPair: "Two real payments, same amount",
+  sampleRefund: "A refund for an older order",
+  sampleOtp: "An OTP message",
+  sampleScam: "A fake \"money credited\" message",
+  sampleCreated: "Saved as one payment.",
+  sampleCreatedPair: "Saved as two separate payments.",
+  sampleCreatedRefund: "Refund added to your balance.",
+  sampleIgnored: "Ignored. It is the same alert again.",
+  sampleMerged: "Matched to the payment you already have. Still one payment.",
+  sampleUpdated: "Updated the payment you already have.",
+  sampleReview: "Not sure about this one. Please check it in Review.",
+  sampleOther: "Received, but not saved as a payment.",
+  sampleBlocked: "Blocked on phone (recorded result). Nothing was sent.",
 };
 
 const hi: Dict = {
@@ -266,7 +334,7 @@ const hi: Dict = {
   billsNotCounted: "अभी कोई बिल नहीं जोड़ा है। बिल जोड़ें, हम उन्हें गिन लेंगे।",
   demoAgain: "डेमो फिर आज़माने के लिए सेटिंग खोलें और डेमो आज़माएँ दबाएँ।",
   setupTitle: "आपके आँकड़े",
-  accountLocal: "आपके आँकड़े हमारे सर्वर पर रहते हैं। पहुँच कुंजी सिर्फ़ इसी डिवाइस पर रहती है। कुंजी खो गई तो खाता वापस नहीं मिलता।",
+  accountLocal: "आपके आँकड़े हमारे सर्वर पर रहते हैं। पहुँच कुंजी सिर्फ़ इसी डिवाइस पर रहती है।",
   setupBalance: "बैंक बैलेंस (₹)",
   setupIncomeDate: "अगली आमदनी की तारीख",
   setupIncomeAmount: "अगली आमदनी की रकम (₹)",
@@ -356,7 +424,7 @@ const hi: Dict = {
   allowSpeech: "बोला गया जवाब अनुमति दें",
   sampleHint: "नमूना सवाल",
   voiceTitle: "खर्च बोलें",
-  voiceHint: "माइक दबाएँ, खर्च बोलें, फिर दोबारा दबाएँ। रिकॉर्डिंग 30 सेकंड पर रुक जाती है।",
+  voiceHint: "माइक दबाएँ, खर्च बोलें, फिर दोबारा दबाएँ। रिकॉर्डिंग 29 सेकंड पर रुक जाती है।",
   voiceConsent: "इस रिकॉर्डिंग को Sarvam भेजने की अनुमति दें ताकि खर्च मिल सकें। उसके बाद आवाज़ नहीं रखी जाती। आप खर्च टाइप भी कर सकते हैं।",
   voiceAllow: "आवाज़ कैप्चर की अनुमति दें",
   voiceStart: "रिकॉर्डिंग शुरू करें",
@@ -369,6 +437,8 @@ const hi: Dict = {
   voiceBlocked: "माइक्रोफ़ोन बंद है। ब्राउज़र में अनुमति दें, या खर्च टाइप करें।",
   voiceNoMic: "माइक्रोफ़ोन नहीं मिला। खर्च टाइप करें।",
   voiceSilence: "कोई खर्च नहीं सुना। फिर कोशिश करें, या टाइप करें।",
+  voiceNoAmount: "रकम सुनाई नहीं दी। खर्च रकम के साथ बोलें, जैसे “चाय 20”, या टाइप करें।",
+  voiceDayLimit: "आज के लिए आवाज़ की सीमा पूरी हो गई है। खर्च टाइप करें।",
   voiceOffline: "आप ऑफ़लाइन हैं। वापस आने पर खर्च टाइप करें।",
   voiceUnavailable: "आवाज़ अभी उपलब्ध नहीं है। खर्च टाइप करें।",
   voiceTooMany: "आवाज़ की बहुत कोशिशें हो गईं। रुकें, या खर्च टाइप करें।",
@@ -508,11 +578,54 @@ const hi: Dict = {
   amountsNeeded: "लक्ष्य की रकम शून्य से ज़्यादा लिखें और बाकी रकमें भी भरें। वे 0 हो सकती हैं।",
   dateNeeded: "तारीख चुनें।",
   paidCheckBalance: "चुका हुआ लिखा गया। अपना बैलेंस जाँचें, क्योंकि यह किसी भुगतान से नहीं जुड़ा।",
+  ageUnknown: "बैलेंस का समय अज्ञात",
+  ageMinutes: "{n} मिनट पहले",
+  ageHours: "{n} घंटे पहले",
+  ageDays: "{n} दिन पहले",
+  amountInvalid: "रकम सही लिखें।",
+  buyNeedItemPrice: "चीज़ और कीमत लिखें।",
+  buySamplePrices: "नमूना डेटा में ये उदाहरण कीमतें हैं: 250, 300, 2000, 18000, 20000, 90000।",
+  amountTo: "{from} → {to}",
+  langBeta: "बीटा",
+  chooseLanguage: "भाषा चुनें",
+  sampleTitle: "नमूना अलर्ट",
+  sampleIntro: "ये बनाए हुए अलर्ट हैं, जैसे आपके फ़ोन पर आते हैं। एक दबाएँ और ऊपर की रकम देखें।",
+  sampleSend: "भेजें",
+  sampleSending: "भेज रहे हैं…",
+  sampleRetry: "फिर कोशिश करें",
+  sampleFirst: "पहले UPI भुगतान भेजें।",
+  sampleFailed: "यह नमूना नहीं भेजा जा सका।",
+  samplePayment: "एक UPI भुगतान",
+  sampleRepost: "वही अलर्ट दोबारा",
+  sampleBankCopy: "उसी भुगतान का बैंक अलर्ट",
+  sampleIdenticalPair: "एक ही रकम के दो असली भुगतान",
+  sampleRefund: "पुराने ऑर्डर का रिफ़ंड",
+  sampleOtp: "OTP वाला मैसेज",
+  sampleScam: "पैसे आने का नकली मैसेज",
+  sampleCreated: "एक भुगतान के रूप में सहेजा गया।",
+  sampleCreatedPair: "दो अलग भुगतान के रूप में सहेजे गए।",
+  sampleCreatedRefund: "रिफ़ंड आपके बैलेंस में जुड़ गया।",
+  sampleIgnored: "छोड़ दिया गया। यह वही अलर्ट है।",
+  sampleMerged: "पहले से सहेजे भुगतान से मिल गया। भुगतान एक ही है।",
+  sampleUpdated: "पहले से सहेजा भुगतान अपडेट हुआ।",
+  sampleReview: "इस पर भरोसा नहीं है। इसे जाँच में देखें।",
+  sampleOther: "अलर्ट मिला, पर भुगतान के रूप में नहीं सहेजा गया।",
+  sampleBlocked: "फ़ोन पर ही रोका गया (रिकॉर्ड किया नतीजा)। कुछ नहीं भेजा गया।",
 };
 
 export function t(lang: Lang, key: string): string {
-  const table = lang === "hi-IN" ? hi : en;
-  return table[key] ?? en[key] ?? key;
+  if (typeof window !== "undefined" && localStorage.getItem("bachatbol.longCopy") === "1") {
+    const base = en[key] ?? key;
+    return `${base} ${base} ${base} विस्तार विस्तार विस्तार`;
+  }
+  const table = lang === "hi-IN" ? hi : lang === "en-IN" ? en : EXTRA[lang];
+  const value = table?.[key];
+  if (value) return value;
+  return en[key] ?? key;
+}
+
+export function fill(lang: Lang, key: string, vars: Record<string, string | number>): string {
+  return t(lang, key).replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
 }
 
 export function missingLabel(lang: Lang, key: string): string {

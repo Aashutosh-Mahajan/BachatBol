@@ -6,6 +6,8 @@
 export interface Contracts {
   DemoSession?: DemoSession;
   AccountSession?: AccountSession;
+  RecoveryCode?: RecoveryCode;
+  LoginRequest?: LoginRequest;
   Profile?: Profile;
   ConsentRequest?: ConsentRequest;
   CaptureNotification?: CaptureNotification;
@@ -57,6 +59,21 @@ export interface AccountSession {
   token: string;
   is_demo: false;
   warning: string;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "RecoveryCode".
+ */
+export interface RecoveryCode {
+  recovery_code: string;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "LoginRequest".
+ */
+export interface LoginRequest {
+  email: string;
+  password: string;
 }
 /**
  * What the user tells us. next_income_paise is an estimate, never cash in hand.

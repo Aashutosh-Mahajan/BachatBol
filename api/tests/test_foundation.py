@@ -187,7 +187,7 @@ def test_shared_wifi_limits(monkeypatch):
     ):
         monkeypatch.delenv(name, raising=False)
     assert Settings.from_env() == Settings(
-        "unused", Settings.from_env().static_dir, 100, 300, 5
+        "unused", Settings.from_env().static_dir, 100, 60, 5
     )
     monkeypatch.setenv("DEMO_SESSIONS_PER_HOUR", "10")
     monkeypatch.setenv("SPEECH_PER_IP_PER_HOUR", "2")

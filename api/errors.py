@@ -1,3 +1,5 @@
+import logging
+from traceback import walk_tb
 from uuid import uuid4
 
 import psycopg
@@ -5,6 +7,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
+
+from services.money import label
 
 
 class ApiError(Exception):
@@ -19,6 +23,12 @@ class ApiError(Exception):
 def register_errors(app: FastAPI):
     @app.exception_handler(ApiError)
     async def error(request: Request, exc: ApiError):
+        language = request.query_params.get("language") or request.headers.get(
+            "Language"
+        )
+        message = str(exc)
+        if language and language != "en-IN":
+            message = label("error_" + exc.code.lower(), language, message)
         headers = {}
         if exc.status == 401:
             headers["WWW-Authenticate"] = "Bearer"
@@ -28,9 +38,9 @@ def register_errors(app: FastAPI):
             {
                 "error": {
                     "code": exc.code,
-                    "message": str(exc),
+                    "message": message,
                     "details": exc.details,
-                    "request_id": str(uuid4()),
+                    "request_id": request.scope.get("request_id") or str(uuid4()),
                     "retryable": exc.status in (429, 503),
                     "retry_after_s": exc.retry_after,
                 }
@@ -42,11 +52,31 @@ def register_errors(app: FastAPI):
     # A specific handler runs inside CORS, unlike the catch-all 500 handler.
     @app.exception_handler(psycopg.OperationalError)
     async def database_unavailable(request: Request, exc: psycopg.OperationalError):
+        # Never log raw URLs, parameters, credentials or driver messages.
+        route = getattr(request.scope.get("route"), "path", "unknown")
+        phase = (
+            "connect"
+            if any(
+                frame.f_code.co_name == "connect"
+                for frame, _ in walk_tb(exc.__traceback__)
+            )
+            else "operation"
+        )
+        logging.getLogger("uvicorn.error").warning(
+            "database unavailable method=%s route=%s pool=none phase=%s error=%s sqlstate=%s",
+            request.method,
+            route,
+            phase,
+            type(exc).__name__,
+            exc.sqlstate or "none",
+        )
         return await error(
             request,
             ApiError(
-                503, "DATABASE_UNAVAILABLE",
-                "We could not reach your data. Please try again.", retry_after=5,
+                503,
+                "DATABASE_UNAVAILABLE",
+                "We could not reach your data. Please try again.",
+                retry_after=5,
             ),
         )
 
@@ -66,3 +96,5 @@ def register_errors(app: FastAPI):
     @app.exception_handler(Exception)
     async def internal(request: Request, exc: Exception):
         return await error(request, ApiError(500, "INTERNAL", "Internal server error"))
+
+    return error

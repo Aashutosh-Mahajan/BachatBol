@@ -21,7 +21,7 @@ export const PAYMENT_APPS: PaymentApp[] = [
   { packageName: "com.msf.kbank.mobile", name: "Kotak", nameHi: "Kotak" },
 ];
 
-export function appLabel(app: PaymentApp, lang: "en-IN" | "hi-IN"): string {
+export function appLabel(app: PaymentApp, lang: string): string {
   return lang === "hi-IN" ? app.nameHi : app.name;
 }
 

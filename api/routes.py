@@ -47,13 +47,17 @@ def account(request: Request, response: Response) -> m.AccountSession:
     response.headers["Cache-Control"] = "no-store"
     with settings.connect() as db:
         token, account_id = issue_session(
-            db, visitor(request), settings.account_limit, demo=False
+            db,
+            visitor(request),
+            settings.account_limit,
+            demo=False,
+            daily_limit=settings.accounts_daily,
         )
         return m.AccountSession(
             account_id=account_id,
             token=token,
             is_demo=False,
-            warning="If you lose this token, you cannot recover this account.",
+            warning="Without a saved recovery code, you cannot recover a lost account.",
         )
 
 
@@ -61,7 +65,10 @@ def account(request: Request, response: Response) -> m.AccountSession:
 def delete_account(t: Session):
     Store(t).lock()
     t.db.execute("DELETE FROM users WHERE id=%s", (t.user_id,))
-    scopes = [f"{name}:user:{t.user_id}" for name in ("speech", "agents")]
+    scopes = [
+        f"{name}:user:{t.user_id}"
+        for name in ("speech", "agents", "recovery", "voice", "docs")
+    ]
     t.db.execute("DELETE FROM quota WHERE scope=ANY(%s)", (scopes,))
     return Response(status_code=204)
 

@@ -279,7 +279,8 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
         return;
       }
       if (outcome === "silence") {
-        setError(t(lang, "voiceSilence"));
+        // The clip was read, but no spend with an amount was found in it.
+        setError(t(lang, "voiceNoAmount"));
         setPhase("idle");
         return;
       }
@@ -382,7 +383,7 @@ export function VoicePanel({ lang, onSaved }: { lang: Lang; onSaved?: () => void
       ) : null}
       {phase === "recording" ? (
         <p className="voice-timer" aria-live="polite">
-          {t(lang, "voiceRecording")} {formatTimer(elapsed)} / 0:30
+          {t(lang, "voiceRecording")} {formatTimer(elapsed)} / {formatTimer(MAX_VOICE_MS)}
         </p>
       ) : null}
       {phase === "sending" ? <p className="muted">{t(lang, "voiceSending")}</p> : null}

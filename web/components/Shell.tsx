@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { t, type Lang } from "@/lib/copy";
+import { LANG_HTML, LANG_NATIVE, LANGS, fontHref, isBeta } from "@/lib/langs";
 import {
   getLang,
   getPrivateAccountId,
@@ -51,8 +52,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [pathname, router]);
 
   useEffect(() => {
-    document.documentElement.lang = lang === "hi-IN" ? "hi" : "en";
+    document.documentElement.lang = LANG_HTML[lang];
+    const href = fontHref(lang);
+    const existing = document.getElementById("lang-font");
+    if (!href) {
+      existing?.remove();
+      return;
+    }
+    const link = existing instanceof HTMLLinkElement ? existing : document.createElement("link");
+    link.id = "lang-font";
+    link.rel = "stylesheet";
+    link.href = href;
+    if (!existing) document.head.appendChild(link);
   }, [lang]);
+
+  // In languages with long words the phone menu scrolls sideways; keep the open page in view.
+  useEffect(() => {
+    document.querySelector(".nav [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pathname, lang, showBills]);
 
   function changeLang(next: Lang) {
     setLang(next);
@@ -61,7 +78,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   const inside = pathname !== "/";
-  const other: Lang = lang === "hi-IN" ? "en-IN" : "hi-IN";
   const current = (href: string) => (pathname === href ? "page" : undefined);
 
   return (
@@ -106,9 +122,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </Link>
             </>
           ) : null}
-          <button className="pill" type="button" lang={other === "hi-IN" ? "hi" : "en"} onClick={() => changeLang(other)}>
-            {t(lang, "otherLanguage")}
-          </button>
+          <label className="pill lang-pick">
+            <span aria-hidden="true">{LANG_NATIVE[lang]}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m7 10 5 5 5-5" />
+            </svg>
+            <select
+              aria-label={t(lang, "chooseLanguage")}
+              value={lang}
+              onChange={(event) => changeLang(event.target.value as Lang)}
+            >
+              {LANGS.map((code) => (
+                <option key={code} value={code} lang={LANG_HTML[code]}>
+                  {LANG_NATIVE[code]}
+                  {isBeta(code) ? ` (${t(lang, "langBeta")})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </header>
       {demo && inside ? <p className="demo-line">{t(lang, "demoData")}</p> : null}
