@@ -444,3 +444,35 @@ def test_coach_has_its_own_daily_share(client, monkeypatch):
     answer = person.ask("How much can I spend today?")[-1]
     assert len(budgets) == 1
     assert answer.reduced_reason == "SPEND_CAP_REACHED" and "₹" in answer.reply_text
+
+
+def test_withdrawn_consent_stops_later_model_calls_and_keeps_the_calculated_answer(server, fake):
+    fake.slow = 0.4
+    me = Person(server, consent=True)
+    body = {"question": "How much today?", "language": "en-IN"}
+    headers = me.auth | {"Idempotency-Key": str(uuid4())}
+    chunks: list[str] = []
+    withdrawn = False
+    with server.stream("POST", "/agents/ask", json=body, headers=headers) as res:
+        assert res.status_code == 200
+        for chunk in res.iter_text():
+            chunks.append(chunk)
+            if not withdrawn and "sarvam-prism" in chunk and '"status":"started"' in chunk.replace(" ", ""):
+                me.consent(False)
+                withdrawn = True
+    fake.slow = 0
+    assert withdrawn
+    steps, answer = parse("".join(chunks))
+    model_calls = [c[0] for c in fake.calls if c != "close"]
+    assert model_calls == ["prism"]
+    assert "₹1,900" in answer.reply_text
+    assert answer.coach_text is None
+    assert answer.reduced_reason == "CONSENT_REQUIRED"
+
+
+def test_failed_consent_read_counts_as_no_consent():
+    class BrokenSettings:
+        def connect(self):
+            raise RuntimeError("consent store unavailable")
+
+    assert routes._saved_text_consent(BrokenSettings(), uuid4())() is False

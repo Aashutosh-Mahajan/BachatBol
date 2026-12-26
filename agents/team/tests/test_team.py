@@ -1095,3 +1095,106 @@ def test_unclear_prism_keeps_planning(planner):
     assert planner in done
     assert answer.leaks is not None and answer.safe_to_spend is None
     assert answer.reduced_reason == ("SARVAM_UNAVAILABLE" if planner == "code" else None)
+
+
+def _safe_handler(coach_choice: dict[str, Any], coach_bodies: list[dict[str, Any]] | None = None):
+    chat_n = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal chat_n
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={"answers": {"intent": {"probabilities": {"safe_to_spend": 0.9}}}})
+        body = json.loads(request.content)
+        chat_n += 1
+        if chat_n == 1:
+            return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [{"id": "c1", "type": "function", "function": {"name": "get_safe_to_spend", "arguments": "{}"}}]}}]})
+        if coach_bodies is not None:
+            coach_bodies.append(body)
+        return httpx.Response(200, json={"choices": [coach_choice]})
+
+    return handler
+
+
+def test_coach_turns_reasoning_off_so_a_short_reply_is_not_eaten() -> None:
+    bodies: list[dict[str, Any]] = []
+    with _make_sarvam_client(_safe_handler({"message": {"content": "Keep a little aside for later."}}, bodies)) as client:
+        events = list(run_agent_team(
+            user_id="u1",
+            question="Safe today?",
+            language="en-IN",
+            backend=FakeTeamBackend(),
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    answer = _assert_valid_trace(events)
+    assert bodies, "coach never called the model"
+    assert bodies[0]["reasoning_effort"] is None
+    assert bodies[0]["max_tokens"] >= 2048
+    assert answer.reply_text == "You can safely spend ₹1,000 today."
+    assert answer.coach_text == "Keep a little aside for later."
+
+
+def test_empty_coach_reply_keeps_the_calculated_answer() -> None:
+    with _make_sarvam_client(_safe_handler({"message": {"content": "   "}})) as client:
+        events = list(run_agent_team(
+            user_id="u1",
+            question="Safe today?",
+            language="en-IN",
+            backend=FakeTeamBackend(),
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    answer = _assert_valid_trace(events)
+    assert answer.kind == "answer"
+    assert answer.reply_text == "You can safely spend ₹1,000 today."
+    assert answer.coach_text is None
+    assert "error" not in answer.reply_text.lower()
+
+
+def test_cut_off_coach_reply_keeps_the_calculated_answer() -> None:
+    with _make_sarvam_client(_safe_handler({
+        "finish_reason": "length",
+        "message": {"content": "Keep a little aside for later."},
+    })) as client:
+        events = list(run_agent_team(
+            user_id="u1",
+            question="Safe today?",
+            language="en-IN",
+            backend=FakeTeamBackend(),
+            sarvam=client,
+            consent_flags={"sarvam_text": True},
+        ))
+    answer = _assert_valid_trace(events)
+    assert answer.kind == "answer"
+    assert answer.reply_text == "You can safely spend ₹1,000 today."
+    assert answer.coach_text is None
+
+
+def test_consent_withdrawn_before_coach_skips_the_model_and_keeps_the_calculated_answer() -> None:
+    paths: list[str] = []
+    consent = {"sarvam_text": True}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == "/v2/systemone":
+            return httpx.Response(200, json={"answers": {"intent": {"probabilities": {"safe_to_spend": 0.9}}}})
+        return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [{"id": "c1", "type": "function", "function": {"name": "get_safe_to_spend", "arguments": "{}"}}]}}]})
+
+    with _make_sarvam_client(handler) as client:
+        events: list[AgentStep | AgentAnswer] = []
+        for event in run_agent_team(
+            user_id="u1",
+            question="Safe today?",
+            language="en-IN",
+            backend=FakeTeamBackend(),
+            sarvam=client,
+            consent_flags=consent,
+        ):
+            events.append(event)
+            if isinstance(event, AgentStep) and event.agent == "buy_advisor" and event.status == "done":
+                consent["sarvam_text"] = False
+    answer = _assert_valid_trace(events)
+    assert paths.count("/v2/chat/completions") == 1
+    assert answer.reply_text == "You can safely spend ₹1,000 today."
+    assert answer.coach_text is None
+    assert not any(e.agent == "coach" for e in events[:-1])
