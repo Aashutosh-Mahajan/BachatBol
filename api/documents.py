@@ -184,19 +184,49 @@ def _fail_closed_provider():
     return _Unavailable()
 
 
+def _iso(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
 def _load_existing_txns(t: Tenant) -> list[dict[str, Any]]:
-    rows = t.db.execute(
-        """SELECT amount_paise, direction, ref_id, event_time
-        FROM transactions WHERE user_id=%s AND voided_at IS NULL""",
+    """Payments live in the ledger snapshot, not the unused transactions table."""
+    row = t.db.execute(
+        "SELECT ledger_snapshot FROM accounts WHERE user_id=%s",
         (t.user_id,),
-    ).fetchall()
+    ).fetchone()
+    snap = row[0] if row and isinstance(row[0], dict) else {}
+    alerts = snap.get("alerts") or {}
     out: list[dict[str, Any]] = []
-    for amt, direction, ref_id, ev in rows:
+    for tx in snap.get("transactions") or []:
         out.append({
-            "amount_paise": amt,
-            "direction": direction,
-            "ref_id": ref_id,
-            "event_time": ev.isoformat() if hasattr(ev, "isoformat") else str(ev),
+            "id": tx.get("id"),
+            "amount_paise": tx.get("amount_paise"),
+            "direction": tx.get("direction"),
+            "ref_id": tx.get("ref_id"),
+            "event_time": _iso(tx.get("event_time")),
+            "merchant": tx.get("merchant"),
+            "txn_type": tx.get("txn_type"),
+            "kind": "removed" if tx.get("deleted_at") else "saved",
+        })
+    draft_captures = snap.get("draft_captures") or {}
+    for draft in snap.get("drafts") or []:
+        status = draft.get("status")
+        if status not in ("open", "rejected"):
+            continue
+        proposed = draft.get("proposed") or {}
+        capture_id = draft_captures.get(str(draft.get("id"))) or draft.get("id")
+        alert = alerts.get(str(capture_id)) or alerts.get(str(draft.get("id"))) or {}
+        out.append({
+            "id": draft.get("id"),
+            "amount_paise": proposed.get("amount_paise"),
+            "direction": proposed.get("direction"),
+            "ref_id": alert.get("ref_id") if isinstance(alert, dict) else None,
+            "event_time": _iso(proposed.get("event_time")),
+            "merchant": proposed.get("merchant"),
+            "txn_type": proposed.get("txn_type"),
+            "kind": "open" if status == "open" else "rejected",
         })
     return out
 
@@ -272,8 +302,12 @@ def _build_draft_result(
         ev_dt = _to_aware_datetime(draft.event_time, taken_at)
         if ev_dt is None:
             missing.append("event_time")
+        txn_type = draft.txn_type if draft.txn_type in (
+            "spend", "refund", "cashback", "income", "self_transfer", "atm",
+            "wallet_topup", "card_bill", "emi", "lending", "unknown",
+        ) else ("spend" if draft.direction == "debit" else "refund")
         proposed = m.DraftProposal(
-            txn_type="spend" if draft.direction == "debit" else "refund",
+            txn_type=txn_type,
             direction=draft.direction,
             amount_paise=draft.amount_paise,
             original_amount_minor=None,
@@ -287,13 +321,21 @@ def _build_draft_result(
             account_last4=None,
             event_time=ev_dt,
         )
+        duplicate_of = None
+        if draft.possible_duplicate_of:
+            try:
+                duplicate_of = UUID(str(draft.possible_duplicate_of))
+            except ValueError:
+                duplicate_of = None
+        if draft.ask_duplicate and "same_or_new" not in missing:
+            missing.append("same_or_new")
         draft_model = m.Draft(
             id=draft_id,
             version=1,
             proposed=proposed,
             missing=missing,  # type: ignore[arg-type]
-            reason="low_confidence",
-            possible_duplicate_of=None,
+            reason="possible_duplicate" if draft.ask_duplicate else "low_confidence",
+            possible_duplicate_of=duplicate_of,
             status="open",
         )
 
@@ -521,7 +563,7 @@ def _process_upload(
             original_amount_minor=None,
             original_currency=None,
             merchant_raw=prop.get("merchant"),
-            ref_id=None,
+            ref_id=item.get("ref_id"),
             account_last4=None,
             balance_paise=None,
             balance_as_of=None,
@@ -540,7 +582,10 @@ def _process_upload(
                 "INSERT INTO drafts(id, user_id, capture_id, proposed, reason, state, version) VALUES (%s, %s, %s, %s, %s, 'open', 1)",
                 (draft_id, t.user_id, capture_id, Jsonb(item["draft"]["proposed"]), item["draft"]["reason"]),
             )
-            draft_items_for_ledger.append((draft_id, item["draft"], _alert_for_item(item)))
+            alert = _alert_for_item(item)
+            if alert is not None:
+                alert["ref_id"] = d.ref_id
+            draft_items_for_ledger.append((draft_id, item["draft"], alert))
             results.append(item)
     elif parsed.status == "review" and parsed.reason != "all_already_captured":
         # Unproven amount / non-completed payment: blank Review draft so user can type it.

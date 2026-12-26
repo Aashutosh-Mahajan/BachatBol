@@ -1,6 +1,6 @@
 """Capture and reconcile parsed events. The caller owns idempotency and locking."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 from contracts.models import (
@@ -197,6 +197,79 @@ def _record(ledger, cid, fields, now, target=None, alert=None):
     return _result(cid, outcome, reason, now, txn.model_copy())
 
 
+def _ist_day(when):
+    if when is None:
+        return None
+    if getattr(when, "tzinfo", None) is not None:
+        return when.astimezone(timezone(timedelta(hours=5, minutes=30))).date()
+    return when.date() if hasattr(when, "date") else None
+
+
+def _shop_fit(left, right):
+    a = (left or "").strip().casefold()
+    b = (right or "").strip().casefold()
+    if not a or not b:
+        return True
+    return a == b or a in b or b in a
+
+
+def _manual_overlap(ledger, payload: CaptureManual):
+    """Return (candidate txn or None, ask) when a typed payment may already exist."""
+    day = _ist_day(payload.event_time)
+    rows = []
+    for t in ledger.transactions:
+        rows.append(("saved", t, t.amount_paise, t.direction, t.merchant, t.txn_type, _ist_day(t.event_time), None if t.deleted_at else t.id))
+    for d in ledger.drafts:
+        if d.status != "open":
+            continue
+        p = d.proposed
+        rows.append(("open", None, p.amount_paise, p.direction, p.merchant, p.txn_type, _ist_day(p.event_time), None))
+    for kind, txn, amount, direction, merchant, txn_type, other_day, pay_id in rows:
+        if amount != payload.amount_paise or direction != payload.direction or other_day is None or day is None:
+            continue
+        if txn_type in ("atm", "self_transfer", "card_bill", "wallet_topup") or payload.txn_type in (
+            "atm", "self_transfer", "card_bill", "wallet_topup"
+        ):
+            if txn_type != payload.txn_type:
+                continue
+        gap = abs((day - other_day).days)
+        same_day_fit = gap == 0 and _shop_fit(payload.merchant, merchant)
+        nearby = 1 <= gap <= 3
+        different_shop = gap == 0 and not _shop_fit(payload.merchant, merchant)
+        if same_day_fit or nearby or different_shop:
+            return txn if kind == "saved" and pay_id else None, True
+    return None, False
+
+
+def _review_manual(ledger, cid, payload, candidate, now):
+    missing = ["same_or_new"]
+    if not payload.merchant:
+        missing.append("merchant")
+    draft = Draft(
+        id=uuid4(),
+        version=1,
+        proposed=DraftProposal(
+            txn_type=payload.txn_type,
+            direction=payload.direction,
+            amount_paise=payload.amount_paise,
+            original_amount_minor=None,
+            original_currency=None,
+            account_last4=payload.account_last4,
+            merchant=payload.merchant,
+            category=payload.category,
+            essential=payload.essential,
+            event_time=payload.event_time,
+        ),
+        missing=missing,
+        reason="possible_duplicate",
+        possible_duplicate_of=candidate.id if candidate else None,
+        status="open",
+    )
+    ledger.drafts.append(draft)
+    ledger.draft_captures[draft.id] = cid
+    return _result(cid, "review", "needs_review", now, draft=draft)
+
+
 def capture(
     ledger: Ledger,
     payload: CaptureManual | CaptureNotification,
@@ -211,6 +284,9 @@ def capture(
         raise LedgerError()
     if isinstance(payload, CaptureManual):
         ledger.version += 1
+        candidate, ask = _manual_overlap(ledger, payload)
+        if ask:
+            return _review_manual(ledger, capture_id, payload, candidate, now)
         return _record(ledger, capture_id, payload.model_dump(), now)
     # Compare original phone times, even if we clamp the posting time below.
     repeated = False

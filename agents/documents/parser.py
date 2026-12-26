@@ -7,6 +7,7 @@ or `rejected` with no guessed amount.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import re
@@ -942,6 +943,7 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
                 confidence=confidence,
                 reason="statement_row",
                 raw_line=row[:180],
+                txn_type=_statement_txn_type(direction, merchant, row),
             ))
         return out_drafts, out_warnings
 
@@ -982,71 +984,158 @@ def parse_statement_text(text: str, *, file_fingerprint: str = "") -> DocumentPa
     )
 
 
+_NOT_SPENDING = {"atm", "self_transfer", "card_bill", "wallet_topup"}
+
+
+def _norm_shop(name: Optional[str]) -> Optional[str]:
+    if not name:
+        return None
+    cleaned = re.sub(r"[^a-z0-9]+", " ", name.casefold()).strip()
+    return cleaned or None
+
+
+def _shops_fit(left: Optional[str], right: Optional[str]) -> bool:
+    a, b = _norm_shop(left), _norm_shop(right)
+    if a is None or b is None:
+        return True
+    return a == b or a in b or b in a
+
+
+def _shops_differ(left: Optional[str], right: Optional[str]) -> bool:
+    a, b = _norm_shop(left), _norm_shop(right)
+    return a is not None and b is not None and not _shops_fit(left, right)
+
+
+def _day_gap(left: Optional[str], right: Optional[str]) -> Optional[int]:
+    a, b = _to_ist_date(left), _to_ist_date(right)
+    if not a or not b:
+        return None
+    try:
+        return abs((date.fromisoformat(a) - date.fromisoformat(b)).days)
+    except ValueError:
+        return None
+
+
+def _types_compatible(draft: DocumentDraft, row: dict[str, Any]) -> bool:
+    left = draft.txn_type or ("spend" if draft.direction == "debit" else "refund")
+    right = row.get("txn_type") or ("spend" if row.get("direction") == "debit" else "refund")
+    if left in _NOT_SPENDING or right in _NOT_SPENDING:
+        return left == right
+    return True
+
+
+def _statement_txn_type(direction: Optional[str], merchant: Optional[str], raw: str) -> str:
+    text = f"{merchant or ''} {raw}".lower()
+    if direction == "debit" and re.search(r"\b(atm|cash withdrawal|nfs cash|atw)\b", text):
+        return "atm"
+    if re.search(r"\b(self[\s-]?transfer|own account|to self)\b", text):
+        return "self_transfer"
+    if re.search(r"\b(card bill|credit card payment|cc payment)\b", text):
+        return "card_bill"
+    return "spend" if direction == "debit" else "refund"
+
+
+def _row_ref(row: dict[str, Any]) -> Optional[str]:
+    ref = row.get("ref_id")
+    return str(ref).strip().lower() if ref else None
+
+
 def filter_overlapping_drafts(
     drafts: list[DocumentDraft],
     existing_txns: Optional[list[dict[str, Any]]],
 ) -> tuple[list[DocumentDraft], int]:
-    """Deduplicate exact refs in batch and match existing txns 1-to-1 in IST date."""
+    """Match statement rows to saved payments, open drafts, and rejected rows.
+
+    Certain matches are taken first for the whole file, then unsure ones.
+    Each existing row can match only one draft.
+    """
     existing = list(existing_txns or [])
-    used_existing: set[int] = set()
+    used: set[int] = set()
     seen_batch_refs: set[str] = set()
+    decisions: list[Optional[tuple[str, Optional[str]]]] = [None] * len(drafts)
 
-    # Pre-normalize existing transactions
-    norm_existing: list[tuple[Optional[str], Optional[int], Optional[str], Optional[str]]] = []
-    for t in existing:
-        ref = str(t["ref_id"]).strip().lower() if t.get("ref_id") else None
-        amt = t.get("amount_paise") if isinstance(t.get("amount_paise"), int) else None
-        direction = t.get("direction") if t.get("direction") in ("debit", "credit") else None
-        ist_day = _to_ist_date(t.get("event_time"))
-        norm_existing.append((ref, amt, direction, ist_day))
+    def certain(draft: DocumentDraft, row: dict[str, Any]) -> bool:
+        if not _types_compatible(draft, row):
+            return False
+        dref, eref = (draft.ref_id.strip().lower() if draft.ref_id else None), _row_ref(row)
+        if dref and eref and dref == eref:
+            return True
+        if dref and eref and dref != eref:
+            return False
+        gap = _day_gap(draft.event_time, row.get("event_time"))
+        return (
+            gap == 0
+            and row.get("amount_paise") == draft.amount_paise
+            and row.get("direction") == draft.direction
+            and _shops_fit(draft.merchant, row.get("merchant"))
+        )
 
-    kept: list[DocumentDraft] = []
+    def unsure(draft: DocumentDraft, row: dict[str, Any]) -> bool:
+        if not _types_compatible(draft, row):
+            return False
+        if row.get("amount_paise") != draft.amount_paise or row.get("direction") != draft.direction:
+            return False
+        gap = _day_gap(draft.event_time, row.get("event_time"))
+        if gap is None:
+            return False
+        if 1 <= gap <= 3:
+            return True
+        return gap == 0 and _shops_differ(draft.merchant, row.get("merchant"))
+
+    def take(draft_idx: int, pred) -> Optional[int]:
+        for idx, row in enumerate(existing):
+            if idx in used:
+                continue
+            if pred(drafts[draft_idx], row):
+                return idx
+        return None
+
+    # Drop repeated bank references inside this file first.
+    live: list[int] = []
     skipped = 0
-    for draft in drafts:
+    for i, draft in enumerate(drafts):
         dref = draft.ref_id.strip().lower() if draft.ref_id else None
-        d_day = _to_ist_date(draft.event_time)
-
         if dref:
             if dref in seen_batch_refs:
+                decisions[i] = ("skip", None)
                 skipped += 1
                 continue
             seen_batch_refs.add(dref)
-            # Match existing by exact ref_id first
-            matched_idx: Optional[int] = None
-            for idx, (eref, eamt, edir, eday) in enumerate(norm_existing):
-                if idx in used_existing:
-                    continue
-                if eref == dref:
-                    matched_idx = idx
-                    break
-            # Fallback to (amount, direction, IST date) ONLY against an existing txn that has NO ref_id
-            if matched_idx is None and d_day:
-                for idx, (eref, eamt, edir, eday) in enumerate(norm_existing):
-                    if idx in used_existing or eref is not None:
-                        continue
-                    if eamt == draft.amount_paise and edir == draft.direction and eday == d_day:
-                        matched_idx = idx
-                        break
-            if matched_idx is not None:
-                used_existing.add(matched_idx)
-                skipped += 1
-                continue
-            kept.append(draft)
-            continue
+        live.append(i)
 
-        # Draft has NO ref_id: match at most one unused existing txn by (amount, direction, IST date)
-        matched_idx = None
-        if d_day:
-            for idx, (_, eamt, edir, eday) in enumerate(norm_existing):
-                if idx in used_existing:
-                    continue
-                if eamt == draft.amount_paise and edir == draft.direction and eday == d_day:
-                    matched_idx = idx
-                    break
-        if matched_idx is not None:
-            used_existing.add(matched_idx)
+    for i in live:
+        idx = take(i, certain)
+        if idx is None:
+            continue
+        used.add(idx)
+        kind = existing[idx].get("kind") or "saved"
+        if kind in ("saved", "open", "rejected", "removed"):
+            decisions[i] = ("skip", None)
+            skipped += 1
+
+    for i in live:
+        if decisions[i] is not None:
+            continue
+        idx = take(i, unsure)
+        if idx is None:
+            decisions[i] = ("keep", None)
+            continue
+        used.add(idx)
+        kind = existing[idx].get("kind") or "saved"
+        if kind in ("rejected", "removed"):
+            decisions[i] = ("skip", None)
             skipped += 1
             continue
-        kept.append(draft)
+        pay_id = existing[idx].get("id") if kind == "saved" else None
+        decisions[i] = ("ask", str(pay_id) if pay_id else None)
 
+    kept: list[DocumentDraft] = []
+    for i, draft in enumerate(drafts):
+        action, pay_id = decisions[i] or ("keep", None)
+        if action == "skip":
+            continue
+        if action == "ask":
+            kept.append(replace(draft, ask_duplicate=True, possible_duplicate_of=pay_id))
+        else:
+            kept.append(draft)
     return kept, skipped

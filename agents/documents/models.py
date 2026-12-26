@@ -25,6 +25,9 @@ class DocumentDraft:
     reason: str
     raw_line: str
     status: Literal["success", "pending", "failed"] = "success"
+    txn_type: Optional[str] = None
+    ask_duplicate: bool = False
+    possible_duplicate_of: Optional[str] = None
 
 
 @dataclass(frozen=True)
