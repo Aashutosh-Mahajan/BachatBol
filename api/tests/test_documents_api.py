@@ -833,3 +833,60 @@ def test_pdf_budget_page_limit(monkeypatch, cap, limit):
     assert upload(limit).status_code == 202
     assert upload(1).status_code == 429
     assert provider.calls == 1
+
+
+def test_document_day_never_lands_after_now():
+    from datetime import datetime
+    from api.documents import _to_aware_datetime as when
+
+    def at(text):
+        return datetime.fromisoformat(f"{text}+05:30")
+
+    morning, evening = at("2026-12-26T09:15:00"), at("2026-12-26T21:40:00")
+    # Receipts carry the upload time: today's receipt is saved as paid now.
+    assert when("2026-12-26", morning, morning) == morning
+    assert when("2026-12-26", evening, evening) == evening
+    # Statements carry no upload time: noon, but never later than now.
+    assert when("2026-12-26", None, morning) == morning
+    assert when("2026-12-26", None, evening) == at("2026-12-26T12:00:00")
+    # An earlier day keeps its own date.
+    assert when("2026-12-12", evening, evening) == at("2026-12-12T12:00:00")
+    # Just after midnight in India it is still the day before in UTC.
+    night = at("2026-12-26T00:20:00")
+    assert when("2026-12-26", night, night) == night
+    # A day still to come was misread, so the person checks it.
+    assert when("2026-12-27", evening, evening) is None
+    assert when(None, evening, evening) == evening
+    assert when("2026-13-40", evening, evening) == evening
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not set")
+def test_todays_receipt_is_saved_and_lowers_the_balance(monkeypatch: pytest.MonkeyPatch) -> None:
+    from datetime import datetime, timedelta, timezone
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "100000000")
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "100000000")
+    from api.db import Settings
+    from api.main import create_app
+
+    app = create_app(Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100_000))
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    app.state.document_provider = _FakeProvider(f"Asha Cafe\nGrand Total Rs 250.00\n{today:%d/%m/%Y}")
+    with TestClient(app, client=(uuid4().hex, 1)) as client:
+        auth = {"Authorization": f"Bearer {client.post('/demo/session').json()['token']}"}
+
+        def key():
+            return {**auth, "Idempotency-Key": str(uuid4())}
+
+        def balance():
+            lines = client.get("/safe-to-spend", headers=auth).json()["lines"]
+            return next(x["amount_paise"] for x in lines if x["key"] == "balance")
+
+        client.post("/consents", headers=key(), json={"purpose": "sarvam_image", "granted": True, "policy_version": "1", "language": "en-IN"})
+        before = balance()
+        sent = client.post("/captures/image", headers=key(), data={"meta": _img_meta()}, files={"file": ("r.png", _FAKE_PNG, "image/png")})
+        draft = sent.json()["results"][0]["draft"]
+        final = {k: draft["proposed"][k] for k in ("txn_type", "direction", "amount_paise", "merchant", "category", "essential", "account_last4", "event_time")}
+        done = client.post(f"/drafts/{draft['id']}/confirm", headers={**key(), "If-Match": "1"}, json={"final": final, "merge_into": None})
+        assert done.status_code == 200, done.text
+        assert client.get("/transactions", headers=auth).json()["items"][0]["id"] == done.json()["transaction"]["id"]
+        assert balance() == before - 25000

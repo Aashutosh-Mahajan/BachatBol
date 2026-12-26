@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
-import type { CaptureManual, Draft, DraftConfirm, DraftList } from "@/lib/contracts";
+import type { CaptureManual, CaptureResult, Draft, DraftConfirm, DraftList } from "@/lib/contracts";
 import { parseRupeesToPaise } from "@/lib/amount";
 import { formatWaitDate, istYmd } from "@/lib/calendar";
 import { formatPaise, toIstIso } from "@/lib/format";
@@ -25,6 +26,8 @@ function Review() {
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [savedDay, setSavedDay] = useState<string | null>(null);
+  const savedNote = useRef<HTMLDivElement>(null);
   const [amountById, setAmountById] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
@@ -49,6 +52,10 @@ function Review() {
     window.addEventListener("bachatbol:session", sync);
     return () => window.removeEventListener("bachatbol:session", sync);
   }, [load]);
+
+  useEffect(() => {
+    if (savedDay) savedNote.current?.scrollIntoView({ block: "center" });
+  }, [savedDay]);
 
   function needsSameOrNew(draft: Draft) {
     return Boolean(draft.possible_duplicate_of) || draft.missing.includes("same_or_new") || draft.reason === "possible_duplicate";
@@ -76,8 +83,9 @@ function Review() {
     const body: DraftConfirm = { final, merge_into: mergeInto };
     const scope = `confirm:${draft.id}:${mergeInto ?? "new"}`;
     const key = beginWrite(scope, { version: draft.version, body });
+    setSavedDay(null);
     try {
-      await api(`/drafts/${draft.id}/confirm`, {
+      const result = await api<CaptureResult>(`/drafts/${draft.id}/confirm`, {
         method: "POST",
         body,
         lang,
@@ -86,6 +94,7 @@ function Review() {
         version: draft.version,
       });
       finishWrite(scope);
+      setSavedDay(istYmd(new Date(result?.transaction?.event_time ?? final.event_time)));
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
@@ -125,6 +134,18 @@ function Review() {
   return (
     <section className="page cards">
       {error ? <p className="warn">{error}</p> : null}
+      <div aria-live="polite" ref={savedNote}>
+        {savedDay ? (
+          <div className="tile">
+            <p>
+              <strong>{t(lang, "saved")}</strong> {formatWaitDate(savedDay, lang)}
+            </p>
+            <Link className="btn" href="/spending/">
+              {t(lang, "spending")}
+            </Link>
+          </div>
+        ) : null}
+      </div>
       {drafts && drafts.length === 0 ? <div className="tile"><p className="q">{t(lang, "emptyReview")}</p></div> : null}
       {drafts?.map((draft) => (
         <div className="tile pale review-tx" key={draft.id}>
