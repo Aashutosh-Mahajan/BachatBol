@@ -17,13 +17,20 @@ assert.equal(isValidRecoveryCodeFormat(""), false);
 assert.equal(isValidRecoveryCodeFormat("too-short"), false);
 assert.equal(isValidRecoveryCodeFormat("ILOU" + "A".repeat(22)), false);
 
-// Ensure EN and HI have identical keys and no empty values.
+// Every screen language has every text, in its own script, with no digits or Latin letters.
+const SCRIPTS = {
+  "en-IN": "Latin", "hi-IN": "Devanagari", "mr-IN": "Devanagari", "bn-IN": "Bengali", "ta-IN": "Tamil",
+  "te-IN": "Telugu", "kn-IN": "Kannada", "ml-IN": "Malayalam", "gu-IN": "Gujarati", "pa-IN": "Gurmukhi", "od-IN": "Oriya",
+};
+assert.deepEqual(Object.keys(RECOVERY_COPY).sort(), Object.keys(SCRIPTS).sort());
 const enKeys = Object.keys(RECOVERY_COPY["en-IN"]).sort();
-const hiKeys = Object.keys(RECOVERY_COPY["hi-IN"]).sort();
-assert.deepEqual(hiKeys, enKeys);
-for (const k of enKeys) {
-  assert.ok(RECOVERY_COPY["en-IN"][k].length > 0, `missing en-IN ${k}`);
-  assert.ok(RECOVERY_COPY["hi-IN"][k].length > 0, `missing hi-IN ${k}`);
+for (const [lang, script] of Object.entries(SCRIPTS)) {
+  assert.deepEqual(Object.keys(RECOVERY_COPY[lang]).sort(), enKeys, lang);
+  const wrong = new RegExp(`\\p{N}|(?!\\p{Script=${script}})\\p{L}`, "u");
+  for (const k of enKeys) {
+    assert.ok(RECOVERY_COPY[lang][k].trim().length > 0, `missing ${lang} ${k}`);
+    assert.doesNotMatch(RECOVERY_COPY[lang][k], wrong, `${lang} ${k}`);
+  }
 }
 
-console.log(`recovery-code.test.mjs: ${enKeys.length} keys & Crockford Base32 format checks passed`);
+console.log(`recovery-code.test.mjs: ${enKeys.length} keys in ${Object.keys(SCRIPTS).length} languages & Crockford Base32 format checks passed`);
