@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ProfileForm } from "@/components/ProfileForm";
 import { RecoveryCodeCard } from "@/components/RecoveryCodeCard";
+import { SetupVoice } from "@/components/SetupVoice";
 import { Shell, useLang } from "@/components/Shell";
 import { BillsScreen } from "@/app/bills/screen";
 import { GoalsScreen } from "@/app/goals/screen";
@@ -11,9 +12,13 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import { billsStillUncounted, loadBills } from "@/lib/insights";
 import { NEED_FRESH_RECOVERY_KEY, SHOW_INITIAL_RECOVERY_KEY, rt } from "@/lib/recovery";
+import type { SpokenSetup } from "@/lib/spokenSetup";
 import { useInsight } from "@/lib/useInsight";
 import { useSession } from "@/lib/useSession";
 import type { Profile } from "@/lib/contracts";
+
+// Off until the server has POST /setup/voice switched on.
+const VOICE_SETUP = process.env.NEXT_PUBLIC_VOICE_SETUP === "1";
 
 const EMPTY: Profile = {
   language: "en-IN",
@@ -41,6 +46,8 @@ function Setup() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [billsRound, setBillsRound] = useState(0);
+  const [spokenIncome, setSpokenIncome] = useState<SpokenSetup["income"]>(null);
+  const [spokenRound, setSpokenRound] = useState(0);
   const [showRecovery, setShowRecovery] = useState(false);
   const [recovered, setRecovered] = useState(false);
   const bills = useInsight(() => loadBills(lang), `${lang}:${session?.version ?? 0}:${billsRound}`);
@@ -87,10 +94,21 @@ function Setup() {
         {session?.demo === false && billsStillUncounted(bills.row) ? <p>{t(lang, "billsNotCounted")}</p> : null}
       </div>
       {error ? <p className="warn">{error}</p> : null}
+      {VOICE_SETUP && profile ? (
+        <SetupVoice
+          lang={lang}
+          onIncome={setSpokenIncome}
+          onSaved={() => {
+            setSpokenRound((n) => n + 1);
+            setBillsRound((n) => n + 1);
+          }}
+        />
+      ) : null}
       {profile ? (
         <ProfileForm
           lang={lang}
           initial={{ ...EMPTY, ...profile, language: lang }}
+          spokenIncome={spokenIncome}
           submitLabel={t(lang, "saveSetup")}
           onSave={async (next) => {
             await api<Profile>("/profile", { method: "PUT", body: next, lang });
@@ -100,8 +118,8 @@ function Setup() {
       ) : (
         <p className="muted">{t(lang, "loading")}</p>
       )}
-      <BillsScreen compact onChanged={() => setBillsRound((n) => n + 1)} />
-      <GoalsScreen compact />
+      <BillsScreen compact refresh={spokenRound} onChanged={() => setBillsRound((n) => n + 1)} />
+      <GoalsScreen compact refresh={spokenRound} />
       <button className="btn secondary" type="button" onClick={() => router.push("/home/")}>
         {t(lang, "skipBills")}
       </button>

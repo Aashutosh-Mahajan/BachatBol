@@ -1,23 +1,24 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useId, useState } from "react";
 import { useLang } from "@/components/Shell";
 import { GoalBar, TileState } from "@/components/Tiles";
 import { parseRupeesToPaise } from "@/lib/amount";
 import { dayMonthLong } from "@/lib/calendar";
 import { t, type Lang } from "@/lib/copy";
 import { deleteGoal, loadGoals, saveGoal, type GoalInput, type GoalList } from "@/lib/insights";
+import { amountField, type SpokenGoal } from "@/lib/spokenSetup";
 import { useInsight } from "@/lib/useInsight";
 import { useSession } from "@/lib/useSession";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 type Goal = GoalList["items"][number];
 
-export function GoalsScreen({ compact = false }: { compact?: boolean }) {
+export function GoalsScreen({ compact = false, refresh = 0 }: { compact?: boolean; refresh?: number }) {
   const lang = useLang();
   const session = useSession();
   const [round, setRound] = useState(0);
-  const state = useInsight(() => loadGoals(lang), `${lang}:${session?.version ?? 0}:${round}`);
+  const state = useInsight(() => loadGoals(lang), `${lang}:${session?.version ?? 0}:${round}:${refresh}`);
   const reload = () => setRound((n) => n + 1);
 
   if (state.row?.missing) {
@@ -113,21 +114,28 @@ function GoalCard({
   );
 }
 
-function GoalForm({
+/** `spoken` fills a new goal with what was heard. What was unclear stays empty, and nothing is saved until Save. */
+export function GoalForm({
   lang,
   goal,
+  spoken,
   onSaved,
   onCancel,
 }: {
   lang: Lang;
   goal?: Goal;
+  spoken?: SpokenGoal;
   onSaved: () => void;
   onCancel?: () => void;
 }) {
-  const [name, setName] = useState(goal?.name ?? "");
-  const [target, setTarget] = useState(goal ? String(goal.target_paise / 100) : "");
-  const [date, setDate] = useState(goal?.target_date ?? "");
-  const [aside, setAside] = useState(goal ? String(goal.set_aside_per_cycle_paise / 100) : "0");
+  const [name, setName] = useState(goal?.name ?? spoken?.name ?? "");
+  const [target, setTarget] = useState(goal ? String(goal.target_paise / 100) : amountField(spoken?.target_paise));
+  const [date, setDate] = useState(goal?.target_date ?? spoken?.target_date ?? "");
+  const [aside, setAside] = useState(
+    goal ? String(goal.set_aside_per_cycle_paise / 100) : spoken ? amountField(spoken.set_aside_per_cycle_paise) : "0",
+  );
+  const uid = useId();
+  const field = (name: string) => (spoken ? `${name}${uid}` : name);
   const [saved, setSaved] = useState(goal ? String(goal.saved_paise / 100) : "0");
   const [error, setError] = useState<string | null>(null);
 
@@ -156,9 +164,9 @@ function GoalForm({
       if (goal) {
         await saveGoal(lang, body, goal);
       } else {
-        const key = beginWrite("goals:create", body);
+        const key = beginWrite(field("goals:create"), body);
         await saveGoal(lang, body, undefined, key);
-        finishWrite("goals:create");
+        finishWrite(field("goals:create"));
         setName("");
         setTarget("");
         setDate("");
@@ -174,16 +182,16 @@ function GoalForm({
   return (
     <form className="tile pale" onSubmit={(event) => void save(event)}>
       <h2>{t(lang, goal ? "edit" : "addGoal")}</h2>
-      <label htmlFor="goal-name">{t(lang, "goalName")}</label>
-      <input id="goal-name" value={name} onChange={(e) => setName(e.target.value)} />
-      <label htmlFor="goal-target">{t(lang, "goalTarget")}</label>
-      <input id="goal-target" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} />
-      <label htmlFor="goal-date">{t(lang, "goalDate")}</label>
-      <input id="goal-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-      <label htmlFor="goal-aside">{t(lang, "goalAside")}</label>
-      <input id="goal-aside" inputMode="decimal" value={aside} onChange={(e) => setAside(e.target.value)} />
-      <label htmlFor="goal-saved">{t(lang, "goalSaved")}</label>
-      <input id="goal-saved" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} />
+      <label htmlFor={field("goal-name")}>{t(lang, "goalName")}</label>
+      <input id={field("goal-name")} value={name} onChange={(e) => setName(e.target.value)} />
+      <label htmlFor={field("goal-target")}>{t(lang, "goalTarget")}</label>
+      <input id={field("goal-target")} inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} />
+      <label htmlFor={field("goal-date")}>{t(lang, "goalDate")}</label>
+      <input id={field("goal-date")} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      <label htmlFor={field("goal-aside")}>{t(lang, "goalAside")}</label>
+      <input id={field("goal-aside")} inputMode="decimal" value={aside} onChange={(e) => setAside(e.target.value)} />
+      <label htmlFor={field("goal-saved")}>{t(lang, "goalSaved")}</label>
+      <input id={field("goal-saved")} inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} />
       {error ? <p className="warn">{error}</p> : null}
       <button className="btn" type="submit">
         {t(lang, "save")}

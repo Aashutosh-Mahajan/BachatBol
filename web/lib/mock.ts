@@ -41,6 +41,7 @@ import type {
   TransactionList,
 } from "./contracts";
 import type { Lang } from "./copy";
+import type { SpokenSetup } from "./spokenSetup";
 import { formatPaise, uuid } from "./format";
 
 export type HomeCase =
@@ -562,6 +563,16 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
       saveState(state);
       return done;
     });
+  }
+
+  if (path === "/setup/voice" && method === "POST") {
+    if (!state.voiceGranted) throw Object.assign(new Error("CONSENT_REQUIRED"), { status: 403 });
+    const month = new Date(Date.now() + 32 * 86_400_000).toISOString().slice(0, 7);
+    return {
+      income: { next_income_paise: 5000000, next_income_date: `${month}-01` },
+      bills: [{ name: "Rent", amount_paise: 800000, due_date: `${month}-05`, repeats: "monthly" }],
+      goals: [{ name: "Phone", target_paise: 2000000, target_date: null, set_aside_per_cycle_paise: null }],
+    } satisfies SpokenSetup;
   }
 
   const captureMatch = path.match(/^\/captures\/([^/]+)$/);

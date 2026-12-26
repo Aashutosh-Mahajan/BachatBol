@@ -19,8 +19,8 @@ const hints = read("../lib/copy.ts").match(/voiceHint: ".*"/g);
 assert.equal(hints.length, 2);
 for (const hint of hints) assert.match(hint, / 29 /);
 const panel = read("../components/VoicePanel.tsx");
-assert.match(panel, /setTimeout\(\(\) => stop\(false\), MAX_VOICE_MS\)/);
-assert.match(panel, /\{formatTimer\(MAX_VOICE_MS\)\}/);
+assert.match(read("../lib/useVoiceClip.ts"), /setTimeout\(\(\) => stop\(false\), MAX_VOICE_MS\)/);
+assert.match(read("../components/VoiceControls.tsx"), /\{formatTimer\(MAX_VOICE_MS\)\}/);
 
 assert.equal(voiceErrorKey({ name: "NotAllowedError" }), "voiceBlocked");
 assert.equal(voiceErrorKey({ name: "NotFoundError" }), "voiceNoMic");

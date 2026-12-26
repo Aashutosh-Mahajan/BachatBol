@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useId, useState } from "react";
 import { useLang } from "@/components/Shell";
 import { TileState } from "@/components/Tiles";
 import { parseRupeesToPaise } from "@/lib/amount";
@@ -8,15 +8,25 @@ import { t, type Lang } from "@/lib/copy";
 import { dayMonthLong } from "@/lib/calendar";
 import { formatPaise } from "@/lib/format";
 import { deleteBill, loadBills, payBill, rememberNoBills, saveBill, saidNoBills, type Bill, type BillInput } from "@/lib/insights";
+import { amountField, type SpokenBill } from "@/lib/spokenSetup";
 import { useInsight } from "@/lib/useInsight";
 import { useSession } from "@/lib/useSession";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
-export function BillsScreen({ compact = false, onChanged }: { compact?: boolean; onChanged?: () => void }) {
+export function BillsScreen({
+  compact = false,
+  refresh = 0,
+  onChanged,
+}: {
+  compact?: boolean;
+  /** Change it to load the list again after a bill was saved elsewhere on the page. */
+  refresh?: number;
+  onChanged?: () => void;
+}) {
   const lang = useLang();
   const session = useSession();
   const [round, setRound] = useState(0);
-  const state = useInsight(() => loadBills(lang), `${lang}:${session?.version ?? 0}:${round}`);
+  const state = useInsight(() => loadBills(lang), `${lang}:${session?.version ?? 0}:${round}:${refresh}`);
   const reload = () => {
     setRound((n) => n + 1);
     onChanged?.();
@@ -123,21 +133,26 @@ function BillCard({ bill, lang, onChange }: { bill: Bill; lang: Lang; onChange: 
   );
 }
 
-function BillForm({
+/** `spoken` fills a new bill with what was heard. What was unclear stays empty, and nothing is saved until Save. */
+export function BillForm({
   lang,
   bill,
+  spoken,
   onSaved,
   onCancel,
 }: {
   lang: Lang;
   bill?: Bill;
+  spoken?: SpokenBill;
   onSaved: () => void;
   onCancel?: () => void;
 }) {
-  const [name, setName] = useState(bill?.name ?? "");
-  const [amount, setAmount] = useState(bill ? String(bill.amount_paise / 100) : "");
-  const [due, setDue] = useState(bill?.due_date ?? "");
-  const [repeats, setRepeats] = useState<"once" | "monthly">(bill?.repeats ?? "once");
+  const [name, setName] = useState(bill?.name ?? spoken?.name ?? "");
+  const [amount, setAmount] = useState(bill ? String(bill.amount_paise / 100) : amountField(spoken?.amount_paise));
+  const [due, setDue] = useState(bill?.due_date ?? spoken?.due_date ?? "");
+  const [repeats, setRepeats] = useState<"once" | "monthly" | "">(bill?.repeats ?? (spoken ? spoken.repeats ?? "" : "once"));
+  const uid = useId();
+  const field = (name: string) => (spoken ? `${name}${uid}` : name);
   const [error, setError] = useState<string | null>(null);
 
   async function save(event: FormEvent) {
@@ -155,15 +170,19 @@ function BillForm({
       setError(t(lang, "dateNeeded"));
       return;
     }
+    if (!repeats) {
+      setError(t(lang, "repeatsNeeded"));
+      return;
+    }
     const body: BillInput = { name: name.trim(), amount_paise, due_date: due, repeats };
     setError(null);
     try {
       if (bill) {
         await saveBill(lang, body, bill);
       } else {
-        const key = beginWrite("bills:create", body);
+        const key = beginWrite(field("bills:create"), body);
         await saveBill(lang, body, undefined, key);
-        finishWrite("bills:create");
+        finishWrite(field("bills:create"));
         setName("");
         setAmount("");
         setDue("");
@@ -178,14 +197,15 @@ function BillForm({
   return (
     <form className="tile" onSubmit={(event) => void save(event)}>
       <h2>{t(lang, bill ? "edit" : "addBill")}</h2>
-      <label htmlFor="bill-name">{t(lang, "billName")}</label>
-      <input id="bill-name" value={name} onChange={(e) => setName(e.target.value)} />
-      <label htmlFor="bill-amount">{t(lang, "billAmount")}</label>
-      <input id="bill-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-      <label htmlFor="bill-due">{t(lang, "billDue")}</label>
-      <input id="bill-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-      <label htmlFor="bill-repeats">{t(lang, "billRepeats")}</label>
-      <select id="bill-repeats" value={repeats} onChange={(e) => setRepeats(e.target.value as "once" | "monthly")}>
+      <label htmlFor={field("bill-name")}>{t(lang, "billName")}</label>
+      <input id={field("bill-name")} value={name} onChange={(e) => setName(e.target.value)} />
+      <label htmlFor={field("bill-amount")}>{t(lang, "billAmount")}</label>
+      <input id={field("bill-amount")} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <label htmlFor={field("bill-due")}>{t(lang, "billDue")}</label>
+      <input id={field("bill-due")} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+      <label htmlFor={field("bill-repeats")}>{t(lang, "billRepeats")}</label>
+      <select id={field("bill-repeats")} value={repeats} onChange={(e) => setRepeats(e.target.value as "once" | "monthly" | "")}>
+        {spoken && !spoken.repeats ? <option value="">{t(lang, "chooseRepeats")}</option> : null}
         <option value="once">{t(lang, "repeatsOnce")}</option>
         <option value="monthly">{t(lang, "repeatsMonthly")}</option>
       </select>
