@@ -1,5 +1,7 @@
 "use client";
 
+import { STATEMENTS, StatementPanel } from "@/components/StatementPanel";
+
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ProfileForm } from "@/components/ProfileForm";
@@ -46,6 +48,7 @@ function Setup() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [billsRound, setBillsRound] = useState(0);
+  const [statementBalance, setStatementBalance] = useState<{ paise: number }>();
   const [spokenIncome, setSpokenIncome] = useState<SpokenSetup["income"]>(null);
   const [spokenRound, setSpokenRound] = useState(0);
   const [showRecovery, setShowRecovery] = useState(false);
@@ -86,6 +89,10 @@ function Setup() {
           }}
         />
       ) : null}
+      {STATEMENTS && profile && <StatementPanel setup lang={lang}
+        onBalance={paise => setStatementBalance({ paise })}
+        onIncome={(next_income_paise, next_income_date) => setSpokenIncome({ next_income_paise, next_income_date })}
+        onSaved={() => { setSpokenRound(n => n + 1); setBillsRound(n => n + 1); }} />}
       <div className="tile pale">
         <h2 className="q">
           {t(lang, "setupTitle")}
@@ -109,6 +116,7 @@ function Setup() {
           lang={lang}
           initial={{ ...EMPTY, ...profile, language: lang }}
           spokenIncome={spokenIncome}
+          statementBalance={statementBalance}
           submitLabel={t(lang, "saveSetup")}
           onSave={async (next) => {
             await api<Profile>("/profile", { method: "PUT", body: next, lang });

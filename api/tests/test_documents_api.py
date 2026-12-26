@@ -350,8 +350,31 @@ def test_docs_same_file_twice_overlap_and_cross_user_404(monkeypatch: pytest.Mon
     db.consents[(user_a, "sarvam_statement")] = True
     db.consents[(user_b, "sarvam_statement")] = True
     active = {"id": user_a}
-    # Pre-existing alert overlapping row 1 (450.00 debit on 2026-12-24)
-    db.txns.append((user_a, 45_000, "debit", "999888777666", datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)))
+    # Pre-existing payment lives in the ledger snapshot, not the unused SQL table.
+    db.snapshots[user_a] = {
+            "transactions": [{
+            "id": str(uuid4()),
+            "version": 1,
+            "txn_type": "spend",
+            "direction": "debit",
+            "status": "success",
+            "amount_paise": 45_000,
+            "merchant": "Swiggy",
+            "category": "food",
+            "essential": False,
+            "ref_id": "999888777666",
+            "account_last4": None,
+            "event_time": datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc).isoformat(),
+            "source": "manual",
+            "confidence": 1.0,
+            "evidence_count": 1,
+            "is_demo": True,
+            "deleted_at": None,
+        }],
+        "drafts": [],
+        "alerts": {},
+        "draft_captures": {},
+    }
 
     stmt = (
         "Opening Balance 30,000.00\n"

@@ -111,7 +111,7 @@ def test_statement_running_balance_and_column_reconciliation() -> None:
     """
     existing = [
         {"ref_id": "999888777666", "amount_paise": 45_000, "direction": "debit", "event_time": "2026-12-24T12:00:00+05:30"},
-        {"ref_id": None, "amount_paise": 20_000, "direction": "credit", "event_time": "2026-12-25T15:00:00+05:30"},
+        {"ref_id": None, "amount_paise": 20_000, "direction": "credit", "event_time": "2026-12-25T15:00:00+05:30", "merchant": "Cashback Refund"},
     ]
     import io
     import pikepdf
@@ -153,7 +153,7 @@ def test_statement_newest_first_and_dedup_rules() -> None:
     # 1-to-1 matching: two equal no-ref drafts, one captured -> keep 1
     kept, _ = filter_overlapping_drafts(
         [_d(12000, None), _d(12000, None)],
-        [{"amount_paise": 12000, "direction": "debit", "event_time": "2026-12-25", "ref_id": None}],
+        [{"amount_paise": 12000, "direction": "debit", "event_time": "2026-12-25", "ref_id": None, "merchant": "x"}],
     )
     assert len(kept) == 1
 
@@ -167,7 +167,7 @@ def test_statement_newest_first_and_dedup_rules() -> None:
     # UTC evening converts to next day IST
     _, skipped_utc = filter_overlapping_drafts(
         [_d(12000, None, "2026-12-26")],
-        [{"amount_paise": 12000, "direction": "debit", "event_time": "2026-12-25T20:00:00Z", "ref_id": None}],
+        [{"amount_paise": 12000, "direction": "debit", "event_time": "2026-12-25T20:00:00Z", "ref_id": None, "merchant": "x"}],
     )
     assert skipped_utc == 1
 

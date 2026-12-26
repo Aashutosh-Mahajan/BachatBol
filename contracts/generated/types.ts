@@ -20,6 +20,9 @@ export interface Contracts {
   TransactionList?: TransactionList;
   DraftList?: DraftList;
   DraftConfirm?: DraftConfirm;
+  DraftConfirmMany?: DraftConfirmMany;
+  CaptureResultList?: CaptureResultList;
+  StatementNext?: StatementNext;
   SafeToSpend?: SafeToSpend;
   AffordabilityRequest?: AffordabilityRequest;
   AffordabilityResponse?: AffordabilityResponse;
@@ -337,6 +340,37 @@ export interface CaptureStatus {
   capture_id: string;
   state: "processing" | "done" | "failed";
   results: CaptureResult[];
+  statement?: StatementSummary | null;
+}
+/**
+ * What one bank statement held. The three payment counts are for this upload only.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "StatementSummary".
+ */
+export interface StatementSummary {
+  from_day: string | null;
+  to_day: string | null;
+  rows_read: number;
+  already_saved: number;
+  to_add: number;
+  to_check: number;
+  unclear: number;
+  closing_balance_paise: number | null;
+  income: StatementSuggestion[];
+  bills: StatementSuggestion[];
+}
+/**
+ * Something seen in a statement. The person confirms it before it is used.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "StatementSuggestion".
+ */
+export interface StatementSuggestion {
+  label: string;
+  amount_paise: number;
+  day_of_month: number;
+  seen: number;
 }
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
@@ -385,6 +419,41 @@ export interface DraftList {
 export interface DraftConfirm {
   final: CaptureManual;
   merge_into: string | null;
+}
+/**
+ * Save drafts exactly as shown. All of them are saved, or none.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DraftConfirmMany".
+ */
+export interface DraftConfirmMany {
+  drafts: DraftRef[];
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DraftRef".
+ */
+export interface DraftRef {
+  id: string;
+  version: number;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "CaptureResultList".
+ */
+export interface CaptureResultList {
+  results: CaptureResult[];
+}
+/**
+ * GET /statements/next. month is YYYY-MM, the month a statement is still missing for.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "StatementNext".
+ */
+export interface StatementNext {
+  ask: boolean;
+  month: string | null;
+  reason: ("setup" | "monthly") | null;
 }
 /**
  * GET /safe-to-spend?language=hi-IN

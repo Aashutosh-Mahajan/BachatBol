@@ -275,11 +275,63 @@ class CaptureResult(Model):
         return self
 
 
+class StatementSuggestion(Model):
+    """Something seen in a statement. The person confirms it before it is used."""
+    label: ShortText
+    amount_paise: PositivePaise
+    day_of_month: Annotated[int, Field(strict=True, ge=1, le=31)]
+    seen: Annotated[int, Field(strict=True, ge=1)]
+
+
+class StatementSummary(Model):
+    """What one bank statement held. The three payment counts are for this upload only."""
+    from_day: Optional[date]
+    to_day: Optional[date]
+    rows_read: Count
+    already_saved: Count
+    to_add: Count
+    to_check: Count
+    unclear: Count
+    closing_balance_paise: Optional[Paise]
+    income: list[StatementSuggestion]
+    bills: list[StatementSuggestion]
+
+
 class CaptureStatus(Model):
     """GET /captures/{id}. Voice, image and statement captures can hold several payments."""
     capture_id: UUID
     state: Literal["processing", "done", "failed"]
     results: list[CaptureResult]
+    statement: Optional[StatementSummary] = None
+
+
+class DraftRef(Model):
+    id: UUID
+    version: Annotated[int, Field(strict=True, ge=1)]
+
+
+class DraftConfirmMany(Model):
+    """Save drafts exactly as shown. All of them are saved, or none."""
+    drafts: Annotated[list[DraftRef], Field(min_length=1, max_length=500)]
+
+
+class CaptureResultList(Model):
+    results: list[CaptureResult]
+
+
+class StatementNext(Model):
+    """GET /statements/next. month is YYYY-MM, the month a statement is still missing for."""
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_when(
+        "ask", [True], {"month": NOT_NULL, "reason": NOT_NULL}, {"month": NULL, "reason": NULL}))
+    ask: bool
+    month: Optional[Annotated[str, Field(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]]
+    reason: Optional[Literal["setup", "monthly"]]
+
+    @model_validator(mode="after")
+    def _shape(self) -> StatementNext:
+        if (self.month is not None) != self.ask or (self.reason is not None) != self.ask:
+            raise ValueError("month and reason go with ask only")
+        return self
 
 
 # ---------- money answers ----------
@@ -810,7 +862,8 @@ HTTP_STATUS: dict[str, int] = {
 WIRE_MODELS: tuple[type[Model], ...] = (
     DemoSession, AccountSession, RecoveryCode, LoginRequest, Profile, ConsentRequest, CaptureNotification, CaptureManual,
     CaptureVoiceMeta, CaptureImageMeta, CaptureResult, CaptureStatus,
-    TransactionDetail, TransactionList, DraftList, DraftConfirm, SafeToSpend,
+    TransactionDetail, TransactionList, DraftList, DraftConfirm,
+    DraftConfirmMany, CaptureResultList, StatementNext, SafeToSpend,
     AffordabilityRequest, AffordabilityResponse, SpeechRequest, SpeechResponse,
     ErrorResponse,
     BillInput, BillPaid, Bill, BillList, GoalInput, Goal, GoalList,
