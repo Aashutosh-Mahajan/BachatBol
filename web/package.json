@@ -24,6 +24,7 @@
     "test:legal": "node --experimental-strip-types scripts/legal.test.mjs",
     "test:bills": "node --experimental-strip-types scripts/bills-uncounted.test.mjs",
     "test:languages": "node --experimental-strip-types scripts/languages.test.mjs",
+    "test:login": "node --experimental-strip-types scripts/login.test.mjs",
     "test:dates": "node --experimental-strip-types scripts/dates.test.mjs"
   },
   "dependencies": {

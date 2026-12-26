@@ -283,6 +283,29 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
     return clone(demoSession) as DemoSession;
   }
 
+  if (path === "/account/login" && method === "POST") {
+    const body = JSON.parse(String(init.body ?? "{}")) as { email?: string; password?: string };
+    const email = (body.email ?? "").trim().toLowerCase();
+    const allowed = [
+      "asha@bachatbol.test",
+      "ravi@bachatbol.test",
+      "meera@bachatbol.test",
+      "kabir@bachatbol.test",
+      "nisha@bachatbol.test",
+    ];
+    if (!allowed.includes(email) || !body.password) {
+      throw Object.assign(new Error("UNAUTHENTICATED"), { status: 401 });
+    }
+    state.accountOpen = true;
+    saveState(state);
+    return {
+      account_id: "00000000-0000-4000-8000-000000000099",
+      token: "account-token-not-real",
+      is_demo: false,
+      warning: "This account keeps its own numbers.",
+    };
+  }
+
   if (path === "/account" && method === "POST") {
     return replayWrite(state, headerValue(init, "Idempotency-Key"), () => {
       state.homeCase = "need_income";

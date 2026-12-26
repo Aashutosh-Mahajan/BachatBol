@@ -5,11 +5,13 @@ import { useEffect, useState } from "react";
 import { LegalLinks } from "@/components/Legal";
 import { RecoveryStartForm } from "@/components/RecoveryStartForm";
 import { Shell, useLang } from "@/components/Shell";
+import { SignIn } from "@/components/SignIn";
 import { SHOW_INITIAL_RECOVERY_KEY } from "@/lib/recovery";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { AccountSession } from "@/lib/account";
 import type { DemoSession } from "@/lib/contracts";
+import { openedWithEmail } from "@/lib/login";
 import { nativeSetSession } from "@/lib/native";
 import {
   clearPrivateAccount,
@@ -137,6 +139,12 @@ function Landing() {
                 {replaceAsk ? t(lang, "replaceAccountConfirm") : t(lang, "useOwnNumbers")}
               </button>
             ) : null}
+            <SignIn
+              lang={lang}
+              disabled={busy}
+              replaces={saved && !openedWithEmail(getPrivateAccountId())}
+              onSignedIn={() => router.push("/home/")}
+            />
             <RecoveryStartForm lang={lang} disabled={busy} onRecovered={() => router.push("/setup/")} />
             {replaceAsk ? <p className="warn">{t(lang, "replaceAccount")}</p> : null}
             {expired ? <p className="warn">{t(lang, saved ? "sessionExpiredSaved" : "sessionExpired")}</p> : null}
