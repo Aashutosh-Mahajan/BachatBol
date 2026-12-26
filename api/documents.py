@@ -17,6 +17,7 @@ from hashlib import sha256
 import json
 import os
 import secrets
+import struct
 from typing import Annotated, Any, Optional
 from uuid import UUID, uuid4
 
@@ -49,6 +50,8 @@ Session = Annotated[Tenant, Depends(current_tenant, scope="function")]
 Key = Annotated[UUID, Header(alias="Idempotency-Key")]
 
 MAX_PDF_PAGES = 20
+MAX_IMAGE_SIDE = 10_000
+MAX_IMAGE_PIXELS = 50_000_000
 DOC_USER_LIMIT_DEFAULT = 10
 DOC_IP_LIMIT_DEFAULT = 60
 DOC_ESTIMATED_COST_PAISE_PER_PAGE = 50
@@ -78,6 +81,41 @@ def _has_document_consent(t: Tenant, kind: DocumentKind) -> bool:
     return bool(row and row[0])
 
 
+def _image_dimensions(data: bytes, is_png: bool) -> Optional[tuple[int, int]]:
+    """Read PNG/JPEG width & height directly from headers without decompressing pixels."""
+    if is_png:
+        if len(data) < 24 or data[12:16] != b"IHDR":
+            return None
+        w, h = struct.unpack(">II", data[16:24])
+        return (w, h)
+    # JPEG SOF0/SOF1/SOF2 marker scan (skip entropy data safely)
+    i = 2
+    n = len(data)
+    while i + 9 < n:
+        if data[i] != 0xFF:
+            return None
+        while i < n and data[i] == 0xFF:
+            i += 1
+        if i >= n:
+            return None
+        marker = data[i]
+        i += 1
+        if marker in (0xD8, 0xD9):
+            continue
+        if marker == 0xDA:  # Start of Scan
+            return None
+        if i + 2 > n:
+            return None
+        seg_len = struct.unpack(">H", data[i : i + 2])[0]
+        if seg_len < 2 or i + seg_len > n:
+            return None
+        if marker in (0xC0, 0xC1, 0xC2) and seg_len >= 7:
+            h, w = struct.unpack(">HH", data[i + 3 : i + 7])
+            return (w, h)
+        i += seg_len
+    return None
+
+
 def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> None:
     """Verify real file signature matches declared MIME type before provider call."""
     if not data:
@@ -95,6 +133,11 @@ def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> None:
         is_jpeg = data.startswith(b"\xff\xd8\xff")
         if not (is_png or is_jpeg):
             raise ApiError(422, "VALIDATION", "File content does not match a PNG or JPEG image")
+        dims = _image_dimensions(data, is_png)
+        if dims is not None:
+            w, h = dims
+            if w <= 0 or h <= 0 or w > MAX_IMAGE_SIDE or h > MAX_IMAGE_SIDE or (w * h) > MAX_IMAGE_PIXELS:
+                raise ApiError(422, "VALIDATION", "Image dimensions are too large. Please upload a normal photo.")
 
 
 def _statement_pages(data: bytes, daily_cap: int) -> int:
