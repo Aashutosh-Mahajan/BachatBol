@@ -14,7 +14,8 @@ from .tools import READ_ONLY_TOOL_SCHEMAS
 
 QUESTION = "Please find recurring leaks in my spending."
 MESSAGES = [{"role": "user", "content": QUESTION + " Call the matching tool only. No amounts."}]
-TOKENS = 128
+PRIMARY_TOKENS = 512
+BACKUP_TOKENS = 128
 
 
 def _fake(request):
@@ -32,8 +33,8 @@ def main(argv=None):
     rates = dict(input_paise_per_1m=cfg.backup_llm_input_paise_per_1m,
                  output_paise_per_1m=cfg.backup_llm_output_paise_per_1m)
     prompt = _estimate_prompt_tokens(MESSAGES, READ_ONLY_TOOL_SCHEMAS)
-    estimate = (cfg.prism_estimated_cost_paise + estimate_llm_cost_paise(prompt, TOKENS)
-                + estimate_llm_cost_paise(prompt, TOKENS, **rates))
+    estimate = (cfg.prism_estimated_cost_paise + estimate_llm_cost_paise(prompt, PRIMARY_TOKENS)
+                + estimate_llm_cost_paise(prompt, BACKUP_TOKENS, **rates))
     print(f"{'Real' if real else 'Fake'} check. Estimated total {estimate} paise.", flush=True)
     if real:
         from api.db import Settings
@@ -58,8 +59,9 @@ def main(argv=None):
                     ok = probs.get("leaks", 0) >= 0.55
                 else:
                     options = dict(reasoning_effort="none", **rates) if model == cfg.backup_llm_model else {}
+                    tokens = BACKUP_TOKENS if model == cfg.backup_llm_model else PRIMARY_TOKENS
                     result = client.chat_completion(MESSAGES, tools=READ_ONLY_TOOL_SCHEMAS,
-                                                    max_tokens=TOKENS, model=model, **options)
+                                                    max_tokens=tokens, model=model, **options)
                     ok = _parse_tool_calls(result) == [("get_leaks", {})]
             except SpendCapExceededError:
                 print("Daily budget reached. Stopping.")

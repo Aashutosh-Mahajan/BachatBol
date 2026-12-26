@@ -324,17 +324,17 @@ def run_agent_team(
             )
             matches = [name for name, score in probs.items()
                        if name in ROUTE_TOOLS and not isinstance(score, bool) and 0.55 <= score <= 1]
-            if len(matches) != 1:
-                raise ValueError("Unclear question type")
-            prism_route = matches[0]
-            yield ended("planner", "sarvam-prism", "done", "Routed question intent", t0_p)
+            if len(matches) == 1:
+                prism_route = matches[0]
+            description = "Routed question intent" if prism_route else "Question type unclear"
+            yield ended("planner", "sarvam-prism", "done", description, t0_p)
         except Exception as exc:
             reduced_reason = _map_sarvam_error(exc)
             yield ended("planner", "sarvam-prism", "failed", "Intent routing unavailable", t0_p)
 
-        if prism_route is not None:
-            # Only expose tools for the chosen intent. Validate returned names too.
-            allowed = ROUTE_TOOLS[prism_route]
+        if reduced_reason is None:
+            # An uncertain classification leaves the planner all read-only options.
+            allowed = ROUTE_TOOLS[prism_route] if prism_route else ALLOWED_TEAM_TOOLS
             schemas = [tool for tool in READ_ONLY_TOOL_SCHEMAS if tool["function"]["name"] in allowed]
             planner_msgs = [
                 {
@@ -402,7 +402,8 @@ def run_agent_team(
             yield local
             yield ended("planner", "code", "done", "Selected read-only tools locally", local_start)
         if prism_route is None:
-            planned_tools = _keyword_fallback_tools(question, language)
+            if not planned_tools:
+                planned_tools = _keyword_fallback_tools(question, language)
         else:
             # Preserve matching arguments only. Code extracts every price from the question.
             by_name = dict(planned_tools)

@@ -1049,10 +1049,49 @@ def test_model_check_is_offline_and_one_per_model(monkeypatch, capsys):
     fake = check_models._fake
 
     def record(request):
-        calls.append(json.loads(request.content)["model"])
+        body = json.loads(request.content)
+        calls.append(body["model"])
+        if body["model"] == "sarvam-105b":
+            assert body["max_tokens"] == 512
         return fake(request)
 
     monkeypatch.setattr(check_models, "_fake", record)
     assert check_models.main([]) == 0
     assert calls == ["sarvam-prism", "sarvam-105b", "deepseekv4.1-flash-1214"]
     assert capsys.readouterr().out.startswith("Fake check. Estimated total")
+
+
+@pytest.mark.parametrize("planner", ["sarvam-105b", "deepseekv4.1-flash-1214", "code"])
+def test_unclear_prism_keeps_planning(planner):
+    attempts = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        if request.url.path == "/v2/systemone":
+            scores = {"leaks": .45, "forecast": .30, "safe_to_spend": .25}
+            return httpx.Response(200, json={"answers": {"intent": {"probabilities": scores}}})
+        if "tools" not in body:
+            return httpx.Response(200, json={"choices": [{"message": {"content": "Review recurring costs."}}]})
+        attempts.append((body["model"], {t["function"]["name"] for t in body["tools"]}))
+        if body["model"] != planner:
+            return httpx.Response(503, json={"message": "down"})
+        call = {"function": {"name": "get_leaks", "arguments": "{}"}}
+        return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [call]}}]})
+
+    question = "Find my leaks" if planner == "code" else "Where does my money go each month?"
+    with _make_sarvam_client(handler) as client:
+        events = list(run_agent_team(user_id="u1", question=question, language="en-IN",
+                                    backend=FakeTeamBackend(), sarvam=client,
+                                    consent_flags={"sarvam_text": True}))
+    answer = _assert_valid_trace(events)
+    tools = {"get_safe_to_spend", "check_affordability", "get_forecast", "get_leaks"}
+    expected = [("sarvam-105b", tools)]
+    if planner != "sarvam-105b":
+        expected.append(("deepseekv4.1-flash-1214", tools))
+    assert attempts == expected
+    done = {e.engine: e.did_text for e in events if isinstance(e, AgentStep)
+            and e.agent == "planner" and e.status == "done"}
+    assert done["sarvam-prism"] == "Question type unclear"
+    assert planner in done
+    assert answer.leaks is not None and answer.safe_to_spend is None
+    assert answer.reduced_reason == ("SARVAM_UNAVAILABLE" if planner == "code" else None)
