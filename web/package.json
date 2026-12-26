@@ -29,7 +29,8 @@
     "test:setup-voice": "node --experimental-strip-types scripts/setup-voice.test.mjs",
     "test:dates": "node --experimental-strip-types scripts/dates.test.mjs",
     "test:spending-undo": "node scripts/spending-undo.test.mjs",
-    "test:final-fixes": "node --experimental-strip-types scripts/final-fixes.test.mjs"
+    "test:final-fixes": "node --experimental-strip-types scripts/final-fixes.test.mjs",
+    "test:first-paint": "node scripts/first-paint.test.mjs"
   },
   "dependencies": {
     "next": "15.5.9",
