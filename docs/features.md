@@ -17,6 +17,10 @@ the live site does not offer it.
 | Leaks | Repeated small payments, subscriptions and fees, with what they cost in a year |
 | Goals and bills | Add, change, delete, and mark as paid |
 | Add spend | Type a payment |
+| Spoken entry | Say a payment, check the draft, save it (Saaras), up to a daily limit. Tested with 14 short computer-voice clips: every amount was right, one Hindi shop name was not |
+| Spoken setup | Say income, bills and goals to fill in the setup form (Dictate). Tested with three computer-voice clips, all right |
+| Receipts and statements | Turn a photo or PDF into drafts for Review (Document AI), up to a daily limit. Statements can have one or two columns. Rows that are not clear are left out. Every amount returned in real tests on invented files was right |
+| Offline page | Without internet, the app says so instead of showing a browser error. It stores no account data |
 | Review and undo | Decide on unclear payments, undo one, or split two that were joined |
 | Sample alerts | In the demo, send invented payment alerts and see each payment counted once |
 | Languages | English and Hindi, plus nine in Beta: Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia. No fluent reader has checked the Beta ones |
@@ -28,10 +32,7 @@ the live site does not offer it.
 
 | Feature | What it does | Tested with |
 |---|---|---|
-| Spoken entry | Say a payment, check the draft, save it (Saaras) | 12 short computer-voice clips, all right |
-| Spoken setup | Say income, bills and goals to fill in the setup form (Dictate) | One English and one Hindi clip, both right |
-| Receipts and statements | Turn a photo or PDF into drafts for Review (Document AI) | 10 invented images and 3 statements. Every amount returned was right. A two-column statement gave no rows in that test; a new reading for it has been tested with invented text only |
-| Coach | Answer a typed question using read-only figures, with optional advice (Prism, 105B, Token Factory) | One question for each model, all correct |
+| Coach | Answer a typed question using read-only figures, with optional advice (Prism, 105B, Token Factory) | One question for each model, all correct. The whole coach then got an empty reply from Sarvam 105B twice, so it stays off |
 
 ## Android
 

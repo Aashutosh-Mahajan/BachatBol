@@ -22,8 +22,9 @@ Pictures of the live demo on 26 December 2026. All data in them is invented.
 | Spoken answers in English and Hindi | Live, with a daily limit. After it, answers stay as text |
 | Screens in Hindi and nine more Indian languages | Live. Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi and Odia are marked Beta: no fluent reader has checked them |
 | Private accounts with a recovery code, email sign-in for fixed demo accounts, privacy pages | Live |
-| Spoken entry and spoken setup | Built, switched off on the live site. Tested with real Sarvam calls on invented recordings |
-| Receipts, statements, and a coach for typed questions | Built, switched off on the live site. The server part was tested with real Sarvam calls on invented files, the screens with a stand-in reader |
+| Spoken entry and spoken setup | Live, with a daily limit. Tested with computer voices, not yet with people |
+| Receipts and bank statements, one or two columns | Live, with a daily limit. Every payment waits in Review until you confirm it |
+| A coach for typed questions | Built, switched off on the live site: in its last test Sarvam 105B sent back an empty reply |
 | Android app | In the code. Today's build opens the web app. Reading payment alerts is written and unit tested, but switched off. An earlier signed build was opened on one Samsung phone with sample data. Not on Google Play |
 
 [docs/features.md](docs/features.md) lists every feature with its state.
@@ -82,12 +83,12 @@ stop command before starting with new ones.
 |---|---|---|---|
 | Bulbul | Speaks the answer | `agents/sarvam/`, `api/speech.py` | Live in English and Hindi |
 | Sarvam 105B | Drafted the nine newer languages from our own fixed texts, and translated them back as a check | `contracts/sentences.json`, `web/lib/` | Done, waiting for fluent readers |
-| Sarvam 105B | Coach advice, with no numbers in it | `agents/team/`, `agents/graph/` | Tested, switched off on the live site |
-| Saaras | Turns a spoken entry into a draft to review | `agents/voice/`, `api/voice.py` | Tested, switched off on the live site |
-| Dictate | Fills in income, bills and goals from one recording | `agents/voice/`, `api/setup_voice.py` | Tested, switched off on the live site |
-| Document AI | Reads receipts and statements into drafts | `agents/documents/`, `api/documents.py` | Tested, switched off on the live site |
-| Prism | Works out what a question is about | `agents/team/` | Tested, switched off on the live site |
-| Token Factory | A backup model chooses which figures to look up when Sarvam 105B fails | `agents/team/` | Tested, switched off on the live site |
+| Sarvam 105B | Coach advice, with no numbers in it | `agents/team/`, `agents/graph/` | Switched off on the live site after an empty reply in the last test |
+| Saaras | Turns a spoken entry into a draft to review | `agents/voice/`, `api/voice.py` | Live |
+| Dictate | Fills in income, bills and goals from one recording | `agents/voice/`, `api/setup_voice.py` | Live |
+| Document AI | Reads receipts and statements into drafts | `agents/documents/`, `api/documents.py` | Live |
+| Prism | Works out what a question is about | `agents/team/` | Tested, switched off with the coach |
+| Token Factory | A backup model chooses which figures to look up when Sarvam 105B fails | `agents/team/` | Tested, switched off with the coach |
 
 ### Real tests, 26 December 2026
 
@@ -95,10 +96,19 @@ We sent invented files and questions to Sarvam. No real person's data was used.
 
 | Product | Result |
 |---|---|
-| Document AI | 10 receipt images and 3 statements. All 38 amounts and 38 dates it returned were right. The two images that are not receipts gave nothing. The third statement, printed in two columns, gave no rows, so its 12 payments were missed |
+| Document AI | 10 receipt images and 3 statements. All 38 amounts and 38 dates it returned were right. The two images that are not receipts gave nothing. The third statement, printed in two columns, gave no rows, so its 12 payments were missed. After a fix, a second real test read all 12, with the right dates and directions |
 | Saaras | 12 of 12 short lines right, in English, Hindi and Hinglish |
 | Dictate | One English and one Hindi setup, both filled in correctly |
-| Prism, Sarvam 105B and the Token Factory backup | One question each, all three correct |
+| Prism, Sarvam 105B and the Token Factory backup | One question each, all three correct. In a later test of the whole coach, Sarvam 105B sent back an empty reply twice, so the coach stays off |
+
+Just before release we sent a few more invented samples through the version that is now live:
+
+| Feature | Result |
+|---|---|
+| Spoken entry | 2 of 2 amounts right, one English and one Hindi. The Hindi shop name came out wrong |
+| Spoken setup | 1 of 1 fully right |
+| Receipts | 2 of 2 right |
+| Statements | 6 of 6 rows in one column, 12 of 12 in two columns |
 
 The voice clips were computer voices, not people speaking into phones. We have not measured real speech yet.
 
@@ -118,7 +128,7 @@ GitHub runs these same steps from a clean copy ([quickstart.yml](.github/workflo
 retries, privacy and reply formats. Each run uses two of the 100 demo sessions one network can start per hour.
 `DEMO_SESSIONS_PER_HOUR` changes that limit.
 
-On 26 December these also passed: 903 Python tests (176 for the API and 727 for the rest) and 18 web test scripts.
+On 26 December these also passed: 1,007 Python tests and 23 web test scripts, with one more Python test skipped outside Linux.
 
 ## Folders
 
@@ -135,10 +145,11 @@ On 26 December these also passed: 903 Python tests (176 for the API and 727 for 
 ## Known gaps
 
 - Fluent readers have not checked the wording in the nine newer languages.
-- Spoken entry, spoken setup, receipts, statements and the coach are still off on the live site.
+- The coach is still off on the live site.
 - Screenshots of UPI payments are not read yet. The receipt and coach panels are in English and Hindi only.
 - The Android app does not read payment alerts yet. In the demo you send sample alerts by hand.
-- Statements printed in two columns: the new reading is tested with invented text only, not yet with the real Document AI. Rows that are not clear are left out, and the app does not yet say how many.
+- Two-column statements have been tested with one real sample. Rows that are not clear are left out; the app says this can happen, but not how many. Where a statement prints no balance, a misread amount cannot be noticed, so check it in Review.
+- A salary row in that sample was labelled as a refund. Its amount and direction were right.
 - Voice has only been tested with computer voices.
 - The email accounts are for sample data only. Do not put real financial details in them.
 
