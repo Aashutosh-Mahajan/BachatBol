@@ -374,25 +374,39 @@ def run_suite(
             if not real:
                 fake_provider.current_text = entry["fake_ocr"]
             headers = {**headers_base, "Idempotency-Key": str(uuid4())}
-            if entry["endpoint"] == "/captures/image":
-                meta = json.dumps({"kind": entry["kind"], "taken_at": datetime.now(UTC).isoformat()})
-                resp = client.post(
-                    entry["endpoint"],
-                    headers=headers,
-                    files={"file": (fpath.name, data, entry["mime_type"])},
-                    data={"meta": meta},
-                )
-            else:
-                resp = client.post(
-                    entry["endpoint"],
-                    headers=headers,
-                    files={"file": (fpath.name, data, entry["mime_type"])},
-                )
-
-            if resp.status_code == 202:
+            try:
+                if entry["endpoint"] == "/captures/image":
+                    meta = json.dumps({"kind": entry["kind"], "taken_at": datetime.now(UTC).isoformat()})
+                    resp = client.post(
+                        entry["endpoint"],
+                        headers=headers,
+                        files={"file": (fpath.name, data, entry["mime_type"])},
+                        data={"meta": meta},
+                    )
+                else:
+                    resp = client.post(
+                        entry["endpoint"],
+                        headers=headers,
+                        files={"file": (fpath.name, data, entry["mime_type"])},
+                    )
+                status_code = resp.status_code
+                body_json = resp.json() if status_code == 202 else {}
+            except Exception as exc:
+                # Uncertain outcome (timeout / network drop): keep full estimate and stop safely.
                 estimated_committed += est
-            ok_http = resp.status_code == entry["expected_http"]
-            got_items = _extract_got_items(resp.json()) if resp.status_code == 202 else []
+                failures += 1
+                print(
+                    f"  [FAIL] {entry['id']:32s} error={type(exc).__name__} est={est:3d}p (kept against cap)"
+                )
+                stopped_early = 1
+                break
+
+            # Per Task 39: keep full estimate on 202 and on any 5xx / uncertain (non-4xx) response.
+            # Only definite 4xx (including 422 / 429) are known uncharged.
+            if status_code == 202 or not (400 <= status_code < 500):
+                estimated_committed += est
+            ok_http = status_code == entry["expected_http"]
+            got_items = _extract_got_items(body_json) if status_code == 202 else []
             sc, ok_score = _score_items(entry, got_items)
             totals.update(sc)
 
@@ -402,11 +416,14 @@ def run_suite(
                 failures += 1
             mode_tag = " [review_or_exact]" if entry.get("score_mode") == "review_or_exact" else ""
             print(
-                f"  [{status}] {entry['id']:32s} http={resp.status_code} (exp {entry['expected_http']}) "
+                f"  [{status}] {entry['id']:32s} http={status_code} (exp {entry['expected_http']}) "
                 f"est={est:3d}p amt(r={sc['amt_right']},w={sc['amt_wrong']},m={sc['amt_missing']}) "
                 f"date(r={sc['date_right']},w={sc['date_wrong']},m={sc['date_missing']}){mode_tag}"
             )
 
+    cost_label = "Settled cost" if callable(settled_reader) else (
+        "Settled cost (fake)" if not real else "Estimated committed (server counter not queried)"
+    )
     settled_paise = (
         int(settled_reader())
         if callable(settled_reader)
@@ -420,9 +437,9 @@ def run_suite(
         print(f"  Provider calls (fake): {fake_provider.calls} (real Sarvam calls: 0)")
     print(f"  Amounts: right={totals['amt_right']}  wrong={totals['amt_wrong']}  missing={totals['amt_missing']}")
     print(f"  Dates:   right={totals['date_right']}  wrong={totals['date_wrong']}  missing={totals['date_missing']}")
-    print(f"  Settled cost: {settled_paise} paise (Rs {settled_paise / 100:.2f})")
+    print(f"  {cost_label}: {settled_paise} paise (Rs {settled_paise / 100:.2f})")
     if stopped_early:
-        print("  Stopped early: --max-paise limit reached before next call.")
+        print("  Stopped early: --max-paise limit or uncertain error reached before next call.")
     print(f"  Failures: {failures}")
     return failures, settled_paise, stopped_early
 

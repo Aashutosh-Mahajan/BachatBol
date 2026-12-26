@@ -288,17 +288,26 @@ def main() -> int:
                 "intent_hint": "question" if line["id"] == "hing_04" else "expense",
                 "recorded_at": datetime.now(UTC).isoformat(),
             })
-            resp = client.post(
-                "/captures/voice",
-                headers={**headers_base, "Idempotency-Key": str(uuid4())},
-                files={"file": (fname, audio, mime)},
-                data={"meta": meta},
-            )
-            if resp.status_code == 202:
+            try:
+                resp = client.post(
+                    "/captures/voice",
+                    headers={**headers_base, "Idempotency-Key": str(uuid4())},
+                    files={"file": (fname, audio, mime)},
+                    data={"meta": meta},
+                )
+                status_code = resp.status_code
+                body_json = resp.json() if status_code == 202 else {}
+            except Exception as exc:
+                committed += EST_VOICE_COST_PAISE_PER_CLIP
+                print(f"  [ERR] {line['id']:8s} error={type(exc).__name__} (kept {EST_VOICE_COST_PAISE_PER_CLIP}p against cap)")
+                break
+
+            # Keep full estimate on 202 and on any 5xx / uncertain (non-4xx) response.
+            if status_code == 202 or not (400 <= status_code < 500):
                 committed += EST_VOICE_COST_PAISE_PER_CLIP
             got_amts = [
                 r["draft"]["proposed"]["amount_paise"]
-                for r in (resp.json().get("results", []) if resp.status_code == 202 else [])
+                for r in body_json.get("results", [])
                 if r.get("draft")
             ]
             exp_amts = [x["amount_paise"] for x in line["expected"]]
@@ -309,7 +318,7 @@ def main() -> int:
             totals["wrong"] += wrong
             totals["missing"] += missing
             print(
-                f"  [{'OK' if resp.status_code == 202 else 'ERR'}] {line['id']:8s} http={resp.status_code} "
+                f"  [{'OK' if status_code == 202 else 'ERR'}] {line['id']:8s} http={status_code} "
                 f"exp={exp_amts} got={got_amts} (r={right},w={wrong},m={missing})"
             )
 
