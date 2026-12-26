@@ -37,6 +37,7 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState(0);
   const [note, setNote] = useState<AssistKey | null>(null);
+  const [pages, setPages] = useState(0);
   const run = useRef(0);
 
   useEffect(() => {
@@ -96,9 +97,12 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
     } catch (err) {
       finishWrite(path);
       if (mine !== run.current) return;
-      const failure = err instanceof ApiError ? { status: err.status, message: err.message } : { offline: !navigator.onLine };
+      const failure: Parameters<typeof scanErrorKey>[0] = err instanceof ApiError ? err : { offline: !navigator.onLine };
       if (failure.status === 403) setNeedConsent(true);
-      else setNote(scanErrorKey(failure));
+      else {
+        setPages(failure.maxPages ?? 0);
+        setNote(scanErrorKey(failure));
+      }
     } finally {
       if (mine === run.current) setBusy(false);
     }
@@ -159,7 +163,7 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
         </label>
       )}
       <div aria-live="polite">
-        {note ? <p className="warn">{assist(lang, note)}</p> : null}
+        {note ? <p className="warn">{assist(lang, note, { n: pages })}</p> : null}
         {found ? (
           <p className="row">
             <strong>{assist(lang, "scanFound", { n: found })}</strong>

@@ -15,6 +15,10 @@ assert.equal(scanKind({ type: "text/plain", name: "a.txt" }), null);
 
 assert.equal(scanErrorKey({ status: 429, message: "SPEND_CAP_REACHED" }), "scanDayLimit");
 assert.equal(scanErrorKey({ status: 429, message: "RATE_LIMITED" }), "scanTooMany");
+assert.equal(scanErrorKey({ status: 429, message: "RATE_LIMITED", retryAfter: 1 }), "scanBusy");
+assert.equal(scanErrorKey({ status: 429, message: "RATE_LIMITED", retryAfter: 3600 }), "scanTooMany");
+assert.equal(scanErrorKey({ status: 422, maxPages: 8 }), "scanPages");
+assert.match(assist("en-IN", "scanPages", { n: 8 }), /up to 8\./);
 assert.equal(scanErrorKey({ status: 413 }), "scanTooLarge");
 assert.equal(scanErrorKey({ status: 422 }), "scanLocked");
 assert.equal(scanErrorKey({ status: 503 }), "scanUnavailable");

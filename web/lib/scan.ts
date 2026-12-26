@@ -11,13 +11,14 @@ export function scanKind(file: { type: string; name: string }): ScanKind | null 
   return null;
 }
 
-export function scanErrorKey(err: { status?: number; message?: string; offline?: boolean }): AssistKey {
+export function scanErrorKey(err: { status?: number; message?: string; offline?: boolean; retryAfter?: number | null; maxPages?: number | null }): AssistKey {
   if (err.offline) return "scanOffline";
   if (err.message === "SPEND_CAP_REACHED") return "scanDayLimit";
-  if (err.status === 429) return "scanTooMany";
+  // The reader being busy passes in seconds. The hourly limit does not.
+  if (err.status === 429) return err.retryAfter != null && err.retryAfter <= 60 ? "scanBusy" : "scanTooMany";
   if (err.status === 413) return "scanTooLarge";
   if (err.status === 415) return "scanType";
-  if (err.status === 422) return "scanLocked";
+  if (err.status === 422) return err.maxPages ? "scanPages" : "scanLocked";
   return "scanUnavailable";
 }
 
