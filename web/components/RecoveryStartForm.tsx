@@ -16,13 +16,16 @@ import { setSession } from "@/lib/session";
 export function RecoveryStartForm({
   lang,
   disabled,
+  panel,
+  onPanel,
   onRecovered,
 }: {
   lang: Lang;
   disabled?: boolean;
+  panel: "none" | "login" | "recovery";
+  onPanel: (panel: "none" | "login" | "recovery") => void;
   onRecovered: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +59,8 @@ export function RecoveryStartForm({
     }
   }
 
-  if (!open) {
+  if (panel === "login") return null;
+  if (panel !== "recovery") {
     return (
       <button
         className="btn secondary"
@@ -64,7 +68,7 @@ export function RecoveryStartForm({
         disabled={disabled}
         onClick={() => {
           setError(null);
-          setOpen(true);
+          onPanel("recovery");
         }}
       >
         {rt(lang, "startToggle")}
@@ -109,7 +113,7 @@ export function RecoveryStartForm({
           onClick={() => {
             setValue("");
             setError(null);
-            setOpen(false);
+            onPanel("none");
           }}
         >
           {rt(lang, "startCancel")}

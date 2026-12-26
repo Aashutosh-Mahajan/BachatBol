@@ -55,7 +55,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .pill.icon span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .lang-pick { position: relative; margin: 0; white-space: nowrap; }
 /* The pill shows only the language name; the list with the Beta marks opens on top of it. */
-.lang-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+.lang-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; appearance: none; -webkit-appearance: none; color: transparent; }
 .lang-pick:focus-within { outline: 3px solid var(--coral); outline-offset: 2px; }
 .nav {
   position: fixed; z-index: 9; inset: auto 0 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
@@ -190,6 +190,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .columns > .q { margin: 6px 10px; }
 .tagline { margin: 6px 0 22px; font-size: 40px; font-weight: 450; line-height: 1.06; letter-spacing: -0.035em; text-wrap: balance; }
 .start { display: grid; gap: var(--gap); }
+.start-main { display: grid; gap: var(--gap); min-width: 0; }
 .start .btn { margin-top: 8px; }
 .start .warn { margin-top: 12px; }
 .start-bars { display: flex; align-items: flex-end; gap: 6px; height: 34vh; padding: 0 2px; }
@@ -225,8 +226,8 @@ form .btn.secondary { margin-top: 8px; }
 label { display: block; margin: 14px 0 6px; font-weight: 500; }
 form > label:first-child { margin-top: 0; }
 input, select {
-  width: 100%; min-height: 52px; padding: 0 16px; border: 1.5px solid transparent; border-radius: 18px;
-  background: var(--white); color: var(--ink); font-size: 18px;
+  width: 100%; min-height: 52px; padding: 12px 16px; border: 1.5px solid transparent; border-radius: 18px;
+  background: var(--white); color: var(--ink); font-size: 18px; line-height: 1.35;
 }
 .pale input, .pale select { border-color: var(--soft-ink); }
 .check { display: flex; gap: 12px; align-items: center; min-height: 44px; font-weight: 400; }
@@ -343,7 +344,8 @@ input, select {
   .columns > .q { column-span: all; margin: 0 0 14px; }
   .columns > * { break-inside: avoid; margin-bottom: var(--gap); }
   .start { grid-template-columns: 1fr 1fr; min-height: calc(100dvh - 130px); }
-  .start .tile { display: flex; flex-direction: column; justify-content: flex-end; padding: 34px; }
+  .start-main { min-height: calc(100dvh - 130px); }
+  .start .tile { display: flex; flex-direction: column; justify-content: flex-end; padding: 34px; flex: 1; }
   .start-bars { height: auto; }
   .tagline { font-size: 60px; }
 }

@@ -12,15 +12,18 @@ export function SignIn({
   lang,
   disabled,
   replaces,
+  panel,
+  onPanel,
   onSignedIn,
 }: {
   lang: Lang;
   disabled?: boolean;
   /** Another account is saved here and signing in would take its place. */
   replaces?: boolean;
+  panel: "none" | "login" | "recovery";
+  onPanel: (panel: "none" | "login" | "recovery") => void;
   onSignedIn: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,9 +52,10 @@ export function SignIn({
     }
   }
 
-  if (!open) {
+  if (panel === "recovery") return null;
+  if (panel !== "login") {
     return (
-      <button className="btn secondary" type="button" disabled={disabled} onClick={() => setOpen(true)}>
+      <button className="btn secondary" type="button" disabled={disabled} onClick={() => onPanel("login")}>
         {lt(lang, "toggle")}
       </button>
     );
@@ -72,7 +76,7 @@ export function SignIn({
       <button className="btn" type="submit" disabled={busy || disabled}>
         {busy ? t(lang, "loading") : lt(lang, "submit")}
       </button>
-      <button className="btn secondary" type="button" disabled={busy} onClick={() => { setError(null); setOpen(false); }}>
+      <button className="btn secondary" type="button" disabled={busy} onClick={() => { setError(null); onPanel("none"); }}>
         {lt(lang, "cancel")}
       </button>
     </form>
