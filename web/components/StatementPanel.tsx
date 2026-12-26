@@ -41,6 +41,12 @@ function nextDate(day: number, income: boolean) {
   return "";
 }
 
+/** The month GET /statements/next asks about: the last one that has ended. */
+function lastMonth() {
+  const [year, month] = istYmd().split("-").map(Number);
+  return new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
+}
+
 function eligible(d: Draft) {
   return d.status === "open" && d.reason === "low_confidence" && !d.missing.length &&
     d.possible_duplicate_of === null && d.proposed.amount_paise != null && !!d.proposed.event_time;
@@ -80,7 +86,7 @@ function Panel({ lang, setup, onSaved, onIncome, onBalance }: Props) {
     alive.current = true;
     let active = true;
     if (!setup) void api<Prompt>("/statements/next", { lang }).then(p => {
-      if (!active || !p.ask || p.reason !== "monthly" || !p.month) return;
+      if (!active || !p.ask || !p.month) return;
       if (owner && Number(localStorage.getItem(laterKey(p.month))) > Date.now()) return;
       setPrompt(p);
     }).catch(() => {});
@@ -275,7 +281,9 @@ function Panel({ lang, setup, onSaved, onIncome, onBalance }: Props) {
       {result && !summary && <p>{say("No summary available. Check Review for any payments.", "सारांश उपलब्ध नहीं है। भुगतान जाँच में देखें।")}</p>}
       {result && <Link className="btn secondary" href="/review/">{say("Check payments individually", "एक-एक भुगतान जाँचें")}</Link>}
       {!result && !busy && <button className="quiet" onClick={() => {
-        if (prompt?.month && owner) localStorage.setItem(laterKey(prompt.month), String(Date.now() + 7 * 86400000));
+        // Skipping in setup also keeps Home quiet for a week.
+        const month = prompt?.month ?? lastMonth();
+        if (owner) localStorage.setItem(laterKey(month), String(Date.now() + 7 * 86400000));
         setHidden(true);
         setFile(null);
       }}>{setup ? say("Skip for now", "अभी छोड़ें") : say("Later", "बाद में")}</button>}
