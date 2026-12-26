@@ -136,7 +136,10 @@ def test_accounts():
                 assert db.execute(
                     sql.SQL("SELECT 1 FROM {}").format(sql.Identifier(name))
                 ).fetchone(), name
-            scopes = [f"speech:user:{owner}", f"agents:user:{owner}"]
+            scopes = [
+                f"{name}:user:{owner}"
+                for name in ("speech", "agents", "recovery", "voice", "docs")
+            ]
             for scope in scopes:
                 db.execute("INSERT INTO quota VALUES (%s,now(),1)", (scope,))
         assert c.delete(f"/account?account_id={ids[1]}", headers=a).status_code == 204
