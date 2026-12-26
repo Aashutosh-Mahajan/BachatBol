@@ -25,9 +25,12 @@ export class ApiError extends Error {
   retryAfter: number | null;
   /** The most PDF pages it can read, when that was the problem. */
   maxPages: number | null;
-  constructor(message: string, status: number, body?: { retry_after_s?: unknown; details?: { max_pages?: unknown } | null }) {
+  password?: "required" | "wrong";
+  constructor(message: string, status: number, body?: { retry_after_s?: unknown; details?: { max_pages?: unknown; password?: unknown } | null }) {
     super(message);
     this.status = status;
+    const password = body?.details?.password;
+    if (password === "required" || password === "wrong") this.password = password;
     this.retryAfter = typeof body?.retry_after_s === "number" ? body.retry_after_s : null;
     this.maxPages = typeof body?.details?.max_pages === "number" ? body.details.max_pages : null;
   }
