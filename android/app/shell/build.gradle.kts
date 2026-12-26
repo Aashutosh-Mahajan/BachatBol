@@ -19,15 +19,15 @@ android {
         applicationId = "in.bachatbol.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
+        versionCode = 3
         versionName = "1.0.0"
         val webOrigin = (project.findProperty("bachatbol.webOrigin") as String?) ?: "https://bachatbol.vercel.app"
         val apiBaseUrl = (project.findProperty("bachatbol.apiBaseUrl") as String?) ?: ""
-        // Payment alerts are not live. Off means the listener is not registered with Android at all and the
-        // web page gets no bridge, so nobody can switch on something that does nothing.
+        // Payment alerts are debug-only and not live. Release builds always keep the listener out of the
+        // manifest and ALERTS_ENABLED=false, even if -Pbachatbol.alerts=true is passed on the command line.
         val alerts = (project.findProperty("bachatbol.alerts") as String?) == "true"
-        buildConfigField("boolean", "ALERTS_ENABLED", "$alerts")
-        if (alerts) sourceSets.getByName("main").manifest.srcFile("src/alerts/AndroidManifest.xml")
+        if (alerts) sourceSets.getByName("debug").manifest.srcFile("src/alerts/AndroidManifest.xml")
+        buildConfigField("boolean", "ALERTS_ENABLED", "false")
         buildConfigField("boolean", "ALLOW_REMOTE_CAPTURE_UPLOADS", "false")
         buildConfigField("String", "WEB_ORIGIN", "\"$webOrigin\"")
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
@@ -49,7 +49,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            val alerts = (project.findProperty("bachatbol.alerts") as String?) == "true"
+            buildConfigField("boolean", "ALERTS_ENABLED", "$alerts")
+        }
         release {
+            buildConfigField("boolean", "ALERTS_ENABLED", "false")
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName(if (uploadKey.isNotEmpty()) "upload" else "debug")
         }
