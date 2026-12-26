@@ -7,6 +7,7 @@ export function VoiceControls({
   lang,
   phase,
   elapsed,
+  maxMs = MAX_VOICE_MS,
   consent,
   sending,
   onAllow,
@@ -16,6 +17,7 @@ export function VoiceControls({
   lang: Lang;
   phase: ClipPhase;
   elapsed: number;
+  maxMs?: number;
   consent: string;
   sending: string;
   onAllow: () => Promise<void>;
@@ -34,7 +36,7 @@ export function VoiceControls({
       ) : null}
       {phase === "recording" ? (
         <p className="voice-timer" aria-live="polite">
-          {t(lang, "voiceRecording")} {formatTimer(elapsed)} / {formatTimer(MAX_VOICE_MS)}
+          {t(lang, "voiceRecording")} {formatTimer(elapsed)} / {formatTimer(maxMs)}
         </p>
       ) : null}
       {phase === "sending" ? <p className="muted">{sending}</p> : null}

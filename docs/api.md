@@ -34,6 +34,7 @@ All settings are environment variables. The Sarvam features are off until their 
 | `SARVAM_DAILY_CAP_PAISE` | 0 | Most that may be spent on Sarvam per day, all features together |
 | `VOICE_DAILY_CAP_PAISE` | 0 | Part of that for spoken entry |
 | `DICTATE_DAILY_CAP_PAISE` | 0 | Part of that for spoken setup |
+| `OWN_VOICE_DAILY_CAP_PAISE` | 0 | Part of that for goal reminders in the person's own voice |
 | `DOCUMENTS_DAILY_CAP_PAISE` | 0 | Part of that for receipts and statements |
 | `DOCUMENT_FINGERPRINT_KEY` | random | Set one fixed secret, or the same file can be read and charged twice |
 | `COACH_DAILY_CAP_PAISE` | a quarter of the shared limit | Part of that for the coach. One network may use a fifth of it |

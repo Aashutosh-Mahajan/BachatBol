@@ -93,6 +93,9 @@ class RequestBoundary:
         limit = JSON_LIMIT
         if path in {"/captures/voice", "/captures/image", "/captures/statement", "/setup/voice"}:
             limit = 11 * 1024 * 1024
+        elif path.startswith("/goals/") and path.endswith("/own-voice"):
+            # Uploads up to 1 MiB stay in memory, so a voice clip never reaches a temporary file.
+            limit = 1024 * 1024
         length = headers.get("content-length", "0")
         if not length.isdecimal() or len(length) > 12 or int(length) > limit:
             return await reject()

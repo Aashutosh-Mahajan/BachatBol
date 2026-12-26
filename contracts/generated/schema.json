@@ -1708,7 +1708,8 @@
             "sarvam_voice",
             "sarvam_image",
             "sarvam_statement",
-            "sarvam_text"
+            "sarvam_text",
+            "sarvam_own_voice"
           ],
           "title": "Purpose",
           "type": "string"

@@ -100,7 +100,7 @@ class Profile(Model):
 class ConsentRequest(Model):
     purpose: Literal[
         "notification_capture", "sarvam_voice", "sarvam_image",
-        "sarvam_statement", "sarvam_text",
+        "sarvam_statement", "sarvam_text", "sarvam_own_voice",
     ]
     granted: bool
     policy_version: str

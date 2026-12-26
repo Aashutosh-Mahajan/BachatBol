@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useId, useState } from "react";
+import { OwnVoice } from "@/components/OwnVoice";
 import { useLang } from "@/components/Shell";
 import { GoalBar, TileState } from "@/components/Tiles";
 import { parseRupeesToPaise } from "@/lib/amount";
@@ -11,6 +12,9 @@ import { amountField, type SpokenGoal } from "@/lib/spokenSetup";
 import { useInsight } from "@/lib/useInsight";
 import { useSession } from "@/lib/useSession";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
+
+// Off unless the build turns it on. Its texts and spoken lines exist in English and Hindi only.
+const OWN_VOICE = process.env.NEXT_PUBLIC_OWN_VOICE === "1";
 
 type Goal = GoalList["items"][number];
 
@@ -46,6 +50,9 @@ export function GoalsScreen({ compact = false, refresh = 0 }: { compact?: boolea
       {items.map((goal) => (
         <GoalCard key={goal.id} goal={goal} lang={lang} sample={Boolean(state.row?.sample)} onChange={reload} />
       ))}
+      {OWN_VOICE && !compact && !state.row?.sample && items.length > 0 && (lang === "en-IN" || lang === "hi-IN") ? (
+        <OwnVoice lang={lang} goals={items} />
+      ) : null}
       {state.row?.sample ? null : <GoalForm lang={lang} onSaved={reload} />}
     </div>
   );

@@ -44,6 +44,9 @@ DEFAULT_TTS_SPEAKER = "shubh_enhi_ads"
 # Sarvam pricing (docs.sarvam.ai/api/getting-started/pricing.md, 25 Dec 2026):
 # Bulbul v4 Flash is Rs 2.00 per 1,000 characters = 200 paise per 1,000 chars.
 DEFAULT_TTS_PRICE_PAISE_PER_1K_CHARS = 200
+# Instant voice cloning (Content Studio) is Rs 2.00 per 1,000 characters, at most 1,000 per request.
+VOICE_CLONE_PRICE_PAISE_PER_1K_CHARS = 200
+VOICE_CLONE_MAX_CHARS = 1000
 # Mayura v1 is Rs 2.00 per 1,000 characters = 200 paise per 1,000 chars.
 DEFAULT_TRANSLATE_PRICE_PAISE_PER_1K_CHARS = 200
 # Conservative pre-call reservations for low-cost token/decision endpoints.
@@ -453,6 +456,42 @@ class SarvamClient:
             return self.synthesize_speech(text, language_code, speaker=speaker), None
         except SarvamError as exc:
             return None, exc.audio_error
+
+    def speak_in_voice(self, text: str, language_code: str, voice_wav: bytes) -> SpeechResult:
+        """Say `text` in the voice of a 5 to 15 second WAV clip (Content Studio instant voice cloning).
+
+        The clip goes along with this one request (`ref_audio`), so no voice is saved at Sarvam.
+        https://docs.sarvam.ai/api-reference/voice-cloning/clone
+        """
+        cleaned = (text or "").strip()
+        if not cleaned or len(cleaned) > VOICE_CLONE_MAX_CHARS:
+            raise InvalidInputError(f"Text must be 1 to {VOICE_CLONE_MAX_CHARS} characters")
+        if not voice_wav:
+            raise InvalidInputError("Voice clip cannot be empty")
+        language = normalize_language_code(language_code, service="tts")
+        data = self._request_json(
+            "POST",
+            "/voices/clone",
+            purpose="content_studio_clone",
+            estimated_cost_paise=estimate_tts_cost_paise(len(cleaned), VOICE_CLONE_PRICE_PAISE_PER_1K_CHARS),
+            data={"text": cleaned, "language_code": language, "output_audio_codec": "wav"},
+            files={"ref_audio": ("voice.wav", voice_wav, "audio/wav")},
+        )
+        audio_b64 = data.get("audio_b64") or data.get("audio")
+        if not isinstance(audio_b64, str) or not audio_b64:
+            raise SarvamError("Voice cloning response has no audio")
+        try:
+            audio_bytes = base64.b64decode(audio_b64, validate=True)
+        except ValueError as exc:
+            raise SarvamError("Voice cloning returned invalid base64 audio") from exc
+        request_id = data.get("request_id")
+        return SpeechResult(
+            audio_bytes=audio_bytes,
+            audio_base64=audio_b64,
+            request_id=request_id if isinstance(request_id, str) else None,
+            model="instant-voice-cloning",
+            language_code=language,
+        )
 
     # ---- Scaffolds for upcoming Sarvam integrations (Phase 2/3) ----
 

@@ -1,6 +1,9 @@
 import type { Lang } from "./copy";
 import drafted from "./i18n/signin.json" with { type: "json" };
 
+// The privacy page describes own-voice reminders only in a build that has them.
+const OWN_VOICE = process.env.NEXT_PUBLIC_OWN_VOICE === "1";
+
 /** Shown on the public privacy pages. scripts/legal.test.mjs checks it before a release. */
 export const SUPPORT_EMAIL = "atharva.chauhan@ethiccode.in";
 
@@ -45,6 +48,9 @@ export const PRIVACY: Pair = {
           "If you type a question to BachatBol, the question may go to Sarvam exactly as you wrote it, with any names and amounts in it. A spoken answer about repeated spending can include shop names from your payments. Do not type passwords, OTPs or card numbers.",
           "In a private account, nothing goes to Sarvam until you allow it. You can turn it off in Settings. The demo does not ask before it speaks an answer about a purchase, because it uses sample data. It does ask before a typed question or an answer with shop names is sent.",
           "If you record your voice, or add a photo of a receipt or a bank statement, that recording or file goes to Sarvam to be read. We always ask first, in the demo too. A statement can show your name, your account number and all its payments. BachatBol does not keep the recording or the file. We keep the payments you see for checking, and a one-way code made from the file so that it is not added twice. Sarvam handles what it receives under its own privacy policy.",
+          ...(OWN_VOICE
+            ? ["If you turn on reminders in your own voice, you record a short clip of yourself. The clip stays in your browser. Each time you ask for a reminder, the clip and the reminder’s words, with its amounts but without your goal’s name, go to Sarvam, which speaks them in your voice. BachatBol’s server passes the clip on and does not keep it, and we do not save a voice at Sarvam. We always ask first, in the demo too. You can delete the clip on the Goals page, and signing out deletes it as well."]
+            : []),
           "The sound of a spoken reply is saved with your account, so that a repeated request does not have to be made again. Once it is 24 hours old, it is cleared automatically while BachatBol is in use, so it can stay somewhat longer. The text stays until you delete the account.",
         ],
       },
@@ -98,6 +104,9 @@ export const PRIVACY: Pair = {
           "BachatBol से लिखकर सवाल पूछने पर आपका सवाल, उसमें लिखे नाम और रकम के साथ, ज्यों का त्यों Sarvam को जा सकता है। बार-बार होने वाले खर्च के बारे में बोले गए जवाब में आपके भुगतानों से दुकानों के नाम हो सकते हैं। पासवर्ड, OTP या कार्ड नंबर न लिखें।",
           "निजी खाते से आपकी अनुमति के बिना Sarvam को कुछ नहीं जाता। इसे सेटिंग में बंद कर सकते हैं। डेमो में नमूना डेटा है, इसलिए खरीदारी का जवाब सुनाने से पहले नहीं पूछा जाता। लिखा हुआ सवाल या दुकानों के नाम वाला जवाब भेजने से पहले डेमो में भी पूछा जाता है।",
           "अगर आप आवाज़ रिकॉर्ड करते हैं, या रसीद की फ़ोटो या बैंक स्टेटमेंट जोड़ते हैं, तो वह रिकॉर्डिंग या फ़ाइल पढ़ने के लिए Sarvam को जाती है। हम पहले अनुमति लेते हैं, डेमो में भी। स्टेटमेंट में आपका नाम, खाता नंबर और सारे भुगतान दिख सकते हैं। BachatBol रिकॉर्डिंग या फ़ाइल नहीं रखता। हम वे भुगतान रखते हैं जो आपको जाँचने के लिए दिखते हैं, और फ़ाइल से बना एक कोड, ताकि वही फ़ाइल दोबारा न जुड़े। Sarvam को मिली जानकारी पर उसकी अपनी निजता नीति लागू होती है।",
+          ...(OWN_VOICE
+            ? ["अगर आप अपनी आवाज़ में याद सुनना चालू करते हैं, तो आप अपनी एक छोटी क्लिप रिकॉर्ड करते हैं। क्लिप आपके ब्राउज़र में रहती है। हर बार याद माँगने पर वह क्लिप और याद के शब्द, रकम के साथ पर आपके लक्ष्य के नाम के बिना, Sarvam को जाते हैं, जो उन्हें आपकी आवाज़ में बोलता है। BachatBol का सर्वर क्लिप आगे भेजता है और उसे नहीं रखता, और हम Sarvam पर कोई आवाज़ सहेजते नहीं हैं। हम पहले अनुमति लेते हैं, डेमो में भी। आप क्लिप को लक्ष्य वाले पेज पर हटा सकते हैं, और साइन आउट करने पर भी वह हट जाती है।"]
+            : []),
           "बोले गए जवाब की आवाज़ आपके खाते के साथ सहेजी जाती है, ताकि वही अनुरोध दोबारा न भेजना पड़े। 24 घंटे पुरानी होने पर वह अपने आप हटती है, पर यह काम तभी होता है जब BachatBol इस्तेमाल में हो। इसलिए वह कुछ और देर रह सकती है। टेक्स्ट खाता हटाने तक रहता है।",
         ],
       },

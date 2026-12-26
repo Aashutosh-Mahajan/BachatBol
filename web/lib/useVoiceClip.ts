@@ -23,7 +23,7 @@ export type Clip = {
 };
 
 /**
- * One microphone clip of at most 29 seconds, with consent asked first. Both voice screens use it.
+ * One microphone clip of at most 29 seconds, with consent asked first. Every voice screen uses it.
  * `send` uploads the clip and returns the text key of a problem, or null. `text` picks the words.
  */
 export function useVoiceClip({
@@ -31,12 +31,16 @@ export function useVoiceClip({
   send,
   onReset,
   text = (key) => t(lang, key),
+  purpose = "sarvam_voice",
+  maxMs = MAX_VOICE_MS,
 }: {
   lang: Lang;
   send: (clip: Clip) => Promise<string | null>;
   /** "start": a new recording begins. "session": another account opened, so forget everything. */
   onReset: (why: "start" | "session") => void;
   text?: (key: string) => string;
+  purpose?: ConsentRequest["purpose"];
+  maxMs?: number;
 }) {
   const [phase, setPhase] = useState<ClipPhase>("idle");
   const [elapsed, setElapsed] = useState(0);
@@ -116,19 +120,19 @@ export function useVoiceClip({
     const token = getToken();
     const sessionId = currentSessionId();
     const body: ConsentRequest = {
-      purpose: "sarvam_voice",
+      purpose,
       granted: true,
       policy_version: "1",
       language: lang,
     };
-    const key = beginWrite("consents:sarvam_voice", body);
+    const key = beginWrite(`consents:${purpose}`, body);
     try {
       await api("/consents", { method: "POST", body, lang, idempotent: true, idempotencyKey: key, token });
       if (!live.current || getToken() !== token) return;
-      finishWrite("consents:sarvam_voice");
-      rememberGrant("sarvam_voice");
-      rememberVoiceGrant(sessionId);
-      clearPendingOff("sarvam_voice", getAccountId());
+      finishWrite(`consents:${purpose}`);
+      rememberGrant(purpose);
+      rememberVoiceGrant(sessionId, purpose);
+      clearPendingOff(purpose, getAccountId());
       setPhase("idle");
       setError(null);
     } catch (err) {
@@ -148,8 +152,8 @@ export function useVoiceClip({
     onResetRef.current("start");
     if (
       !voiceMicAllowed({
-        granted: voiceGrantedFor(currentSessionId()),
-        pendingOff: pendingOff(getAccountId()).includes("sarvam_voice"),
+        granted: voiceGrantedFor(currentSessionId(), purpose),
+        pendingOff: pendingOff(getAccountId()).includes(purpose),
       })
     ) {
       starting.current = false;
@@ -206,7 +210,7 @@ export function useVoiceClip({
       tick.current = window.setInterval(() => {
         setElapsed(clampDurationMs(Date.now() - startedAt.current));
       }, 200);
-      stopTimer.current = window.setTimeout(() => stop(false), MAX_VOICE_MS);
+      stopTimer.current = window.setTimeout(() => stop(false), maxMs);
     } catch (err) {
       stopTracks();
       starting.current = false;
@@ -273,5 +277,8 @@ export function useVoiceClip({
     }
   }
 
-  return { phase, elapsed, error, setError, start, stop, allowVoice };
+  /** The server no longer has the consent, so show the question again. */
+  const askAgain = () => setPhase("consent");
+
+  return { phase, elapsed, error, setError, start, stop, allowVoice, askAgain };
 }

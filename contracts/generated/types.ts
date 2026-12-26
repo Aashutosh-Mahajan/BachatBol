@@ -96,7 +96,8 @@ export interface Profile {
  * via the `definition` "ConsentRequest".
  */
 export interface ConsentRequest {
-  purpose: "notification_capture" | "sarvam_voice" | "sarvam_image" | "sarvam_statement" | "sarvam_text";
+  purpose:
+    "notification_capture" | "sarvam_voice" | "sarvam_image" | "sarvam_statement" | "sarvam_text" | "sarvam_own_voice";
   granted: boolean;
   policy_version: string;
   language: "en-IN" | "hi-IN" | "bn-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "pa-IN" | "od-IN";

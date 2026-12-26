@@ -36,7 +36,7 @@ import {
   pendingRetryAllowed,
   rememberPendingOff,
 } from "@/lib/captureOff";
-import { clearGrants, forgetGrant, forgetVoiceGrant, grantedOnThisDevice, rememberGrant } from "@/lib/consentGrants";
+import { clearGrants, forgetGrant, forgetOwnVoice, forgetVoiceGrant, grantedOnThisDevice, rememberGrant } from "@/lib/consentGrants";
 import { clearPrivateAccount, getAccountId, getDemoVoiceKey, getToken, isDemo, setDemoSession } from "@/lib/session";
 import { voiceSessionId } from "@/lib/voiceSession";
 import { homeShouldReload } from "@/lib/sessionReload";
@@ -48,6 +48,7 @@ const PURPOSES: ConsentRequest["purpose"][] = [
   "sarvam_voice",
   "sarvam_image",
   "sarvam_statement",
+  "sarvam_own_voice",
 ];
 
 export default function SettingsPage() {
@@ -170,6 +171,13 @@ function Settings() {
     setGranted(grantedOnThisDevice());
   }
 
+  /** The clip goes first, so nothing can be sent even if the server cannot be reached. */
+  function dropOwnVoiceLocally() {
+    forgetOwnVoice();
+    forgetGrant("sarvam_own_voice");
+    forgetVoiceGrant(voiceSessionId(getToken(), getAccountId(), isDemo(), getDemoVoiceKey()), "sarvam_own_voice");
+  }
+
   async function retryPendingServerOff() {
     const accountId = getAccountId();
     const pending = pendingOff(accountId);
@@ -201,6 +209,7 @@ function Settings() {
     setRetryOff(false);
     setRetryPurpose(null);
     if (purpose === "sarvam_voice") dropVoiceGrantLocally();
+    if (purpose === "sarvam_own_voice") dropOwnVoiceLocally();
     if (purpose === "notification_capture") {
       const confirmed = await confirmCaptureOff();
       if (!confirmed) {

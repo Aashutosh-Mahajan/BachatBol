@@ -33,37 +33,52 @@ export function clearGrants() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(KEY);
   localStorage.removeItem(VOICE_KEY);
+  localStorage.removeItem(OWN_GRANT_KEY);
+  forgetOwnVoice();
 }
 
 const VOICE_KEY = "bachatbol.voiceGrants";
+const OWN_GRANT_KEY = "bachatbol.ownVoiceGrants";
+/** The recorded clip itself, see lib/ownVoice.ts. */
+export const OWN_VOICE_KEY = "bachatbol.ownVoice";
 
-function loadVoice(): string[] {
+/** Which sessions agreed to a microphone purpose. */
+const grantKey = (purpose: Purpose) => (purpose === "sarvam_own_voice" ? OWN_GRANT_KEY : VOICE_KEY);
+
+export function forgetOwnVoice() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(OWN_VOICE_KEY);
+}
+
+function loadVoice(key: string): string[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(VOICE_KEY) ?? "[]";
+    const raw = localStorage.getItem(key) ?? "[]";
     const value = JSON.parse(raw) as unknown;
     const kept = Array.isArray(value)
       ? value.filter((item): item is string => typeof item === "string" && /^(private|demo):[^:]+$/.test(item))
       : [];
     const next = JSON.stringify(kept);
-    if (raw !== next) localStorage.setItem(VOICE_KEY, next);
+    if (raw !== next) localStorage.setItem(key, next);
     return kept;
   } catch {
-    localStorage.removeItem(VOICE_KEY);
+    localStorage.removeItem(key);
     return [];
   }
 }
 
-export function voiceGrantedFor(sessionId: string | null): boolean {
-  return Boolean(sessionId) && loadVoice().includes(sessionId as string);
+export function voiceGrantedFor(sessionId: string | null, purpose: Purpose = "sarvam_voice"): boolean {
+  return Boolean(sessionId) && loadVoice(grantKey(purpose)).includes(sessionId as string);
 }
 
-export function rememberVoiceGrant(sessionId: string | null) {
+export function rememberVoiceGrant(sessionId: string | null, purpose: Purpose = "sarvam_voice") {
   if (typeof window === "undefined" || !sessionId) return;
-  localStorage.setItem(VOICE_KEY, JSON.stringify([...new Set([...loadVoice(), sessionId])]));
+  const key = grantKey(purpose);
+  localStorage.setItem(key, JSON.stringify([...new Set([...loadVoice(key), sessionId])]));
 }
 
-export function forgetVoiceGrant(sessionId: string | null) {
+export function forgetVoiceGrant(sessionId: string | null, purpose: Purpose = "sarvam_voice") {
   if (typeof window === "undefined" || !sessionId) return;
-  localStorage.setItem(VOICE_KEY, JSON.stringify(loadVoice().filter((item) => item !== sessionId)));
+  const key = grantKey(purpose);
+  localStorage.setItem(key, JSON.stringify(loadVoice(key).filter((item) => item !== sessionId)));
 }
