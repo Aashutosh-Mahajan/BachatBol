@@ -16,7 +16,6 @@ from datetime import UTC, datetime
 from hashlib import sha256
 import json
 import os
-import re
 import secrets
 from typing import Annotated, Any, Optional
 from uuid import UUID, uuid4
@@ -26,6 +25,7 @@ from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from agents.documents.validator import pdf_page_count
 from agents.documents import (
     DocumentDraft,
     DocumentKind,
@@ -52,7 +52,6 @@ MAX_PDF_PAGES = 20
 DOC_USER_LIMIT_DEFAULT = 10
 DOC_IP_LIMIT_DEFAULT = 60
 DOC_ESTIMATED_COST_PAISE_PER_PAGE = 50
-_PDF_PAGE_RE = re.compile(rb"/Type\s*/Page\b")
 
 _ALLOWED_IMAGE_MIMES: frozenset[str] = frozenset({"image/png", "image/jpeg", "image/jpg"})
 _ALLOWED_PDF_MIMES: frozenset[str] = frozenset({"application/pdf"})
@@ -79,7 +78,7 @@ def _has_document_consent(t: Tenant, kind: DocumentKind) -> bool:
     return bool(row and row[0])
 
 
-def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> None:
+def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> int:
     """Verify real file signature matches declared MIME type before provider call."""
     if not data:
         raise ApiError(422, "VALIDATION", "Uploaded file is empty")
@@ -89,11 +88,14 @@ def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> None:
     if kind == "statement":
         if mime not in _ALLOWED_PDF_MIMES or not data.startswith(b"%PDF-"):
             raise ApiError(415, "VALIDATION", "Statement upload must be a valid PDF file")
-        pages = len(_PDF_PAGE_RE.findall(data))
+        pages = pdf_page_count(data)
+        if pages == -1:
+            raise ApiError(422, "VALIDATION", "Please upload an unlocked PDF.")
         if pages == 0:
             raise ApiError(422, "VALIDATION", "Could not determine PDF page count. Please upload a standard PDF.")
         if pages > MAX_PDF_PAGES:
             raise ApiError(422, "VALIDATION", f"PDF exceeds {MAX_PDF_PAGES} page limit")
+        return pages
     else:
         if mime not in _ALLOWED_IMAGE_MIMES:
             raise ApiError(415, "VALIDATION", f"Unsupported image type: {mime or 'unknown'}")
@@ -101,6 +103,7 @@ def _check_magic_bytes(data: bytes, mime: str, kind: DocumentKind) -> None:
         is_jpeg = data.startswith(b"\xff\xd8\xff")
         if not (is_png or is_jpeg):
             raise ApiError(422, "VALIDATION", "File content does not match a PNG or JPEG image")
+    return 1
 
 
 def _request_hash(route: str, meta_raw: str, file_bytes: bytes) -> bytes:
@@ -249,7 +252,7 @@ def _process_upload(
 
     # 1. Pre-provider real file type, size, and PDF page limit check.
     base_mime = (mime_type or "").split(";", 1)[0].strip().lower()
-    _check_magic_bytes(file_bytes, base_mime, kind)
+    page_count = _check_magic_bytes(file_bytes, base_mime, kind)
 
     # 2. Idempotency check by Idempotency-Key.
     req_hash = _request_hash(route_tag, meta_raw, file_bytes)
@@ -317,7 +320,6 @@ def _process_upload(
 
     # Reserve idempotency row and spend budget (separate docs:paise sub-cap + shared SARVAM_DAILY_CAP_PAISE)
     # BEFORE releasing DB lock & calling provider.
-    page_count = len(_PDF_PAGE_RE.findall(file_bytes)) if kind == "statement" else 1
     est_cost_paise = page_count * DOC_ESTIMATED_COST_PAISE_PER_PAGE
     budget = getattr(request.app.state, "document_spend_cap", None) or ScopedSpendCapStore(
         settings,

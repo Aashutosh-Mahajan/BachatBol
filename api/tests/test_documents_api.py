@@ -18,7 +18,79 @@ from api.errors import ApiError, register_errors
 from api.session import Tenant, current_tenant
 
 _FAKE_PNG = b"\x89PNG\r\n\x1a\n" + b"fake-png-content"
-_FAKE_PDF = b"%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n"
+
+
+def compressed_pdf(count, locked=False):
+    import io
+    import pikepdf
+
+    out = io.BytesIO()
+    with pikepdf.Pdf.new() as pdf:
+        for _ in range(count):
+            pdf.add_blank_page()
+        pdf.save(out, object_stream_mode=pikepdf.ObjectStreamMode.generate,
+                 encryption=pikepdf.Encryption(owner="owner", user="test") if locked else False)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_pdf_reader_failures_closed(monkeypatch, missing):
+    import subprocess
+    from api.documents import _check_magic_bytes
+
+    def fail(*args, **kwargs):
+        assert kwargs["timeout"] == 3
+        if missing:
+            raise FileNotFoundError
+        raise subprocess.TimeoutExpired("reader", 3)
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    with pytest.raises(ApiError):
+        _check_magic_bytes(b"%PDF-1.7", "application/pdf", "statement")
+
+
+def test_receipt_network_limit_precedes_provider(monkeypatch):
+    from hashlib import sha256
+    from api.db import Settings
+    from api.main import create_app
+
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "100000000")
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "100000000")
+    settings = Settings(os.environ["TEST_DATABASE_URL"], demo_limit=100000)
+    app = create_app(settings)
+    provider = app.state.document_provider = _FakeProvider("Total Rs 250")
+    first = uuid4().hex
+    with TestClient(app, client=(first, 1)) as client:
+        with settings.connect() as db:
+            db.execute("""INSERT INTO quota(scope,bucket,used)
+                VALUES (%s,date_trunc('day',now(),'Asia/Kolkata'),19999950)""",
+                ("docs:paise:daily:" + sha256(first.encode()).hexdigest(),))
+        auth = {"Authorization": "Bearer " + client.post("/demo/session").json()["token"]}
+        assert client.post("/consents", headers={**auth, "Idempotency-Key": str(uuid4())},
+                           json={"purpose": "sarvam_image", "granted": True,
+                                 "policy_version": "1", "language": "en-IN"}).status_code == 204
+
+        def upload(http):
+            return http.post("/captures/image", headers={**auth, "Idempotency-Key": str(uuid4())},
+                             data={"meta": _img_meta()},
+                             files={"file": ("r.png", _FAKE_PNG + uuid4().bytes, "image/png")})
+
+        assert upload(client).status_code == 202
+        assert upload(client).status_code == 429
+        assert upload(TestClient(app, client=(uuid4().hex, 1))).status_code == 202
+        assert provider.calls == 2
+
+
+def test_compressed_pdf_counts():
+    from agents.documents.validator import pdf_page_count
+    from api.documents import _check_magic_bytes
+
+    data = compressed_pdf(20)
+    assert b"/ObjStm" in data
+    assert _check_magic_bytes(data, "application/pdf", "statement") == 20
+    assert pdf_page_count(compressed_pdf(1, locked=True)) == -1
+    assert pdf_page_count(compressed_pdf(21)) == 21
+
 
 
 class _FakeResult:
@@ -200,7 +272,7 @@ def test_docs_pre_provider_rejections_locked_huge_bad_magic_and_pages(monkeypatc
     assert r_huge.status_code == 413
 
     # Locked PDF without password
-    locked = _FAKE_PDF + b" /Encrypt 10 0 R"
+    locked = compressed_pdf(1, locked=True)
     r_lock = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("s.pdf", locked, "application/pdf")})
     assert r_lock.status_code == 422
 
@@ -210,7 +282,7 @@ def test_docs_pre_provider_rejections_locked_huge_bad_magic_and_pages(monkeypatc
     assert r_zero.status_code == 422
 
     # Too many pages (>20) — matches Sarvam Document AI Parse limit
-    many_pages = b"%PDF-1.4\n" + (b"/Type /Page\n" * 21)
+    many_pages = compressed_pdf(21)
     r_pages = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("s.pdf", many_pages, "application/pdf")})
     assert r_pages.status_code == 422
 
@@ -289,7 +361,8 @@ def test_docs_same_file_twice_overlap_and_cross_user_404(monkeypatch: pytest.Mon
     prov = _FakeProvider(stmt)
     client = _build_client(db, active, provider=prov)
 
-    r1 = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("s.pdf", _FAKE_PDF, "application/pdf")})
+    document = compressed_pdf(1)
+    r1 = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("s.pdf", document, "application/pdf")})
     assert r1.status_code == 202
     body1 = r1.json()
     assert len(body1["results"]) == 1
@@ -298,7 +371,7 @@ def test_docs_same_file_twice_overlap_and_cross_user_404(monkeypatch: pytest.Mon
     assert prov.calls == 1
 
     # Same file twice (same user) -> ignored/repost, provider NOT called again
-    r2 = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("s.pdf", _FAKE_PDF, "application/pdf")})
+    r2 = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("s.pdf", document, "application/pdf")})
     assert r2.status_code == 202
     assert r2.json()["results"][0]["outcome"] == "ignored"
     assert prov.calls == 1
@@ -374,8 +447,8 @@ def test_docs_timeout_keeps_estimate_and_refusal_refunds(monkeypatch: pytest.Mon
 
 @pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not set")
 def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
-    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "100000000")
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "100000000")
     from api.db import Settings
     from api.main import create_app
 
@@ -392,7 +465,7 @@ def test_documents_postgres_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
             return "Asha Cafe\nGrand Total Rs 250.00\n25/12/2026"
 
     app.state.document_provider = _PgFakeProvider()
-    with TestClient(app) as client:
+    with TestClient(app, client=(uuid4().hex, 1)) as client:
         sess = client.post("/demo/session")
         assert sess.status_code == 200
         tok = sess.json()["token"]
