@@ -15,6 +15,7 @@ from .hosting import origins
 from .insight_routes import router as insight_router
 from .planned_routes import router as planned_router
 from .recovery import router as recovery_router
+from .documents import documents_router
 from .routes import router
 from .voice import voice_router
 
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(router)
+    app.include_router(documents_router)
     app.include_router(planned_router)
     app.include_router(insight_router)
     app.include_router(agent_router)

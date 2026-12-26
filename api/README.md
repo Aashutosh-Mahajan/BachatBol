@@ -92,3 +92,7 @@ K_SERVICE or APP_ENV=production disables API docs and OpenAPI. On active instanc
 Speech attempts from one network can reserve at most one fifth of the daily global cap per IST day across accounts and demos. Failed attempts still count against that network. The global provider counter continues to settle actual charges. Shared networks share both allowances.
 
 The API limits request bodies before parsing to 256 KiB, with 11 MiB allowed for voice, image and statement capture paths. The application logs generated request IDs and response status. Unexpected errors also log the HTTP method, route template, exception class and up to four application file and line locations. The handler omits exception messages, source text and request values. The hosting entry point disables Uvicorn access logs. Check infrastructure logging separately. Keep recovery codes, tokens and personal data out of URLs.
+
+## Document uploads
+
+Set `DOCUMENT_FINGERPRINT_KEY` to a stable random secret (for example `openssl rand -hex 32`) shared across all API instances and restarts. Without it, the server generates a per-process random key, so restarting or running multiple copies can read and charge the same receipt twice. `POST /captures/image` and `POST /captures/statement` require `sarvam_image` and `sarvam_statement` consent respectively (demos included), reserve page cost in the shared daily spend counter before calling the provider, and never store uploaded bytes, PDF passwords or raw OCR text.
