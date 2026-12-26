@@ -36,7 +36,7 @@ def compressed_pdf(count, locked=False):
 @pytest.mark.parametrize("missing", [False, True])
 def test_pdf_reader_failures_closed(monkeypatch, missing):
     import subprocess
-    from api.documents import _check_magic_bytes
+    from api.documents import _statement_pages
 
     def fail(*args, **kwargs):
         assert kwargs["timeout"] == 3
@@ -46,7 +46,7 @@ def test_pdf_reader_failures_closed(monkeypatch, missing):
 
     monkeypatch.setattr(subprocess, "run", fail)
     with pytest.raises(ApiError):
-        _check_magic_bytes(b"%PDF-1.7", "application/pdf", "statement")
+        _statement_pages(b"%PDF-1.7")
 
 
 def test_receipt_network_limit_precedes_provider(monkeypatch):
@@ -83,11 +83,11 @@ def test_receipt_network_limit_precedes_provider(monkeypatch):
 
 def test_compressed_pdf_counts():
     from agents.documents.validator import pdf_page_count
-    from api.documents import _check_magic_bytes
+    from api.documents import _statement_pages
 
     data = compressed_pdf(20)
     assert b"/ObjStm" in data
-    assert _check_magic_bytes(data, "application/pdf", "statement") == 20
+    assert _statement_pages(data) == 20
     assert pdf_page_count(compressed_pdf(1, locked=True)) == -1
     assert pdf_page_count(compressed_pdf(21)) == 21
 
@@ -361,6 +361,15 @@ def test_docs_same_file_twice_overlap_and_cross_user_404(monkeypatch: pytest.Mon
     prov = _FakeProvider(stmt)
     client = _build_client(db, active, provider=prov)
 
+    import subprocess
+    original = subprocess.run
+    starts = []
+
+    def track(*args, **kwargs):
+        starts.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", track)
     document = compressed_pdf(1)
     r1 = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())}, files={"file": ("s.pdf", document, "application/pdf")})
     assert r1.status_code == 202
@@ -375,6 +384,8 @@ def test_docs_same_file_twice_overlap_and_cross_user_404(monkeypatch: pytest.Mon
     assert r2.status_code == 202
     assert r2.json()["results"][0]["outcome"] == "ignored"
     assert prov.calls == 1
+
+    assert len(starts) == 1  # No second parse during extraction or on duplicate.
 
     # Cross-user GET /captures/{id} -> 404
     cid = body1["capture_id"]
@@ -690,3 +701,103 @@ def test_scoped_spend_cap_isolates_voice_and_documents() -> None:
     rv2 = voice2.reserve(100, purpose="stt")
     voice2.settle(rv2, 100)
     assert voice2.spent_today_paise() == 2100
+
+
+def test_pdf_offset_zero_annotation():
+    import io
+    import re
+    import pikepdf
+    from api.documents import _statement_pages
+
+    out = io.BytesIO()
+    with pikepdf.Pdf.new() as pdf:
+        page = pdf.add_blank_page()
+        page.obj.Annots = pdf.make_indirect(pikepdf.Array())
+        pdf.save(out)
+    data = out.getvalue()
+    obj = re.search(rb"/Annots (\d+) 0 R", data)[1]
+    offset = data.index(b"\n" + obj + b" 0 obj") + 1
+    data = data.replace(b"%010d 00000 n" % offset, b"0000000000 00000 n")
+    with pikepdf.open(io.BytesIO(data), attempt_recovery=False) as pdf:
+        assert len(pdf.pages) == 1
+        assert any("offset 0" in w for w in pdf.get_warnings())
+    assert _statement_pages(data) == 1
+
+
+def test_pdf_reader_after_gates(monkeypatch):
+    db, uid = _FakeDocDB(), str(uuid4())
+    provider = _FakeProvider("never")
+    client = _build_client(db, {"id": uid}, provider=provider)
+    monkeypatch.setattr("api.documents.pdf_page_count", lambda data: pytest.fail("early reader"))
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "500")
+
+    def upload():
+        return client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())},
+                           files={"file": ("s.pdf", b"%PDF-1.7", "application/pdf")})
+
+    assert upload().status_code == 403
+    db.consents[(uid, "sarvam_statement")] = True
+    for setting in ("SARVAM_DAILY_CAP_PAISE", "DOCUMENTS_DAILY_CAP_PAISE"):
+        monkeypatch.setenv(setting, "0")
+        assert upload().status_code == 503
+        monkeypatch.setenv(setting, "500")
+    for results in ([False], [True, False]):
+        monkeypatch.setattr("api.documents.allow_request", lambda *args: results.pop(0))
+        assert upload().status_code == 429
+    assert provider.calls == 0
+
+
+def test_pdf_reader_busy(monkeypatch):
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from agents.documents.validator import pdf_page_count
+
+    entered, release = Event(), Event()
+    calls = []
+
+    def slow(*args, **kwargs):
+        calls.append(1)
+        entered.set()
+        assert release.wait(5)
+        return SimpleNamespace(stdout=b"1")
+
+    db, uid = _FakeDocDB(), str(uuid4())
+    db.consents[(uid, "sarvam_statement")] = True
+    provider = _FakeProvider("never")
+    client = _build_client(db, {"id": uid}, provider=provider)
+    monkeypatch.setenv("SARVAM_DAILY_CAP_PAISE", "500")
+    monkeypatch.setenv("DOCUMENTS_DAILY_CAP_PAISE", "500")
+    monkeypatch.setattr(subprocess, "run", slow)
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(pdf_page_count, b"%PDF-1.7")
+        try:
+            assert entered.wait(2)
+            reply = client.post("/captures/statement", headers={"Idempotency-Key": str(uuid4())},
+                                files={"file": ("s.pdf", b"%PDF-1.7", "application/pdf")})
+            assert reply.status_code == 429
+            assert reply.headers["retry-after"] == "1"
+            assert provider.calls == 0
+            assert len(calls) == 1
+        finally:
+            release.set()
+        assert first.result() == 1
+
+
+def test_pdf_linux_address_limit():
+    import subprocess
+    import sys
+    from agents.documents import pdf_probe
+
+    if sys.platform != "linux":
+        pytest.skip("RLIMIT_AS production check needs Linux")
+    # Inspect the real limits after the probe returns, inside the disposable child.
+    script = """
+import resource, runpy, sys
+count = runpy.run_path(sys.argv[1])["main"]()
+print(count, *resource.getrlimit(resource.RLIMIT_AS))
+"""
+    child = subprocess.run([sys.executable, "-P", "-c", script, pdf_probe.__file__],
+                           input=compressed_pdf(20), capture_output=True, timeout=3, check=True)
+    assert child.stdout.split() == [b"20", b"268435456", b"268435456"]

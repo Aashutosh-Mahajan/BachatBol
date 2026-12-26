@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Optional
 
 MAX_DOCUMENT_BYTES = 10_000_000  # 10 MB
@@ -19,10 +20,19 @@ ALLOWED_DOCUMENT_MIME_TYPES: frozenset[str] = frozenset({
 })
 
 
+_reader = BoundedSemaphore(1)
+
+
+class ReaderBusy(Exception):
+    """Another upload is already being inspected."""
+
+
 def pdf_page_count(data: bytes) -> int:
     """Return -1 for encrypted, 0 for unreadable, or a count capped at 21."""
     if len(data) > MAX_DOCUMENT_BYTES or not data.startswith(b"%PDF-"):
         return 0
+    if not _reader.acquire(timeout=0.1):
+        raise ReaderBusy
     try:
         result = subprocess.run(
             [sys.executable, "-P", str(Path(__file__).with_name("pdf_probe.py"))],
@@ -34,6 +44,8 @@ def pdf_page_count(data: bytes) -> int:
         return int(result.stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
         return 0
+    finally:
+        _reader.release()
 
 
 def compute_file_fingerprint(file_bytes: bytes, secret_key: bytes) -> str:

@@ -23,7 +23,7 @@ def main():
                 count += 1
                 if count > 20:
                     return 21
-            if pdf.get_warnings() or count != pdf.Root.Pages.Count:
+            if count != pdf.Root.Pages.Count:
                 return 0
             return count
     except pikepdf.PasswordError:
