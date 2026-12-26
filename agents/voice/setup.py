@@ -79,7 +79,7 @@ _FILLER = _NOISE_WORDS | _GOAL - _words("emergency इमरजेंसी") | 
     "है हैं हूँ हूं होता होती होते होगा होगी आती आता आते आएगी आएगा मेरा मेरी मेरे मुझे मैं हम हमारा हमारी हर महीने महीना तक "
     "चाहिए चाहता चाहती करना करने करनी देना देनी देने देता देती देते भरना भरनी जाता जाती तारीख दिन साल यह ये वह वो और एक "
     "maybe or approx approximately roughly shayad lagbhag kareeb karib ya शायद लगभग करीब या "
-    "please okay ok so well total amount each"
+    "please okay ok so well total amount each kal कल"
 )
 
 _UNSURE = _words(

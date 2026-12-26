@@ -106,6 +106,8 @@ def test_the_same_thing_said_twice_is_one_item():
 
 
 def test_everyday_phrases():
+    assert read("kiraya dedh hazaar kal dena hai") == [("bill", "Kiraya", 150_000, None, None, None)]
+    assert read("किराया 1500 कल देना है") == [("bill", "किराया", 150_000, None, None, None)]
     assert read("I earn 45000 a month")[0][2] == 4_500_000
     assert read("2 BHK flat ka kiraya 15000")[0][2] == 1_500_000
 
