@@ -18,5 +18,11 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   if (event.request.mode !== "navigate") return;
+  // After a failed load, Next.js can open a page's data file (/home/index.txt) as if it were the page.
+  const url = new URL(event.request.url);
+  if (url.pathname.endsWith("/index.txt")) {
+    event.respondWith(Response.redirect(url.origin + url.pathname.slice(0, -"index.txt".length), 302));
+    return;
+  }
   event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE)));
 });

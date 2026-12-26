@@ -1,4 +1,18 @@
 {
+  "redirects": [
+    {
+      "source": "/:path*/index.txt",
+      "has": [
+        {
+          "type": "header",
+          "key": "sec-fetch-dest",
+          "value": "document"
+        }
+      ],
+      "destination": "/:path*/",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
