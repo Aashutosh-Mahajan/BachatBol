@@ -1,0 +1,111 @@
+{
+  "note": "12 invented short spoken lines (4 English, 4 Hindi, 4 Hinglish) for a human to record as <=30s audio clips. No real people, shops, or accounts.",
+  "lines": [
+    {
+      "id": "en_01",
+      "lang": "en-IN",
+      "text": "Spent two hundred fifty rupees at Nimbus Mart on groceries today.",
+      "edge_case": "clear_single_spend",
+      "expected": [
+        {"amount_paise": 25000, "direction": "debit", "merchant": "Nimbus Mart", "category": "groceries"}
+      ]
+    },
+    {
+      "id": "en_02",
+      "lang": "en-IN",
+      "text": "Paid 1.5k for a train ticket yesterday evening.",
+      "edge_case": "shorthand_k",
+      "expected": [
+        {"amount_paise": 150000, "direction": "debit", "merchant": null, "category": "travel"}
+      ]
+    },
+    {
+      "id": "en_03",
+      "lang": "en-IN",
+      "text": "Bought coffee for 120 and a notebook for 85.",
+      "edge_case": "two_spends_one_clip",
+      "expected": [
+        {"amount_paise": 12000, "direction": "debit", "merchant": null, "category": "food"},
+        {"amount_paise": 8500, "direction": "debit", "merchant": null, "category": "education"}
+      ]
+    },
+    {
+      "id": "en_04",
+      "lang": "en-IN",
+      "text": "I am thinking of buying headphones for three thousand rupees next week.",
+      "edge_case": "hypothetical_not_a_spend",
+      "expected": []
+    },
+    {
+      "id": "hi_01",
+      "lang": "hi-IN",
+      "text": "आज किराना स्टोर पर ढाई सौ रुपये खर्च हुए।",
+      "edge_case": "hindi_dhai_sau",
+      "expected": [
+        {"amount_paise": 25000, "direction": "debit", "merchant": null, "category": "groceries"}
+      ]
+    },
+    {
+      "id": "hi_02",
+      "lang": "hi-IN",
+      "text": "मैंने दवाइयों के तीन सौ बीस रुपये दिए।",
+      "edge_case": "hindi_health_spend",
+      "expected": [
+        {"amount_paise": 32000, "direction": "debit", "merchant": null, "category": "health"}
+      ]
+    },
+    {
+      "id": "hi_03",
+      "lang": "hi-IN",
+      "text": "ऑटो का सौ रुपये नहीं, एक सौ बीस रुपये दिया।",
+      "edge_case": "hindi_self_correction",
+      "expected": [
+        {"amount_paise": 12000, "direction": "debit", "merchant": null, "category": "travel"}
+      ]
+    },
+    {
+      "id": "hi_04",
+      "lang": "hi-IN",
+      "text": "चाय पर पचास रुपये और समोसे पर चालीस रुपये खर्च हुए।",
+      "edge_case": "hindi_two_spends",
+      "expected": [
+        {"amount_paise": 5000, "direction": "debit", "merchant": null, "category": "food"},
+        {"amount_paise": 4000, "direction": "debit", "merchant": null, "category": "food"}
+      ]
+    },
+    {
+      "id": "hing_01",
+      "lang": "hi-IN",
+      "text": "Aaj chai aur snacks ke liye dhai sau rupaye UPI kiya.",
+      "edge_case": "hinglish_dhai_sau",
+      "expected": [
+        {"amount_paise": 25000, "direction": "debit", "merchant": null, "category": "food"}
+      ]
+    },
+    {
+      "id": "hing_02",
+      "lang": "hi-IN",
+      "text": "Metro card recharge karwaya dedh hazaar ka.",
+      "edge_case": "hinglish_dedh_hazaar_verb",
+      "expected": [
+        {"amount_paise": 150000, "direction": "debit", "merchant": null, "category": "travel"}
+      ]
+    },
+    {
+      "id": "hing_03",
+      "lang": "hi-IN",
+      "text": "Bike mein petrol bharwaya paanch sau rupaye ka.",
+      "edge_case": "hinglish_verb_bharwaya",
+      "expected": [
+        {"amount_paise": 50000, "direction": "debit", "merchant": null, "category": "travel"}
+      ]
+    },
+    {
+      "id": "hing_04",
+      "lang": "hi-IN",
+      "text": "Kya main chaar hazaar ke shoes le sakta hoon?",
+      "edge_case": "hinglish_question_not_a_spend",
+      "expected": []
+    }
+  ]
+}
