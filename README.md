@@ -15,7 +15,7 @@ Built for the Sarvam Year-End Hackathon, track "Save More Money".
 | Spoken answers in English and Hindi | Live, with a daily limit. After it, answers stay as text |
 | Screens in Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi and Odia | In `main`, not deployed yet. Marked Beta: no fluent reader has checked them |
 | Email sign-in for fixed demo accounts, account recovery, privacy pages | In `main`, not deployed yet |
-| Spoken entry, receipts and statements | In `main`, switched off. Tested with fake readers only |
+| Spoken entry, spoken setup, receipts and statements | In `main`, switched off on the live site. Tested with real Sarvam calls on invented files |
 | Android app that reads payment alerts | Built, not in `main` or on Google Play yet |
 
 ## Run it
@@ -63,8 +63,24 @@ The rules and formulas are in [docs/PLAN.md](docs/PLAN.md), and the hosting step
 | Bulbul | Speaks the answer | `agents/sarvam/`, `api/speech.py` | Live in English and Hindi |
 | Sarvam 105B | Drafted the nine newer languages from our own fixed texts, and translated them back as a check | `contracts/sentences.json`, `web/lib/` | Done, waiting for fluent readers |
 | Sarvam 105B | Coach advice, with no numbers in it | `agents/team/`, `agents/graph/` | In the code, not yet confirmed on the live site |
-| Saaras | Turns a spoken entry into a draft to review | `agents/voice/`, `api/voice.py` | Switched off, no real recording tested yet |
-| Document AI | Reads receipts and statements into drafts | `agents/documents/`, `api/documents.py` | Switched off, no real document tested yet |
+| Saaras | Turns a spoken entry into a draft to review | `agents/voice/`, `api/voice.py` | Tested, switched off on the live site |
+| Dictate | Fills in income, bills and goals from one recording | `agents/voice/`, `api/setup_voice.py` | Tested, switched off on the live site |
+| Document AI | Reads receipts and statements into drafts | `agents/documents/`, `api/documents.py` | Tested, switched off on the live site |
+| Prism | Works out what a question is about | `agents/team/` | Tested, not deployed yet |
+| Token Factory | A backup model chooses which figures to look up when Sarvam 105B fails | `agents/team/` | Tested, not deployed yet |
+
+### Real tests, 26 December 2026
+
+We sent invented files and questions to Sarvam. No real person's data was used.
+
+| Product | Result |
+|---|---|
+| Document AI | 10 receipt images and 3 statements: all 38 amounts and all 38 dates right. The two images that are not receipts gave nothing. A separate two-column statement gave no rows, so its 12 payments were missed |
+| Saaras | 12 of 12 short lines right, in English, Hindi and Hinglish |
+| Dictate | One English and one Hindi setup, both filled in correctly |
+| Prism, Sarvam 105B and the Token Factory backup | One question each, all three correct |
+
+The voice clips were computer voices, not people speaking into phones. We have not measured real speech yet.
 
 In the demo, the name of an item you type is never sent to be spoken. The line says "This item" instead.
 
@@ -82,6 +98,8 @@ This runs the main flow through the public API with made-up data: 61 checks on t
 retries, privacy and reply formats. Each run uses two of the 100 demo sessions one network can start per hour.
 `DEMO_SESSIONS_PER_HOUR` changes that limit.
 
+On 26 December these also passed: 903 Python tests (176 for the API and 727 for the rest) and 18 web test scripts.
+
 ## Folders
 
 | Folder | Contents |
@@ -91,12 +109,14 @@ retries, privacy and reply formats. Each run uses two of the 100 demo sessions o
 | `api/` | FastAPI server, database, sign-in, speech, voice and document endpoints |
 | `agents/` | Sarvam client, coach, voice and document readers, and their checks |
 | `web/` | Next.js web app |
-| `evals/` | Sample alerts and the end-to-end check |
+| `evals/` | Sample alerts, invented receipts and statements, and the end-to-end check |
 
 ## Known gaps
 
 - Fluent readers have not checked the wording in the nine newer languages.
-- Spoken entry, receipts and statements stay off until their spending limits and real files are tested.
+- Spoken entry, spoken setup, receipts and statements are still off on the live site.
+- Statements printed in two columns are not read yet. Nothing wrong is added, but the payments are missed.
+- Voice has only been tested with computer voices.
 - The email accounts are for sample data only. Do not put real financial details in them.
 
 ## Privacy
