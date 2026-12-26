@@ -30,6 +30,8 @@ for (const key of [...keys, "voiceFailed", "voiceNoAmount", "voiceTitle", "voice
   assert.doesNotMatch(english, /spend/i, `${own} talks about a spend`);
 }
 
+assert.match(recorder, /next\.onerror = \(\) => \{\s*abortCapture\(\);/, "a broken recording is dropped");
+
 const page = readFileSync(new URL("../app/setup/page.tsx", import.meta.url), "utf8");
 assert.match(page, /process\.env\.NEXT_PUBLIC_VOICE_SETUP === "1"/, "off unless the build turns it on");
 const panel = readFileSync(new URL("../components/SetupVoice.tsx", import.meta.url), "utf8");

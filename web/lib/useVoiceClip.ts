@@ -106,6 +106,7 @@ export function useVoiceClip({
     if (active) {
       active.onstop = null;
       active.ondataavailable = null;
+      active.onerror = null;
       if (active.state !== "inactive") active.stop();
     }
     stopTracks();
@@ -188,6 +189,13 @@ export function useVoiceClip({
       };
       next.onstop = () => {
         void finishRecording(mime, mySeq);
+      };
+      // A broken recording is dropped, never sent. The browser may still deliver data and a stop after this.
+      next.onerror = () => {
+        abortCapture();
+        setError(text("voiceFailed"));
+        setElapsed(0);
+        setPhase("idle");
       };
       recorder.current = next;
       startedAt.current = Date.now();
