@@ -6,7 +6,7 @@ Review — nothing is ever saved automatically. No LLM performs money math.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal, Optional, Protocol
+from typing import Any, Literal, Optional, Protocol
 
 DocumentKind = Literal["receipt", "screenshot", "statement"]
 ParseStatus = Literal["ok", "review", "rejected"]
@@ -25,6 +25,9 @@ class DocumentDraft:
     reason: str
     raw_line: str
     status: Literal["success", "pending", "failed"] = "success"
+    txn_type: Optional[str] = None
+    ask_duplicate: bool = False
+    possible_duplicate_of: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,10 @@ class DocumentParseResult:
     tax_paise: Optional[int] = None
     file_fingerprint: str = ""
     warnings: list[str] = field(default_factory=list)
+    # Statements only: rows read and rows that could not be proven, before matching.
+    rows_read: int = 0
+    rows_unclear: int = 0
+    summary: Optional[Any] = None
 
 
 class DocumentAIProvider(Protocol):

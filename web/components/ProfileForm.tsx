@@ -11,12 +11,14 @@ export function ProfileForm({
   lang,
   initial,
   spokenIncome = null,
+  statementBalance,
   submitLabel,
   onSave,
 }: {
   lang: Lang;
   initial: Profile;
   /** Heard in a recording. It fills the fields, and the person ticks the box again. */
+  statementBalance?: { paise: number };
   spokenIncome?: SpokenSetup["income"];
   submitLabel: string;
   onSave: (profile: Profile) => Promise<void>;
@@ -38,6 +40,13 @@ export function ProfileForm({
     if (spokenIncome.next_income_paise != null) setIncome(amountField(spokenIncome.next_income_paise));
     setConfirmIncome(false);
   }, [spokenIncome]);
+
+  useEffect(() => {
+    if (statementBalance) {
+      setBalance(amountField(statementBalance.paise));
+      setConfirmFresh(true);
+    }
+  }, [statementBalance]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();

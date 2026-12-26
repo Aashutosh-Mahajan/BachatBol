@@ -1,5 +1,7 @@
 "use client";
 
+import { STATEMENTS, StatementPanel } from "@/components/StatementPanel";
+
 import Link from "next/link";
 import { useState } from "react";
 import { FitText } from "@/components/FitText";
@@ -33,6 +35,7 @@ function Home() {
   if (!session) return <p className="muted">{t(lang, "loading")}</p>;
   return (
     <>
+      {STATEMENTS && <StatementPanel lang={lang} onSaved={() => setRound(n => n + 1)} />}
       <Dashboard key={round} lang={lang} demo={session.demo} version={session.version} />
       {usingMock() ? (
         <div className="samples mock-cases">

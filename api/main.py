@@ -20,6 +20,7 @@ from .documents import documents_router
 from .documents_provider import sarvam_document_provider
 from .routes import router
 from .own_voice import own_voice_router
+from .statements import statements_router
 from .setup_voice import setup_voice_router
 from .voice import voice_router
 
@@ -84,6 +85,7 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(documents_router)
+    app.include_router(statements_router)
     app.include_router(planned_router)
     app.include_router(insight_router)
     app.include_router(agent_router)

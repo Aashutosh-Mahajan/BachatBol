@@ -161,6 +161,13 @@ def drafts(t: Session) -> m.DraftList:
     return Store(t).drafts()
 
 
+@router.post("/drafts/confirm-many", response_model=m.CaptureResultList)
+def confirm_many(t: Session, key: Key, body: m.DraftConfirmMany):
+    return once(
+        t, key, "confirm-many", body, lambda: Store(t).confirm_many(body.drafts)
+    )
+
+
 @router.post("/drafts/{draft_id}/confirm", response_model=m.CaptureResult)
 def confirm(
     t: Session, key: Key, draft_id: UUID, version: Version, body: m.DraftConfirm

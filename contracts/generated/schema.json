@@ -53,6 +53,15 @@
     "DraftConfirm": {
       "$ref": "#/$defs/DraftConfirm"
     },
+    "DraftConfirmMany": {
+      "$ref": "#/$defs/DraftConfirmMany"
+    },
+    "CaptureResultList": {
+      "$ref": "#/$defs/CaptureResultList"
+    },
+    "StatementNext": {
+      "$ref": "#/$defs/StatementNext"
+    },
     "SafeToSpend": {
       "$ref": "#/$defs/SafeToSpend"
     },
@@ -1609,6 +1618,23 @@
       "title": "CaptureResult",
       "type": "object"
     },
+    "CaptureResultList": {
+      "additionalProperties": false,
+      "properties": {
+        "results": {
+          "items": {
+            "$ref": "#/$defs/CaptureResult"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "results"
+      ],
+      "title": "CaptureResultList",
+      "type": "object"
+    },
     "CaptureStatus": {
       "additionalProperties": false,
       "description": "GET /captures/{id}. Voice, image and statement captures can hold several payments.",
@@ -1633,6 +1659,17 @@
           },
           "title": "Results",
           "type": "array"
+        },
+        "statement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatementSummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -1877,6 +1914,26 @@
       "title": "DraftConfirm",
       "type": "object"
     },
+    "DraftConfirmMany": {
+      "additionalProperties": false,
+      "description": "Save drafts exactly as shown. All of them are saved, or none.",
+      "properties": {
+        "drafts": {
+          "items": {
+            "$ref": "#/$defs/DraftRef"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "title": "Drafts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "drafts"
+      ],
+      "title": "DraftConfirmMany",
+      "type": "object"
+    },
     "DraftList": {
       "additionalProperties": false,
       "properties": {
@@ -2039,6 +2096,27 @@
         "event_time"
       ],
       "title": "DraftProposal",
+      "type": "object"
+    },
+    "DraftRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "DraftRef",
       "type": "object"
     },
     "ErrorBody": {
@@ -3868,6 +3946,216 @@
         "last_month_paise"
       ],
       "title": "SpendingCategory",
+      "type": "object"
+    },
+    "StatementNext": {
+      "additionalProperties": false,
+      "description": "GET /statements/next. month is YYYY-MM, the month a statement is still missing for.",
+      "else": {
+        "properties": {
+          "month": {
+            "type": "null"
+          },
+          "reason": {
+            "type": "null"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "ask": {
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "properties": {
+        "ask": {
+          "title": "Ask",
+          "type": "boolean"
+        },
+        "month": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Month"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "setup",
+                "monthly"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "ask",
+        "month",
+        "reason"
+      ],
+      "then": {
+        "properties": {
+          "month": {
+            "not": {
+              "type": "null"
+            }
+          },
+          "reason": {
+            "not": {
+              "type": "null"
+            }
+          }
+        }
+      },
+      "title": "StatementNext",
+      "type": "object"
+    },
+    "StatementSuggestion": {
+      "additionalProperties": false,
+      "description": "Something seen in a statement. The person confirms it before it is used.",
+      "properties": {
+        "label": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "amount_paise": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Amount Paise",
+          "type": "integer"
+        },
+        "day_of_month": {
+          "maximum": 31,
+          "minimum": 1,
+          "title": "Day Of Month",
+          "type": "integer"
+        },
+        "seen": {
+          "minimum": 1,
+          "title": "Seen",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "amount_paise",
+        "day_of_month",
+        "seen"
+      ],
+      "title": "StatementSuggestion",
+      "type": "object"
+    },
+    "StatementSummary": {
+      "additionalProperties": false,
+      "description": "What one bank statement held. The three payment counts are for this upload only.",
+      "properties": {
+        "from_day": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "From Day"
+        },
+        "to_day": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "To Day"
+        },
+        "rows_read": {
+          "minimum": 0,
+          "title": "Rows Read",
+          "type": "integer"
+        },
+        "already_saved": {
+          "minimum": 0,
+          "title": "Already Saved",
+          "type": "integer"
+        },
+        "to_add": {
+          "minimum": 0,
+          "title": "To Add",
+          "type": "integer"
+        },
+        "to_check": {
+          "minimum": 0,
+          "title": "To Check",
+          "type": "integer"
+        },
+        "unclear": {
+          "minimum": 0,
+          "title": "Unclear",
+          "type": "integer"
+        },
+        "closing_balance_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Closing Balance Paise"
+        },
+        "income": {
+          "items": {
+            "$ref": "#/$defs/StatementSuggestion"
+          },
+          "title": "Income",
+          "type": "array"
+        },
+        "bills": {
+          "items": {
+            "$ref": "#/$defs/StatementSuggestion"
+          },
+          "title": "Bills",
+          "type": "array"
+        }
+      },
+      "required": [
+        "from_day",
+        "to_day",
+        "rows_read",
+        "already_saved",
+        "to_add",
+        "to_check",
+        "unclear",
+        "closing_balance_paise",
+        "income",
+        "bills"
+      ],
+      "title": "StatementSummary",
       "type": "object"
     },
     "Transaction": {
