@@ -137,3 +137,49 @@ def test_two_statements_saved_together():
     confirm_many(ledger, [DraftRef(id=d.id, version=1) for d in drafts], NOW)
     assert len(ledger.transactions) == 10
     assert outside.reason == "possible_duplicate"
+
+
+def upi(ledger, ref="A", shop="Tea", when=NOW, amount=900):
+    """The UPI app's own alert. It is not trusted enough to be saved without a look."""
+    return capture(ledger, alert(ref_id=ref, merchant_raw=shop, event_time=when, amount_paise=amount,
+                                 account_last4=None, confidence=0.82, fingerprint=uuid4().hex), uuid4(), NOW)
+
+
+def bank(ledger, ref="A", when=NOW, amount=900):
+    return capture(ledger, alert(ref_id=ref, merchant_raw="tea@bank", event_time=when, amount_paise=amount,
+                                 source_app="bank", source_kind="bank_app", confidence=0.96,
+                                 fingerprint=uuid4().hex), uuid4(), NOW)
+
+
+def live(ledger):
+    return [t for t in ledger.transactions if not t.deleted_at]
+
+
+def test_waiting_upi_alert_and_bank_alert_with_one_reference_are_one_payment():
+    ledger = book()
+    assert upi(ledger).outcome == "review"
+    saved = bank(ledger).transaction
+    draft = ledger.drafts[0]
+    assert draft.possible_duplicate_of == saved.id and "same_or_new" in draft.missing
+    answer(ledger, draft, same=draft.possible_duplicate_of)
+    assert len(live(ledger)) == 1
+
+
+def test_two_waiting_alerts_with_one_reference_are_one_payment():
+    ledger = book()
+    upi(ledger), upi(ledger, shop="Tea Stall")
+    first, second = ledger.drafts
+    answer(ledger, first)
+    assert second.possible_duplicate_of == live(ledger)[0].id
+    answer(ledger, second, same=second.possible_duplicate_of)
+    assert len(live(ledger)) == 1
+
+
+@pytest.mark.parametrize("other", [{"ref": "B"}, {"ref": None}, {"amount": 901}])
+def test_waiting_alert_is_not_questioned_without_the_same_reference_and_amount(other):
+    ledger = book()
+    upi(ledger)
+    bank(ledger, **other)
+    assert ledger.drafts[0].possible_duplicate_of is None
+    answer(ledger, ledger.drafts[0])
+    assert len(live(ledger)) == 2
