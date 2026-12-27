@@ -34,9 +34,13 @@
     "test:spending-undo": "node scripts/spending-undo.test.mjs",
     "test:final-fixes": "node --experimental-strip-types scripts/final-fixes.test.mjs",
     "test:first-paint": "node scripts/first-paint.test.mjs",
-    "test:offline": "node scripts/offline.test.mjs"
+    "test:export": "node --experimental-strip-types scripts/export-data.test.mjs",
+    "test:offline": "node scripts/offline.test.mjs",
+    "test:call": "node --experimental-strip-types scripts/call.test.mjs",
+    "test:statement-words": "node --experimental-strip-types scripts/statement-words.test.mjs"
   },
   "dependencies": {
+    "@sarvam/voice-agents-sdk": "0.0.42",
     "next": "15.5.9",
     "react": "19.2.3",
     "react-dom": "19.2.3"

@@ -139,7 +139,35 @@ object NotificationParser {
         Regex("""(?i)(?:avl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|a/c\s*bal)\b.{0,35}?(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)""")
 
     private val INR_AMOUNT_REGEX =
-        Regex("""(?i)(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)""")
+        Regex("""(?i)(?:₹|rs\.?|inr|रु\.?|रू\.?|ரூ\.?|টাকা|రూ\.?|ರೂ\.?|രൂ\.?|રૂ\.?|ਰੁ\.?|ଟ\.?)\s*([\d,]+(?:\.\d{1,2})?)""")
+
+    // Banks also send alerts in the customer's language. Their exact formats are not published, so
+    // these words only bring an alert to Review. They never save one on their own.
+    private const val REGIONAL_CONFIDENCE = 0.60
+    private val REGIONAL_DEBIT = listOf(
+        "डेबिट", "निकाले", "भुगतान किया", "பற்று", "டெபிட்", "ডেবিট", "డెబిట్", "ಡೆಬಿಟ್",
+        "ഡെബിറ്റ്", "ડેબિટ", "ਡੈਬਿਟ", "ଡେବିଟ୍"
+    )
+    private val REGIONAL_CREDIT = listOf(
+        "क्रेडिट", "जमा", "வரவு", "கிரெடிட்", "ক্রেডিট", "জমা", "క్రెడిట్", "జమ", "ಕ್ರೆಡಿಟ್", "ಜಮಾ",
+        "ക്രെഡിറ്റ്", "ક્રેડિટ", "જમા", "ਕ੍ਰੈਡਿਟ", "ਜਮ੍ਹਾ", "କ୍ରେଡିଟ୍", "ଜମା"
+    )
+    /** Not a finished payment, or not one at all: codes, requests, reminders, failures, offers. */
+    private val REGIONAL_NOT_A_PAYMENT = listOf(
+        "ओटीपी", "अनुरोध", "विनंती", "जाएगा", "जाएगी", "होईल", "विफल", "असफल", "अयशस्वी", "नहीं", "ऋण", "लोन", "कर्ज",
+        "ஓடிபி", "கோரிக்கை", "செய்யப்படும்", "தோல்வி", "இல்லை", "கடன்",
+        "ওটিপি", "অনুরোধ", "হবে", "ব্যর্থ", "হয়নি", "ঋণ", "লোন",
+        "ఓటీపీ", "అభ్యర్థన", "చేయబడుతుంది", "విఫల", "కాలేదు", "రుణ", "లోన్",
+        "ಒಟಿಪಿ", "ವಿನಂತಿ", "ಮಾಡಲಾಗುವುದು", "ವಿಫಲ", "ಆಗಿಲ್ಲ", "ಸಾಲ",
+        "ഒടിപി", "അഭ്യർത്ഥന", "ചെയ്യപ്പെടും", "പരാജയ", "ആയില്ല", "വായ്പ", "ലോൺ",
+        "ઓટીપી", "વિનંતી", "થશે", "નિષ્ફળ", "નથી", "લોન",
+        "ਓਟੀਪੀ", "ਬੇਨਤੀ", "ਜਾਵੇਗਾ", "ਜਾਵੇਗੀ", "ਅਸਫਲ", "ਨਹੀਂ", "ਲੋਨ", "ਕਰਜ਼",
+        "ଓଟିପି", "ଅନୁରୋଧ", "ହେବ", "ବିଫଳ", "ନାହିଁ", "ଋଣ", "ଲୋନ"
+    )
+
+    private val DEBIT_WORDS = Regex("""(?i)\b(?:debited|spent|paid|sent|withdrawn|wdl|txn)\b""")
+    private val CREDIT_WORDS = Regex("""(?i)\b(?:credited|received|deposited)\b""")
+    private val PAYEE_CREDITED_REGEX = Regex("""(?i)debited\b[^;]*;\s*([A-Za-z0-9 &._@-]{2,40}?)\s+credited\b""")
 
     private val FOREIGN_AMOUNT_REGEX =
         Regex("""(?i)\b(USD|EUR|GBP|AED|SGD|CAD|AUD)\s*([\d,]+(?:\.\d{1,2})?)""")
@@ -201,6 +229,7 @@ object NotificationParser {
         if (COLLECT_REGEX.containsMatchIn(combined)) return null
         if (AUTOPAY_NOTICE_REGEX.containsMatchIn(combined)) return null
         if (PROMO_REGEX.containsMatchIn(combined)) return null
+        if (REGIONAL_NOT_A_PAYMENT.any(combined::contains)) return null
 
         val isTrustedBankSender = sourceKind == SourceKind.BANK_APP ||
             (sourceKind == SourceKind.SMS_APP && senderTrimmed != null && DLT_SENDER_REGEX.matches(senderTrimmed))
@@ -247,7 +276,8 @@ object NotificationParser {
             else -> TxnStatus.SUCCESS
         }
 
-        val (txnType, direction) = classifyTypeAndDirection(stripped) ?: return null
+        val english = classifyTypeAndDirection(stripped)
+        val (txnType, direction) = english ?: classifyRegional(stripped) ?: return null
 
         val refId = REF_ID_REGEX.find(stripped)?.groupValues?.get(1)
         val accountLast4 = ACCOUNT_LAST4_REGEX.find(stripped)?.groupValues?.get(1)
@@ -263,6 +293,7 @@ object NotificationParser {
         if (merchantRaw == null && confidence > 0.75) {
             confidence = 0.75
         }
+        if (english == null) confidence = minOf(confidence, REGIONAL_CONFIDENCE)
 
         val fp = hmacFingerprint(hmacSecret, "$packageName|$combined")
 
@@ -290,6 +321,24 @@ object NotificationParser {
         )
     }
 
+    /** The word that comes first is about this account. The other one is about the payee. */
+    private fun firstIsCredit(credit: Int, debit: Int): Boolean? = when {
+        credit < 0 && debit < 0 -> null
+        credit < 0 -> false
+        debit < 0 -> true
+        else -> credit < debit
+    }
+
+    private fun spendOrIncome(isCredit: Boolean?): Pair<TxnType, Direction>? = when (isCredit) {
+        null -> null
+        true -> TxnType.INCOME to Direction.CREDIT
+        false -> TxnType.SPEND to Direction.DEBIT
+    }
+
+    private fun classifyRegional(text: String): Pair<TxnType, Direction>? = spendOrIncome(
+        firstIsCredit(text.indexOfAny(REGIONAL_CREDIT), text.indexOfAny(REGIONAL_DEBIT))
+    )
+
     private fun classifyTypeAndDirection(text: String): Pair<TxnType, Direction>? {
         return when {
             Regex("""(?i)\brefund\b""").containsMatchIn(text) -> TxnType.REFUND to Direction.CREDIT
@@ -306,11 +355,12 @@ object NotificationParser {
             Regex("""(?i)\bemi\b""").containsMatchIn(text) -> TxnType.EMI to Direction.DEBIT
             Regex("""(?i)\bself\s*transfer\b""").containsMatchIn(text) ->
                 TxnType.SELF_TRANSFER to Direction.DEBIT
-            Regex("""(?i)\b(?:credited|received|deposited)\b""").containsMatchIn(text) ->
-                TxnType.INCOME to Direction.CREDIT
-            Regex("""(?i)\b(?:debited|spent|paid|sent|withdrawn|wdl|txn)\b""").containsMatchIn(text) ->
-                TxnType.SPEND to Direction.DEBIT
-            else -> null
+            else -> spendOrIncome(
+                firstIsCredit(
+                    CREDIT_WORDS.find(text)?.range?.first ?: -1,
+                    DEBIT_WORDS.find(text)?.range?.first ?: -1
+                )
+            )
         }
     }
 
@@ -321,6 +371,7 @@ object NotificationParser {
         UPI_INFO_REGEX.find(text)?.let {
             return it.groupValues[1].trim().trimEnd('.', ',', ';')
         }
+        PAYEE_CREDITED_REGEX.find(text)?.let { return it.groupValues[1].trim() }
         val m = MERCHANT_TO_AT_REGEX.find(text)?.groupValues?.get(1)?.trim()
         if (!m.isNullOrBlank()) {
             return m.split(Regex("""[.;,\n]""")).first().trim().takeIf { it.isNotBlank() }

@@ -1,6 +1,7 @@
-"""BachatBol read-only LangGraph coach and two-stage zero-number verifier."""
-from .graph import INTENT_OPTIONS, PRISM_CONFIDENCE_THRESHOLD, build_coach_graph
-from .state import CoachLLMClient, CoachState, ReadOnlyToolBackend, TraceEvent
+"""Shared coach parts: prewritten lines, money-move refusal and the zero-number verifier.
+
+The LangGraph graph itself is agents/team/graph.py."""
+from .state import ReadOnlyToolBackend
 from .templates import render_sentence
 from .tools import (
     ALLOWED_READ_ONLY_TOOLS,
@@ -9,7 +10,7 @@ from .tools import (
     is_money_move_request,
 )
 from .verifier import (
-    SUPPORTED_ADVICE_LANGUAGES,
+    WORD_LIST_LANGUAGES,
     VerificationResult,
     verify_coach_note_en,
     verify_coach_note_local,
@@ -18,16 +19,10 @@ from .verifier import (
 
 __all__ = [
     "ALLOWED_READ_ONLY_TOOLS",
-    "CoachLLMClient",
-    "CoachState",
     "ForbiddenToolError",
-    "INTENT_OPTIONS",
-    "PRISM_CONFIDENCE_THRESHOLD",
     "ReadOnlyToolBackend",
-    "SUPPORTED_ADVICE_LANGUAGES",
-    "TraceEvent",
+    "WORD_LIST_LANGUAGES",
     "VerificationResult",
-    "build_coach_graph",
     "invoke_read_only_tool",
     "is_money_move_request",
     "render_sentence",

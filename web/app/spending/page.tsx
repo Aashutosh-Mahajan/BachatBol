@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Payments } from "@/components/Payments";
+import { RecapTile } from "@/components/RecapTile";
 import { Shell, useLang } from "@/components/Shell";
 import { SpendingBars, SpendingLegend, TileState } from "@/components/Tiles";
 import { t } from "@/lib/copy";
@@ -25,6 +26,8 @@ function SpendingScreen() {
   const data = state.row?.data;
   return (
     <div className="page two">
+      <div>
+      <RecapTile lang={lang} version={session?.version ?? 0} />
       <section className="tile">
         {data ? (
           <>
@@ -38,6 +41,7 @@ function SpendingScreen() {
           <TileState state={state} lang={lang} />
         )}
       </section>
+      </div>
       <section className="tile">
         <div className="row">
           <h2>{t(lang, "recent")}</h2>

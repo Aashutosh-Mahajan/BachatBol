@@ -21,13 +21,7 @@ def load_sentences() -> dict[str, Any]:
         return json.load(handle)
 
 
-def supported_template_lang(lang: str) -> str:
-    languages = load_sentences().get("languages", {})
-    return lang if lang in languages else "en-IN"
-
-
 def render_sentence(key: str, lang: str) -> str:
-    """Render a zero-field prewritten sentence with en-IN fallback."""
+    """Render a zero-field prewritten sentence, in English when it has no translation."""
     entry = load_sentences()["sentences"][key]
-    resolved_lang = supported_template_lang(lang)
-    return entry.get(resolved_lang) or entry["en-IN"]
+    return entry.get(lang) or entry["en-IN"]

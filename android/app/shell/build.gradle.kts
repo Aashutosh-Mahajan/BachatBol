@@ -23,14 +23,15 @@ android {
         versionName = "1.0.0"
         val webOrigin = (project.findProperty("bachatbol.webOrigin") as String?) ?: "https://bachatbol.vercel.app"
         val apiBaseUrl = (project.findProperty("bachatbol.apiBaseUrl") as String?) ?: ""
-        // Payment alerts are debug-only and not live. Release builds always keep the listener out of the
-        // manifest and ALERTS_ENABLED=false, even if -Pbachatbol.alerts=true is passed on the command line.
+        // Payment alerts are off unless a build asks for them with -Pbachatbol.alerts=true. Such a build
+        // uploads to -Pbachatbol.apiBaseUrl, over HTTPS only, and only after the person agrees in the app.
+        // Without the flag there is no listener in the manifest and nothing can be uploaded.
         val alerts = (project.findProperty("bachatbol.alerts") as String?) == "true"
         // Builds without alerts drop WorkManager and its permissions. The alerts build crashes without them.
         sourceSets.getByName("debug").manifest.srcFile("src/${if (alerts) "alerts" else "noalerts"}/AndroidManifest.xml")
-        sourceSets.getByName("release").manifest.srcFile("src/noalerts/AndroidManifest.xml")
-        buildConfigField("boolean", "ALERTS_ENABLED", "false")
-        buildConfigField("boolean", "ALLOW_REMOTE_CAPTURE_UPLOADS", "false")
+        sourceSets.getByName("release").manifest.srcFile("src/${if (alerts) "alerts" else "noalerts"}/AndroidManifest.xml")
+        buildConfigField("boolean", "ALERTS_ENABLED", "$alerts")
+        buildConfigField("boolean", "ALLOW_REMOTE_CAPTURE_UPLOADS", "${alerts && apiBaseUrl.startsWith("https://")}")
         buildConfigField("String", "WEB_ORIGIN", "\"$webOrigin\"")
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
@@ -51,12 +52,7 @@ android {
     }
 
     buildTypes {
-        debug {
-            val alerts = (project.findProperty("bachatbol.alerts") as String?) == "true"
-            buildConfigField("boolean", "ALERTS_ENABLED", "$alerts")
-        }
         release {
-            buildConfigField("boolean", "ALERTS_ENABLED", "false")
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName(if (uploadKey.isNotEmpty()) "upload" else "debug")
         }

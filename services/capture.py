@@ -16,6 +16,7 @@ from contracts.models import (
     TransactionList,
 )
 
+from .categories import category_for, remember
 from .money import IST
 from .same_payment import NEAR_DAYS, refs_rule_out, types_rule_out
 from .state import Ledger, LedgerError
@@ -61,7 +62,9 @@ def _review(ledger, cid, alert, reason, candidate, now):
         original_currency=alert.original_currency,
         account_last4=alert.account_last4,
         merchant=alert.merchant_raw,
-        category=None,
+        category=category_for(
+            ledger, alert.merchant_raw, alert.txn_type, alert.direction
+        ),
         essential=False,
         event_time=alert.event_time,
     )
@@ -175,6 +178,7 @@ def _record(ledger, cid, fields, now, target=None, alert=None):
         outcome = "merged"
         reason = "matched_ref" if ref and txn.ref_id == ref else "matched_without_ref"
         txn.ref_id = txn.ref_id or ref
+        txn.category = txn.category or fields.get("category")
         txn.version += 1
         txn.evidence_count += 1
         if status != txn.status and (
@@ -346,10 +350,16 @@ def capture(
         raise LedgerError()
     if isinstance(payload, CaptureManual):
         ledger.version += 1
+        chosen = payload.category is not None
+        if not chosen:
+            payload = payload.model_copy(update={"category": category_for(
+                ledger, payload.merchant, payload.txn_type, payload.direction)})
         candidate = _document_twin(ledger, payload)
         if candidate:
             return _review_manual(ledger, capture_id, payload, candidate, now)
         result = _record(ledger, capture_id, payload.model_dump(), now)
+        if chosen and payload.category != "other":  # older screens send "other" untouched
+            remember(ledger, payload.merchant, payload.category, payload.txn_type)
         _ask_open_draft(ledger, result.transaction)
         return result
     # Compare original phone times, even if we clamp the posting time below.
@@ -432,7 +442,7 @@ def capture(
         "direction": a.direction,
         "amount_paise": a.amount_paise,
         "merchant": a.merchant_raw,
-        "category": None,
+        "category": category_for(ledger, a.merchant_raw, a.txn_type, a.direction),
         "essential": False,
         "event_time": a.event_time,
     }
@@ -461,6 +471,21 @@ def undo(ledger, transaction_id, version, now):
     return TransactionDetail(transaction=txn, evidence=_evidence(ledger, txn))
 
 
+def edit(ledger, transaction_id, version, body: CaptureManual, now):
+    """Save the person's correction. The alerts it came from stay as evidence."""
+    txn = _lookup(ledger.transactions, transaction_id, version)
+    if body.event_time > now:
+        raise LedgerError()
+    changed = body.category != txn.category
+    for field, value in body.model_dump().items():
+        setattr(txn, field, value)
+    txn.version += 1
+    ledger.version += 1
+    if changed:
+        remember(ledger, txn.merchant, txn.category, txn.txn_type)
+    return TransactionDetail(transaction=txn, evidence=_evidence(ledger, txn))
+
+
 def split(ledger, transaction_id, version, now):
     txn = _lookup(ledger.transactions, transaction_id, version)
     events = _evidence(ledger, txn)
@@ -474,6 +499,7 @@ def split(ledger, transaction_id, version, now):
     ledger.transactions.extend(parts[1:])
     for e, part in zip(events, parts):
         e.transaction_id = part.id
+        part.category = part.category or txn.category
     ledger.version += 1
     return TransactionList(items=parts)
 
@@ -514,6 +540,8 @@ def confirm(ledger, draft_id, version, body: DraftConfirm, now, together=()):
     ):
         raise LedgerError()
     result = _record(ledger, cid, body.final.model_dump(), now, target, a)
+    if body.final.category != draft.proposed.category:
+        remember(ledger, body.final.merchant, body.final.category, body.final.txn_type)
     draft.status = "confirmed"
     draft.version += 1
     if target is None:

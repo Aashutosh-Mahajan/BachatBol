@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Arrow } from "@/components/Arrow";
+import { CallPanel } from "@/components/CallPanel";
 import { CoachPanel } from "@/components/CoachPanel";
 import { FitText } from "@/components/FitText";
 import { Shell, useLang } from "@/components/Shell";
@@ -18,6 +19,7 @@ import { beginWrite, finishWrite } from "@/lib/writeKey";
 
 // Off until the server answers POST /agents/ask.
 const COACH = process.env.NEXT_PUBLIC_COACH === "1";
+const CALL = process.env.NEXT_PUBLIC_CALL_COACH === "1";
 
 const SAMPLES = [
   { item: "headphones", rupees: "2000", essential: false },
@@ -322,6 +324,7 @@ function Buy() {
       ) : null}
 
       {COACH ? <CoachPanel lang={lang} /> : null}
+      {CALL ? <CallPanel lang={lang} /> : null}
       </div>
     </div>
   );

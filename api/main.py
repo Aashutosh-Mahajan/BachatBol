@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .agent_routes import router as agent_router
 from .boundary import RequestBoundary
+from .call_routes import call_router
 from .cleanup import best_effort_cleanup
 from .db import Settings, migrate
 from .errors import register_errors
@@ -22,6 +23,8 @@ from .routes import router
 from .own_voice import own_voice_router
 from .statements import statements_router
 from .setup_voice import setup_voice_router
+from .shop_routes import shop_router
+from .spoken_question import spoken_question_router
 from .voice import voice_router
 
 
@@ -61,6 +64,7 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
                 "Idempotency-Key",
                 "If-Match",
                 "Language",
+                "X-API-Key",  # always empty; Sarvam's call kit sends it
             ],
             allow_credentials=False,
             expose_headers=["X-Request-ID", "Retry-After"],
@@ -91,7 +95,10 @@ def create_app(settings: Settings | None = None, *, configure=None) -> FastAPI:
     app.include_router(agent_router)
     app.include_router(voice_router)
     app.include_router(setup_voice_router)
+    app.include_router(spoken_question_router)
     app.include_router(own_voice_router)
+    app.include_router(shop_router)
+    app.include_router(call_router)
     if configure:
         configure(app)
     # Mount last so web files never shadow registered endpoints.

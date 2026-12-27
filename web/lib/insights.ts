@@ -1,4 +1,5 @@
 import { api, ApiError, usingMock } from "./api";
+import type { Recap } from "./contracts";
 import type { Lang } from "./copy";
 import { isDemo } from "./session";
 import { forgetNoBills } from "./billsNote";
@@ -139,6 +140,14 @@ export function loadForecast(lang: Lang, purchase: Purchase | null) {
 export function loadSpending(lang: Lang) {
   return load<Spending>(`/spending?language=${lang}`, lang, (v) => list(v, "items"), async () => {
     const all = (await samples()).spending as Record<string, Spending>;
+    return all[lang] ?? all["en-IN"];
+  });
+}
+
+/** The seven-day recap. Every line is written by the server's own rules. */
+export function loadRecap(lang: Lang) {
+  return load<Recap>(`/recap?language=${lang}`, lang, (v) => list(v, "lines"), async () => {
+    const all = (await samples()).recap as Record<string, Recap>;
     return all[lang] ?? all["en-IN"];
   });
 }

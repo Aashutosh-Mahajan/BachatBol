@@ -1,6 +1,7 @@
 # Coach Graph & Two-Stage Verifier (`agents/graph/`)
 
-Optional read-only LangGraph workflow for typed/spoken questions and coaching.
+Shared parts of the coach: prewritten lines, the refusal of money moves, the read-only tools and the verifier.
+The LangGraph graph that uses them is `agents/team/graph.py`.
 The main flow (capture → ledger → safe-to-spend → Buy or Wait verdict) does
 **not** depend on this package.
 

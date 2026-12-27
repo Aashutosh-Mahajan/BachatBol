@@ -144,6 +144,23 @@ def transaction(t: Session, tx_id: UUID) -> m.TransactionDetail:
     return Store(t).detail(tx_id)
 
 
+@router.put("/transactions/{tx_id}")
+def edit(
+    t: Session, tx_id: UUID, version: Version, body: m.CaptureManual
+) -> m.TransactionDetail:
+    final = body.model_copy(
+        update={"event_time": accepted_time(body.event_time, reviewed=True)}
+    )
+    return Store(t).edit(tx_id, version, final)
+
+
+@router.delete("/transactions/{tx_id}", status_code=204)
+def delete(t: Session, tx_id: UUID, version: Version):
+    # Kept as deleted, so the same alert arriving again does not bring it back.
+    Store(t).undo(tx_id, version)
+    return Response(status_code=204)
+
+
 @router.post("/transactions/{tx_id}/undo", response_model=m.TransactionDetail)
 def undo(t: Session, key: Key, tx_id: UUID, version: Version):
     return once(t, key, f"undo/{tx_id}", version, lambda: Store(t).undo(tx_id, version))

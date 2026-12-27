@@ -129,6 +129,23 @@ def test_accounts():
                 "INSERT INTO logins(email,user_id) VALUES (gen_random_uuid()::text,%s)",
                 (owner,),
             )
+            db.execute(
+                """INSERT INTO calls(id,user_id,pass_hash,language,reservation,reserved_day,reserved_paise)
+                VALUES (gen_random_uuid(),%s,sha256(gen_random_uuid()::text::bytea),'en-IN','r','2026-12-27',0)""",
+                (owner,),
+            )
+            thread = f"{owner}:paused"
+            db.execute(
+                "INSERT INTO checkpoints(thread_id,checkpoint_id,checkpoint) VALUES (%s,'1','{}')", (thread,)
+            )
+            db.execute(
+                "INSERT INTO checkpoint_blobs(thread_id,channel,version,type) VALUES (%s,'c','1','empty')", (thread,)
+            )
+            db.execute(
+                """INSERT INTO checkpoint_writes(thread_id,checkpoint_id,task_id,idx,channel,blob)
+                VALUES (%s,'1','t',0,'c','')""",
+                (thread,),
+            )
             tables = db.execute(
                 "SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='user_id'"
             ).fetchall()

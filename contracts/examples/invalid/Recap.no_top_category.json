@@ -1,0 +1,14 @@
+{
+  "from_day": "2026-12-21",
+  "to_day": "2026-12-27",
+  "total_paise": 245000,
+  "previous_paise": 200000,
+  "top_category": null,
+  "lines": [
+    "You spent ₹2,450 in the last seven days.",
+    "That is ₹450 more than in the seven days before.",
+    "The largest part was Food: ₹1,200.",
+    "You can safely spend ₹1,900 today."
+  ],
+  "ledger_version": 7
+}

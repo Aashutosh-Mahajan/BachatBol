@@ -1,13 +1,31 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ASSIST_KEYS, assist } from "../lib/assist.ts";
+import { ASSIST_KEYS, askVoiceKey, assist } from "../lib/assist.ts";
+import drafted from "../lib/i18n/assist.json" with { type: "json" };
+import { voiceErrorKey } from "../lib/voice.ts";
 import { engineName, finishedSteps, readEvents } from "../lib/coach.ts";
 import { scanErrorKey, scanKind, scanOutcome } from "../lib/scan.ts";
 import { t } from "../lib/copy.ts";
 
 for (const key of ASSIST_KEYS) assert.notEqual(assist("hi-IN", key), assist("en-IN", key), `${key} has no Hindi text`);
 assert.equal(assist("en-IN", "scanFound", { n: 3 }), "Payments to check: 3");
-for (const lang of ["en-IN", "hi-IN"]) assert.ok(assist(lang, "scanMissing").length > 20);
+// Every other language has every text, with the same amounts and places to fill in, and no English left over.
+const plain = (text) => ["Sarvam", "BachatBol", "PDF", "JPG", "PNG", "MB", "OTP", "{n}"].reduce((all, word) => all.replaceAll(word, ""), text);
+for (const lang of ["bn-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN", "mr-IN", "gu-IN", "pa-IN", "od-IN"]) {
+  assert.deepEqual(Object.keys(drafted[lang]).sort(), [...ASSIST_KEYS].sort());
+  for (const key of ASSIST_KEYS) {
+    const text = drafted[lang][key];
+    assert.doesNotMatch(plain(text), /[A-Za-z]/, `${lang} ${key}`);
+    for (const part of ["{n}", "₹18,000", "18,000", "10 MB", "Sarvam", "BachatBol"]) {
+      assert.equal(text.includes(part), assist("en-IN", key, { n: "{n}" }).includes(part), `${lang} ${key} ${part}`);
+    }
+  }
+}
+// The microphone's messages each have words of their own for a question.
+for (const err of [{ offline: true }, { silence: true }, { name: "NotAllowedError" }, { name: "NotFoundError" }, { status: 403 }, { code: "SPEND_CAP_REACHED" }, { status: 429 }, { status: 503 }]) {
+  assert.ok(ASSIST_KEYS.includes(askVoiceKey(voiceErrorKey(err))));
+}
+assert.ok(ASSIST_KEYS.includes(askVoiceKey("voiceFailed")));
 
 assert.equal(scanKind({ type: "image/jpeg", name: "a.jpg" }), "image");
 assert.equal(scanKind({ type: "", name: "IMG_1.HEIC" }), "image");
@@ -42,9 +60,10 @@ assert.equal(seen[1].reply_text, "₹5");
 assert.equal(rest, "");
 assert.equal(finishedSteps([{ status: "started" }, { status: "done" }, { status: "failed" }]).length, 1);
 
-// Each step says who did it, and a screenshot is not offered: the reader has only been tested on receipts and statements.
+// Each step says who did it.
 assert.deepEqual(["code", "sarvam-105b", "sarvam-prism", "deepseekv4.1-flash-1214"].map(engineName), ["BachatBol", "Sarvam 105B", "Sarvam Prism", "Token Factory"]);
-assert.doesNotMatch(assist("en-IN", "scanHint") + assist("hi-IN", "scanHint"), /screenshot|स्क्रीनशॉट/i);
+// A screenshot is sent as one, because it is read by other rules than a receipt.
+assert.match(readFileSync(new URL("../components/ReceiptPanel.tsx", import.meta.url), "utf8"), /kind: next\.photo/);
 
 // Review can explain every reason and gap a receipt draft can have.
 for (const key of ["reviewReason_missing_field", "reviewReason_low_confidence", "missingField_amount", "missingField_merchant", "missingField_event_time"]) {

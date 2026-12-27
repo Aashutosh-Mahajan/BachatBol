@@ -5,7 +5,7 @@ zero or more `ParsedSpend` records using integer paise only.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 import re
 from typing import Optional
@@ -573,7 +573,13 @@ def _extract_numeric_amounts(segment: str) -> tuple[list[tuple[int, float, bool]
 
 def _extract_amounts(segment: str) -> tuple[list[tuple[int, float]], bool]:
     nums, num_multi = _extract_numeric_amounts(segment)
-    words = _extract_word_amounts(segment)
+
+    def drop(match: re.Match[str]) -> str:
+        # "5 thousand" was read above. "saadhe 3 hazaar" needs its first word, so it stays.
+        before = _tokenize_words(segment[: match.start()])
+        return match.group(0) if before and before[-1] in _FRACTION_MODIFIERS else " "
+
+    words = _extract_word_amounts(_NUMERIC_TOKEN_RE.sub(drop, segment))
     if nums and words:
         num_curr = [n for n in nums if n[2]]
         word_curr = [w for w in words if w[2]]
@@ -648,6 +654,26 @@ def _resolve_self_correction(text: str) -> tuple[str, bool]:
         if parts:
             return parts[-1], True
     return text, False
+
+
+def parse_translated_expenses(transcript: str, english: str) -> list[ParsedSpend]:
+    """Read spends from the English translation of a clip in a language this parser has no words for.
+
+    A translation can change a number. An amount is kept only if its number was also in the
+    speaker's own words, as it is or times hundred, thousand, lakh or crore. Any other amount is
+    marked unclear, so the person types it.
+    """
+    said = {
+        Decimal(n.replace(",", ""))
+        for n in re.findall(r"\d[\d,]*(?:\.\d+)?", _normalize_text(transcript or ""))
+    }
+    heard = {n * scale for n in said for scale in (1, 100, 1000, 100_000, 10_000_000)}
+    return [
+        spend
+        if Decimal(spend.amount_paise) / 100 in heard or Decimal(spend.amount_paise) in said
+        else replace(spend, amount_unclear=True, confidence=min(spend.confidence, 0.6))
+        for spend in parse_spoken_expenses(english)
+    ]
 
 
 def parse_spoken_expenses(transcript: str, language: str = "en-IN") -> list[ParsedSpend]:

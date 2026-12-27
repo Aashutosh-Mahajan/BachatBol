@@ -36,6 +36,8 @@ python -m pytest contracts
 | GET /captures/{id} | | CaptureStatus |
 | GET /transactions | | TransactionList |
 | GET /transactions/{id} | | TransactionDetail |
+| PUT /transactions/{id} | CaptureManual | TransactionDetail. A changed category is remembered for that shop. |
+| DELETE /transactions/{id} | none | 204. The same alert again does not bring it back. |
 | POST /transactions/{id}/undo | none | TransactionDetail, with `deleted_at` set |
 | POST /transactions/{id}/split | none | TransactionList: the merged payment as separate ones |
 | GET /drafts | | DraftList |
@@ -53,7 +55,13 @@ python -m pytest contracts
 | POST /forecast | ForecastRequest | Forecast, with and without the purchase |
 | GET /leaks?language= | | LeakList |
 | GET /spending?language= | | Spending |
+| GET /recap?language= | | Recap: the last seven days, today included |
+| POST /recap/speech?language= | none | SpeechResponse. Speaks the lines of GET /recap. They hold no shop name. |
+| GET /export | | AccountExport. Not stored by any cache. |
+| POST /shops/suggestions | none | ShopSuggestionList. Sends shop names, never amounts, to Sarvam. Changes nothing. |
 | POST /agents/ask | AgentAskRequest | `text/event-stream`: AgentStep, then one AgentAnswer |
+| POST /agents/heard | multipart `file`, up to 30 s | HeardQuestion |
+| POST /agents/answers/{answer_id}/reply | AgentReplyRequest | `text/event-stream`: AgentStep, then one AgentAnswer |
 | POST /agents/answers/{answer_id}/speech | none | SpeechResponse |
 
 Any error is an ErrorResponse; `HTTP_STATUS` in `models.py` maps codes to statuses.
@@ -63,8 +71,9 @@ Any error is an ErrorResponse; `HTTP_STATUS` in `models.py` maps codes to status
 - Send the session as `Authorization: Bearer <token>`.
 - Every POST except `/demo/session`, `/account`, `/account/recovery-code`, `/account/recover`, `/account/login` and `/forecast` carries an `Idempotency-Key` UUID. Same key and body: the saved result. Same key, other body: 409.
 - Undo, split, confirm and reject send `If-Match: <version>`. An old version gets 409.
-- PUT and DELETE on bills and goals, and POST /bills/{id}/paid, also send `If-Match: <version>`. PUT and DELETE need no `Idempotency-Key`.
+- PUT and DELETE on transactions, bills and goals, and POST /bills/{id}/paid, also send `If-Match: <version>`. PUT and DELETE need no `Idempotency-Key`.
 - POST /forecast only reads, so it needs no `Idempotency-Key`. The purchase is in the body because addresses end up in server logs.
+- A captured payment gets a category from the person's earlier choice for that shop, else from a known shop name, else null.
 - Money is whole paise, times carry an offset, dates are IST. Null means unknown, never zero.
 - A refund raises the balance. It lowers `spent_today_paise` only when linked to a payment made today.
 - The same fingerprint again is `ignored` (repost). A different alert for the same payment is `merged`. A later failure or reversal is `updated`.
@@ -106,6 +115,8 @@ data: {"type":"answer",...}
 - The same `Idempotency-Key` and body gives the saved answer alone, with no steps and no model call.
 - EventSource cannot send a token or a body. Use `fetch` and read the stream.
 - Without `sarvam_text` consent, a private account gets the code answer with `CONSENT_REQUIRED`, and nothing is sent to Sarvam.
+- POST /agents/heard needs `sarvam_voice` consent and returns the text only to the person who spoke. The text and the audio are not stored, so a used key is 409.
+- An answer with `waiting_for: "price"` is a paused question. POST /agents/answers/{answer_id}/reply gives the price and returns a new answer, worked out on the account as it is then. A reply without one clear price is 422 and the question keeps waiting. It is 404 once answered, after 24 hours, or for another account.
 - POST /agents/answers/{answer_id}/speech speaks the stored `reply_text`, in the language of the answer. `coach_text` is added only if it passed the checker and both fit in 600 characters. Consent, limits, the daily cap and the typed item name work as in POST /speech, and both share the same counters. Another account's answer is 404.
 - The agents only read. A request to move money gets `refused`.
 

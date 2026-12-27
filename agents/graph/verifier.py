@@ -18,7 +18,9 @@ from typing import Optional
 import unicodedata
 
 # Languages with a maintained number/date word list for Stage 2 verification.
-SUPPORTED_ADVICE_LANGUAGES: frozenset[str] = frozenset({"en-IN", "hi-IN"})
+# Languages whose number, date and advice words are listed here. Advice in any other language is
+# translated back to English and checked there.
+WORD_LIST_LANGUAGES: frozenset[str] = frozenset({"en-IN", "hi-IN"})
 
 _SPLIT_RE = re.compile(r"[\s।,.;:!?()\[\]{}\"'/\\–—\-|]+")
 _PLACEHOLDER_RE = re.compile(r"\{[^{}]*\}")
@@ -188,15 +190,21 @@ def verify_coach_note_local(
     text: str,
     lang: str,
     verdict: Optional[str],
+    back_translation: Optional[str] = None,
 ) -> VerificationResult:
     """Stage 2 verifier: localized coach advice after translation, before TTS.
 
-    Drops advice for any language that does not yet have its own word list
-    (currently only `en-IN` and `hi-IN`).
+    A language without its own word list (all but `en-IN` and `hi-IN`) also needs the advice
+    translated back to English. Without that, the advice is dropped.
     """
-    if lang not in SUPPORTED_ADVICE_LANGUAGES:
-        return VerificationResult(ok=False, reason="unsupported_advice_language")
     normalized = _normalize_text(text or "")
+    if lang not in WORD_LIST_LANGUAGES:
+        if back_translation is None:
+            return VerificationResult(ok=False, reason="unsupported_advice_language")
+        reason = _check_common_forbidden(normalized, include_hindi_lexicon=False)
+        if reason is not None:
+            return VerificationResult(ok=False, reason=reason)
+        return verify_coach_note_en(back_translation, verdict)
     reason = _check_common_forbidden(normalized, include_hindi_lexicon=(lang == "hi-IN"))
     if reason is not None:
         return VerificationResult(ok=False, reason=reason)

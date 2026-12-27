@@ -14,6 +14,7 @@ from contracts.models import (
     Leak,
     LeakList,
     LeakPayment,
+    Recap,
     Spending,
     SpendingCategory,
 )
@@ -357,6 +358,18 @@ def leaks(ledger: Ledger, now, language=None) -> LeakList:
 # ---------- spending ----------
 
 
+def _spent(ledger, active):
+    """(day, category, amount after refunds) for every payment that is spending."""
+    refunds = _refunds(ledger, active)
+    for t in active:
+        if t.direction == "debit" and t.txn_type not in NOT_SPENDING:
+            yield (
+                t.event_time.astimezone(IST).date(),
+                t.category or "other",
+                max(0, t.amount_paise - refunds.get(t.id, 0)),
+            )
+
+
 def spending(ledger: Ledger, now, language=None) -> Spending:
     today = _today(now)
     language = language or ledger.profile.language
@@ -364,15 +377,8 @@ def spending(ledger: Ledger, now, language=None) -> Spending:
     last_end = first - timedelta(days=1)
     last_first = last_end.replace(day=1)
     last_to = last_end.replace(day=min(today.day, last_end.day))
-    active = _active(ledger, now)
-    refunds = _refunds(ledger, active)
     this, last, had_last = {}, {}, False
-    for t in active:
-        if t.direction != "debit" or t.txn_type in NOT_SPENDING:
-            continue
-        day = t.event_time.astimezone(IST).date()
-        amount = max(0, t.amount_paise - refunds.get(t.id, 0))
-        category = t.category or "other"
+    for day, category, amount in _spent(ledger, _active(ledger, now)):
         had_last |= last_first <= day <= last_end
         if day >= first:
             this[category] = this.get(category, 0) + amount
@@ -417,5 +423,61 @@ def spending(ledger: Ledger, now, language=None) -> Spending:
         this_month_total_paise=total,
         last_month_total_paise=before if had_last else None,
         finding_text=text,
+        ledger_version=ledger.version,
+    )
+
+
+# ---------- weekly recap ----------
+
+
+def recap(ledger: Ledger, now, language=None) -> Recap:
+    """The last seven days in a few lines to read or hear. No shop name, so it can be spoken."""
+    today = _today(now)
+    language = language or ledger.profile.language
+    start = today - timedelta(days=6)
+    active = _active(ledger, now)
+    kinds, before = {}, 0
+    for day, category, amount in _spent(ledger, active):
+        if day >= start:
+            kinds[category] = kinds.get(category, 0) + amount
+        elif day >= start - timedelta(days=7):
+            before += amount
+    total = sum(kinds.values())
+    _check(total, before)
+    first = min((t.event_time.astimezone(IST).date() for t in active), default=today)
+    known = first <= start - timedelta(days=7)
+    top = min(kinds, key=lambda c: (-kinds[c], c)) if total else None
+    lines = [
+        _say("week_spent", language, total=_money(total))
+        if total
+        else _say("week_none", language)
+    ]
+    if known and total != before:
+        key = "week_more" if total > before else "week_less"
+        lines.append(_say(key, language, amount=_money(abs(total - before))))
+    elif known and total:
+        lines.append(_say("week_same", language))
+    if top:
+        lines.append(
+            _say(
+                "week_top",
+                language,
+                category_key="category_" + top,
+                amount=_money(kinds[top]),
+            )
+        )
+    found = leaks(ledger, now, language)
+    if found.total_yearly_paise:
+        lines.append(
+            _say("leaks_found", language, yearly=_money(found.total_yearly_paise))
+        )
+    lines.append(safe(ledger, now, language).message_text)
+    return Recap(
+        from_day=start,
+        to_day=today,
+        total_paise=total,
+        previous_paise=before if known else None,
+        top_category=top,
+        lines=lines,
         ledger_version=ledger.version,
     )

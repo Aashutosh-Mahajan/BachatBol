@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from contracts.models import (
     CaptureNotification,
+    Category,
     Draft,
     Evidence,
     NonNegativePaise,
@@ -50,3 +51,5 @@ class Ledger(BaseModel):
     refund_links: dict[UUID, UUID] = {}
     # Preserve the original amount and merchant for user-requested splits.
     originals: dict[UUID, Transaction] = {}
+    # The category the person chose for a shop, by its normalised name.
+    shop_categories: dict[str, Category] = {}

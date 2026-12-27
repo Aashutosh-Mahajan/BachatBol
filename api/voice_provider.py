@@ -22,7 +22,7 @@ from agents.sarvam import (
     SpendCapExceededError,
     today_ist,
 )
-from agents.voice import parse_spoken_expenses
+from agents.voice import parse_spoken_expenses, parse_translated_expenses
 from contracts import models as m
 
 from .db import Settings
@@ -31,6 +31,8 @@ from .spend_cap import ScopedSpendCapStore
 
 # Longer than speech output: a 29 s clip has to upload and be read. Cloud Run stops a request at 30 s.
 DEFAULT_TIMEOUT_S = 12.0
+# The parser knows English and Hindi words. Mayura turns the others into English first.
+TRANSLATED = {"bn-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN", "mr-IN", "gu-IN", "pa-IN", "od-IN"}
 EXTENSIONS = {
     "audio/webm": "webm",
     "audio/mp4": "mp4",
@@ -104,6 +106,12 @@ def sarvam_voice(settings: Settings, *, network=None, transport: Optional[httpx.
                     content_type=mime_type,
                     duration_ms=meta.duration_ms,
                 )
+                language = heard.language_code or "en-IN"
+                if heard.transcript.strip() and language in TRANSLATED:
+                    english = client.translate_text(heard.transcript[:1000], language, "en-IN")
+                    spends = parse_translated_expenses(heard.transcript, english)
+                else:
+                    spends = parse_spoken_expenses(heard.transcript, language)
         except SarvamError as exc:
             # "from None": the original error must not reach a log through the traceback.
             raise _api_error(exc) from None
@@ -117,7 +125,7 @@ def sarvam_voice(settings: Settings, *, network=None, transport: Optional[httpx.
                 "confidence": spend.confidence,
                 "reason": "low_confidence",
             }
-            for spend in parse_spoken_expenses(heard.transcript, heard.language_code or "en-IN")
+            for spend in spends
         ]
 
     process.ready = lambda: bool(os.getenv("SARVAM_API_KEY"))

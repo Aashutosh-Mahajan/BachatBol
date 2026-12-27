@@ -127,15 +127,18 @@ def _answer(items: list[SetupItem]) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
-def _read_setup(request: Request, t: Tenant, key: UUID, audio: bytes, content_type: str) -> dict[str, Any]:
+def read_clip(
+    request: Request, t: Tenant, key: UUID, audio: bytes, content_type: str,
+    *, tag: bytes, reader: Callable[..., Any], share_paise: int, off: str,
+) -> Any:
+    """Check consent, limits and the clip, then call `reader` once. Nothing that was said is stored."""
     if not _has_voice_consent(t):
         raise ApiError(403, "CONSENT_REQUIRED", "Allow voice capture consent first",
                        details={"purpose": "sarvam_voice"})
     settings: Settings = request.app.state.settings
-    reader: SetupReader = getattr(request.app.state, "setup_reader", None) or sarvam_setup(settings)
     cap_paise = int(os.getenv("SARVAM_DAILY_CAP_PAISE", "0"))
-    if cap_paise <= 0 or dictate_cap_paise() <= 0 or not getattr(reader, "ready", lambda: True)():
-        raise ApiError(503, "SARVAM_UNAVAILABLE", "Spoken setup is unavailable right now. Please type it instead.")
+    if cap_paise <= 0 or share_paise <= 0 or not getattr(reader, "ready", lambda: True)():
+        raise ApiError(503, "SARVAM_UNAVAILABLE", off)
 
     # The same hourly limits as spoken entries. Counted before the audio is decoded.
     network = sha256(visitor(request).encode()).hexdigest()
@@ -156,7 +159,7 @@ def _read_setup(request: Request, t: Tenant, key: UUID, audio: bytes, content_ty
     held = t.db.execute(
         """INSERT INTO requests(user_id, key, request_hash, response) VALUES (%s, %s, %s, %s)
         ON CONFLICT DO NOTHING RETURNING key""",
-        (t.user_id, key, sha256(b"setup\0" + audio).digest(),
+        (t.user_id, key, sha256(tag + b"\0" + audio).digest(),
          Jsonb({"state": "processing", "started_at": datetime.now(UTC).isoformat(), "attempt": attempt})),
     ).fetchone()
     if held is None:
@@ -164,8 +167,7 @@ def _read_setup(request: Request, t: Tenant, key: UUID, audio: bytes, content_ty
     t.db.commit()  # Releases the account while Sarvam works.
 
     try:
-        items = reader(audio, mime_type, seconds, cap_paise, network)
-        answer = _answer(items)
+        answer = reader(audio, mime_type, seconds, cap_paise, network)
     except Exception as exc:
         set_owner(t.db, t.user_id)
         t.db.execute("DELETE FROM requests WHERE user_id=%s AND key=%s AND response->>'attempt'=%s",
@@ -184,6 +186,19 @@ def _read_setup(request: Request, t: Tenant, key: UUID, audio: bytes, content_ty
     if done is None:  # The account was deleted while Sarvam was working.
         raise ApiError(401, "UNAUTHENTICATED", "Session is no longer valid")
     return answer
+
+
+def _read_setup(request: Request, t: Tenant, key: UUID, audio: bytes, content_type: str) -> dict[str, Any]:
+    reader: SetupReader = getattr(request.app.state, "setup_reader", None) or sarvam_setup(request.app.state.settings)
+
+    def suggest(*clip) -> dict[str, Any]:
+        return _answer(reader(*clip))
+
+    suggest.ready = getattr(reader, "ready", lambda: True)
+    return read_clip(
+        request, t, key, audio, content_type, tag=b"setup", reader=suggest, share_paise=dictate_cap_paise(),
+        off="Spoken setup is unavailable right now. Please type it instead.",
+    )
 
 
 @setup_voice_router.post("/setup/voice", response_model=SpokenSetup)

@@ -10,6 +10,8 @@ export interface AgentAnswer {
   coach_text: string | null;
   reduced_reason: "SARVAM_UNAVAILABLE" | "SPEND_CAP_REACHED" | "RATE_LIMITED" | "CONSENT_REQUIRED" | "TIMEOUT" | null;
   affordability: AffordabilityResponse | null;
+  /** The question is paused until the person gives this. */
+  waiting_for: "price" | null;
 }
 
 /** Splits a server event stream into its events. Returns the part of the text that is not complete yet. */

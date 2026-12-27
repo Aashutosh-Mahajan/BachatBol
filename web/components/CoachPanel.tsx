@@ -1,18 +1,23 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { api, apiStream } from "@/lib/api";
-import { assist, type AssistKey } from "@/lib/assist";
+import { VoiceControls } from "@/components/VoiceControls";
+import { api, ApiError, apiForm, apiStream } from "@/lib/api";
+import { askVoiceKey, assist, type AssistKey } from "@/lib/assist";
 import { engineName, finishedSteps, readEvents, type AgentAnswer } from "@/lib/coach";
 import { rememberGrant } from "@/lib/consentGrants";
-import type { AgentStep, ConsentRequest, SpeechResponse } from "@/lib/contracts";
+import type { AgentStep, ConsentRequest, HeardQuestion, SpeechResponse } from "@/lib/contracts";
 import { t, type Lang } from "@/lib/copy";
 import { getToken } from "@/lib/session";
+import { useVoiceClip, type Clip } from "@/lib/useVoiceClip";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
-/** A typed question to the coach. Code states every amount; Sarvam's part is shown apart and has no numbers. */
+const VOICE_INPUT = process.env.NEXT_PUBLIC_VOICE_INPUT === "1";
+
+/** A typed or spoken question to the coach. Code states every amount; Sarvam's part is shown apart and has no numbers. */
 export function CoachPanel({ lang }: { lang: Lang }) {
   const [question, setQuestion] = useState("");
+  const [price, setPrice] = useState("");
   const [steps, setSteps] = useState<AgentStep[]>([]);
   const [answer, setAnswer] = useState<AgentAnswer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,6 +36,7 @@ export function CoachPanel({ lang }: { lang: Lang }) {
     setBusy(false);
     setError(null);
     setSpeechNote(null);
+    setPrice("");
   }
 
   useEffect(() => {
@@ -50,11 +56,48 @@ export function CoachPanel({ lang }: { lang: Lang }) {
 
   const say = (key: AssistKey) => assist(lang, key);
 
+  const mic = useVoiceClip({
+    lang,
+    send: hear,
+    text: (key) => assist(lang, askVoiceKey(key)),
+    onReset: () => {
+      reset();
+      setQuestion("");
+    },
+  });
+
+  /** Shows what was heard. Nothing is asked until the person has checked it. */
+  async function hear({ blob, fileType, token, allowed }: Clip): Promise<string | null> {
+    const form = new FormData();
+    form.append("file", blob, `question.${fileType}`);
+    try {
+      const heard = await apiForm<HeardQuestion>("/agents/heard", { form, lang, idempotencyKey: crypto.randomUUID(), token });
+      if (allowed()) setQuestion(heard.question);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 409 || err.status === 422)) return "voiceSilence";
+      throw err;
+    }
+    return null;
+  }
+
   async function ask(event?: FormEvent) {
     event?.preventDefault();
     const text = question.trim();
     reset();
     if (!text) return setError(say("coachEmpty"));
+    await run("/agents/ask", { question: text, language: lang });
+  }
+
+  /** Carries on a paused question. An unclear price keeps it waiting. */
+  async function givePrice(event: FormEvent) {
+    event.preventDefault();
+    const paused = answer;
+    if (!paused || !price.trim()) return;
+    setError(null);
+    await run(`/agents/answers/${paused.answer_id}/reply`, { reply: price.trim() });
+  }
+
+  async function run(path: string, body: unknown) {
     const mine = new AbortController();
     running.current = mine;
     setBusy(true);
@@ -62,8 +105,8 @@ export function CoachPanel({ lang }: { lang: Lang }) {
     let waiting = "";
     try {
       await apiStream(
-        "/agents/ask",
-        { body: { question: text, language: lang }, lang, idempotencyKey: crypto.randomUUID(), signal: mine.signal },
+        path,
+        { body, lang, idempotencyKey: crypto.randomUUID(), signal: mine.signal },
         (part) => {
           waiting = readEvents(waiting + part, (item) => {
             if (item.type === "answer") last = item;
@@ -72,11 +115,13 @@ export function CoachPanel({ lang }: { lang: Lang }) {
         },
       );
       if (running.current !== mine) return;
+      if (!last) return setError(say("coachFailed"));
       latest.current = last;
       setAnswer(last);
-      if (!last) setError(say("coachFailed"));
-    } catch {
-      if (running.current === mine) setError(navigator.onLine ? say("coachFailed") : say("scanOffline"));
+    } catch (err) {
+      if (running.current !== mine) return;
+      if (err instanceof ApiError && err.status === 422) setError(say("coachPriceUnclear"));
+      else setError(navigator.onLine ? say("coachFailed") : say("scanOffline"));
     } finally {
       if (running.current === mine) setBusy(false);
     }
@@ -138,12 +183,45 @@ export function CoachPanel({ lang }: { lang: Lang }) {
           {say(busy ? "coachWorking" : "coachAsk")}
         </button>
       </form>
+      {VOICE_INPUT ? (
+        <div className="voice-panel">
+          <VoiceControls
+            lang={lang}
+            phase={mic.phase}
+            elapsed={mic.elapsed}
+            consent={say("askVoiceConsent")}
+            sending={say("askVoiceSending")}
+            onAllow={mic.allowVoice}
+            onStart={mic.start}
+            onStop={mic.stop}
+          />
+          <p className="muted">{say("askVoiceHint")}</p>
+          {mic.error ? <p className="warn" role="status">{mic.error}</p> : null}
+        </div>
+      ) : null}
       <div aria-live="polite">
         {error ? <p className="warn">{error}</p> : null}
         {answer ? (
           <div className="why">
             {answer.affordability ? <strong className="amt">{t(lang, `verdict_${answer.affordability.verdict}`)}</strong> : null}
             <p>{answer.reply_text}</p>
+            {answer.waiting_for === "price" ? (
+              <form onSubmit={(event) => void givePrice(event)}>
+                <label htmlFor="price-reply">{say("coachPrice")}</label>
+                <input
+                  id="price-reply"
+                  inputMode="decimal"
+                  maxLength={60}
+                  autoComplete="off"
+                  autoFocus
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                />
+                <button className="btn" type="submit" disabled={busy || !price.trim()}>
+                  {say(busy ? "coachWorking" : "coachCheck")}
+                </button>
+              </form>
+            ) : null}
             {answer.coach_text ? (
               <>
                 <p>{answer.coach_text}</p>

@@ -73,11 +73,24 @@ READ_ONLY_TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
 ]
 
+# "₹2 லட்சம்" is two lakh, not two rupees. These words take endings, so only their start is listed.
+_INDIC_MULTIPLIERS: dict[str, int] = {
+    unicodedata.normalize("NFC", word): value
+    for value, words in {
+        100: "நூறு నూరు వంద ನೂರು നൂറ് સો ਸੌ ଶହ",
+        1000: "ஆயிர হাজার వేల వెయ్యి ಸಾವಿರ ആയിര हजार હજાર ਹਜ਼ਾਰ ਹਜਾਰ ହଜାର",
+        100_000: "லட்ச இலட்ச লাখ লক্ষ లక్ష ಲಕ್ಷ ലക്ഷ लाख લાખ ਲੱਖ ଲକ୍ଷ",
+        10_000_000: "கோடி কোটি కోటి కోట్ల ಕೋಟಿ കോടി कोटी કરોડ ਕਰੋੜ କୋଟି",
+    }.items()
+    for word in words.split()
+}
+
 _PRICE_RE = re.compile(
     r"(?<![A-Za-z0-9\u0900-\u0963])"
     r"([₹]|(?<![A-Za-z])(?:rs\.?|inr)\s*)?"
     r"(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
-    r"(?:\s*(k|hundred|thousand|hazaar|hazar|lakh|lakhs|crore|crores|sau|हज़ार|हजार|लाख|करोड़|करोड|सौ)(?![\w\u0900-\u0963]))?"
+    r"(?:\s*(k|hundred|thousand|hazaar|hazar|lakh|lakhs|crore|crores|sau|हज़ार|हजार|लाख|करोड़|करोड|सौ)(?![\w\u0900-\u0963])"
+    rf"|\s*(?P<indic>{'|'.join(_INDIC_MULTIPLIERS)})[^\s\d.,?!]*)?"
     r"(?:\s*(rs\.?|inr|rupees?|rupaye|rupaya|रुपये|रुपया|रुपए)(?![\w\u0900-\u0963]))?"
     r"(?![A-Za-z0-9\u0900-\u0963])",
     re.IGNORECASE,
@@ -163,8 +176,8 @@ def extract_price_from_question(question: str) -> Optional[int]:
     for m in _PRICE_RE.finditer(normalized):
         prefix = m.group(1) or ""
         raw_num = m.group(2).replace(",", "")
-        mult_word = (m.group(3) or "").lower()
-        curr_word = (m.group(4) or "").lower()
+        mult_word = (m.group(3) or m.group("indic") or "").lower()
+        curr_word = (m.group(5) or "").lower()
         before = normalized[: m.start()]
         after = normalized[m.end() :]
         total_numbers += 1
@@ -175,7 +188,7 @@ def extract_price_from_question(question: str) -> Optional[int]:
 
         try:
             val = Decimal(raw_num)
-            mult = _MULT_MAP.get(mult_word, 1)
+            mult = _MULT_MAP.get(mult_word) or _INDIC_MULTIPLIERS.get(mult_word, 1)
             paise = int((val * mult * 100).quantize(Decimal("1")))
         except (InvalidOperation, OverflowError, ValueError):
             continue
@@ -209,6 +222,13 @@ def extract_price_from_question(question: str) -> Optional[int]:
     return None
 
 
+def read_price_reply(reply: str) -> Optional[int]:
+    """The price in a short reply such as "18,000". Anything unclear is None, never a guess."""
+    text = _normalize_digits(reply).strip()
+    bare = re.fullmatch(r"\d[\d,]*(?:\.\d{1,2})?\s*(?:/-)?", text)
+    return extract_price_from_question(f"₹{text.removesuffix('/-')}" if bare else text)
+
+
 def question_mentions_essential(question: str) -> bool:
     lower = (question or "").lower()
     if "not essential" in lower or "non-essential" in lower or "non essential" in lower:
@@ -225,8 +245,13 @@ def invoke_team_tool(
     user_id: str,
     lang: Language,
     question: str,
+    price_paise: Optional[int] = None,
+    asked_essential: bool = False,
 ) -> tuple[str, Any]:
-    """Dispatch ONLY allowlisted read-only tools using code-verified arguments."""
+    """Dispatch ONLY allowlisted read-only tools using code-verified arguments.
+
+    price_paise and asked_essential come from code that read the person's own words earlier.
+    """
     if tool_name not in ALLOWED_TEAM_TOOLS:
         raise PermissionError(f"Tool '{tool_name}' is not allowed")
 
@@ -236,11 +261,13 @@ def invoke_team_tool(
     if tool_name == "check_affordability":
         item = str(args.get("item") or "item").strip()[:120] or "item"
         # ALWAYS derive price from user question, NEVER from model args.
-        code_price = extract_price_from_question(question)
+        code_price = price_paise or extract_price_from_question(question)
         if code_price is None:
             raise ValueError("missing_price_in_question")
         # Accept only real boolean True AND question mentioning an essential item.
-        essential = (args.get("essential") is True) and question_mentions_essential(question)
+        essential = (args.get("essential") is True) and (
+            asked_essential or question_mentions_essential(question)
+        )
         return "affordability", backend.check_affordability(
             user_id,
             item=item,

@@ -770,11 +770,109 @@ class Spending(Model):
         return self
 
 
+class Recap(Model):
+    """GET /recap?language=. The last seven days, today included. Code writes every line.
+
+    previous_paise is null when no payment is older than the seven days before.
+    """
+    model_config = ConfigDict(extra="forbid", json_schema_extra={
+        "if": {"properties": {"total_paise": {"const": 0}}},
+        "then": {"properties": {"top_category": NULL}},
+        "else": {"properties": {"top_category": NOT_NULL}},
+    })
+    from_day: date
+    to_day: date
+    total_paise: NonNegativePaise
+    previous_paise: Optional[NonNegativePaise]
+    top_category: Optional[Category]
+    lines: Annotated[list[Annotated[str, Field(min_length=1, max_length=300)]], Field(min_length=1, max_length=5)]
+    ledger_version: Count
+
+    @model_validator(mode="after")
+    def _shape(self) -> Recap:
+        if (self.top_category is not None) != (self.total_paise > 0):
+            raise ValueError("top_category is given exactly when something was spent")
+        return self
+
+
+class AccountExport(Model):
+    """GET /export. Everything the person can see in the app. No key, code or token."""
+    exported_at: AwareDatetime
+    profile: Profile
+    transactions: list[Transaction]
+    drafts: list[Draft]
+    bills: list[Bill]
+    goals: list[Goal]
+
+
 # ---------- agent team ----------
 
 class AgentAskRequest(Model):
     question: Annotated[str, Field(min_length=1, max_length=500)]
     language: Language
+
+
+class ShopSuggestion(Model):
+    """A category to check for a shop that has none. The person's tap saves it, nothing else does."""
+    transaction: Transaction  # the newest payment; PUT /transactions/{id} with the category accepts it
+    payments: Annotated[int, Field(strict=True, ge=1)]
+    category: Category
+    similar_to: Optional[ShortText]  # the marked shop it resembles, or null when Prism chose
+
+
+class ShopSuggestionList(Model):
+    """POST /shops/suggestions. Empty when there is nothing to mark, or nothing was clear."""
+    items: Annotated[list[ShopSuggestion], Field(max_length=8)]
+
+
+class CallStart(Model):
+    """POST /calls. The Idempotency-Key becomes the call's id."""
+    language: Language
+
+
+class CallTicket(Model):
+    """What the browser needs to start one call. It never holds the Sarvam key."""
+    call_id: UUID
+    org_id: ShortText
+    workspace_id: ShortText
+    app_id: ShortText
+    version: Annotated[int, Field(strict=True, ge=1)]
+    call_pass: str = Field(min_length=43)  # read-only, for this call only
+    language_name: ShortText
+    max_seconds: Annotated[int, Field(strict=True, ge=1)]
+
+
+class CallAddress(Model):
+    """The one-time address of a call, in the form Sarvam's browser kit expects."""
+    url: Annotated[str, Field(pattern=r"^wss://")]
+    reference_id: Annotated[str, Field(min_length=1)]
+
+
+class CallAnswer(Model):
+    """What a voice agent tool gets: one sentence written by code."""
+    message: Annotated[str, Field(min_length=1)]
+
+
+class CallFact(Model):
+    """A sentence given to the agent. price_paise is the price it heard, or null."""
+    text: Annotated[str, Field(min_length=1)]
+    price_paise: Optional[PositivePaise]
+
+
+class CallFacts(Model):
+    """GET /calls/{id}. The exact sentences, to check against what was heard."""
+    active: bool
+    items: list[CallFact]
+
+
+class HeardQuestion(Model):
+    """POST /agents/heard: what Saaras heard, for the person to check. It is not stored."""
+    question: Annotated[str, Field(min_length=1, max_length=500)]
+
+
+class AgentReplyRequest(Model):
+    """The price a paused question is waiting for, as the person typed it."""
+    reply: Annotated[str, Field(min_length=1, max_length=60)]
 
 
 class AgentStep(Model):
@@ -808,8 +906,10 @@ class AgentAnswer(Model):
     reply_text comes from code, holds every number and fits SpeechResponse. coach_text is model text without numbers.
     reduced_reason says why Sarvam's models did not take part; the code answer still stands.
     """
-    model_config = ConfigDict(extra="forbid", json_schema_extra=_when(
-        "kind", ["clarify", "refused"], {f: NULL for f in _ANSWER_DATA}, {}))
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"allOf": [
+        _when("kind", ["clarify", "refused"], {f: NULL for f in _ANSWER_DATA}, {}),
+        _when("kind", ["clarify"], {}, {"waiting_for": NULL}),
+    ]})
     type: Literal["answer"]
     answer_id: UUID
     kind: Literal["answer", "clarify", "refused"]
@@ -824,9 +924,13 @@ class AgentAnswer(Model):
     affordability: Optional[AffordabilityResponse]
     forecast: Optional[Forecast]
     leaks: Optional[LeakList]
+    # Set when the question is paused: POST /agents/answers/{id}/reply carries on.
+    waiting_for: Optional[Literal["price"]] = None
 
     @model_validator(mode="after")
     def _shape(self) -> AgentAnswer:
+        if self.waiting_for and self.kind != "clarify":
+            raise ValueError("only a clarify answer waits for something")
         if self.kind != "answer" and any(getattr(self, f) is not None for f in _ANSWER_DATA):
             raise ValueError("only an answer carries data")
         return self
@@ -861,11 +965,12 @@ HTTP_STATUS: dict[str, int] = {
 # Everything that crosses the wire on its own. Order is the order in types.ts.
 WIRE_MODELS: tuple[type[Model], ...] = (
     DemoSession, AccountSession, RecoveryCode, LoginRequest, Profile, ConsentRequest, CaptureNotification, CaptureManual,
+    CallStart, CallTicket, CallAddress, CallAnswer, CallFacts,
     CaptureVoiceMeta, CaptureImageMeta, CaptureResult, CaptureStatus,
     TransactionDetail, TransactionList, DraftList, DraftConfirm,
     DraftConfirmMany, CaptureResultList, StatementNext, SafeToSpend,
     AffordabilityRequest, AffordabilityResponse, SpeechRequest, SpeechResponse,
     ErrorResponse,
     BillInput, BillPaid, Bill, BillList, GoalInput, Goal, GoalList,
-    ForecastRequest, Forecast, LeakList, Spending, AgentAskRequest, AgentStep, AgentAnswer,
+    ForecastRequest, Forecast, LeakList, Recap, AccountExport, Spending, ShopSuggestionList, AgentAskRequest, HeardQuestion, AgentReplyRequest, AgentStep, AgentAnswer,
 )

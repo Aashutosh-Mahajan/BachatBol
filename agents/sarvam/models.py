@@ -13,6 +13,7 @@ MODELS: dict[str, str] = {
     "llm": "sarvam-105b",
     "llm_conversations": "sarvam-105b-conversations",
     "prism": "sarvam-prism",
+    "embeddings": "embeddinggemma-2",
     "document_ai": "sarvam-vision-v1",
 }
 

@@ -39,7 +39,7 @@ from .errors import ApiError
 from .hosting import visitor
 from .session import Tenant, current_tenant
 from .speech import allow_request
-from .store import Store
+from .store import Store, categorise
 from .voice_provider import sarvam_voice, voice_cap_paise
 
 voice_router = APIRouter()
@@ -416,6 +416,7 @@ def _process_voice_upload(
         ledger_drafts = list(snapshot.get("drafts") or [])
         draft_captures = dict(snapshot.get("draft_captures") or {})
         for d in draft_items_for_ledger:
+            categorise(snapshot, d)
             ledger_drafts.append(d)
             # No fake alert needed: services.confirm supports alert=None.
             draft_captures[str(d["id"])] = str(d["id"])

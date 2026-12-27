@@ -27,6 +27,17 @@ Pictures of the live demo on 26 December 2026. All data in them is invented.
 | A coach for typed questions | Built, switched off on the live site: in its last test Sarvam 105B sent back an empty reply |
 | Android app | In the code. Today's build opens the web app. Reading payment alerts is written and unit tested, but switched off. An earlier signed build was opened on one Samsung phone with sample data. Not on Google Play |
 
+### In the code, not live yet, 27 December 2026
+
+Tested with real Sarvam calls on invented data (results below), but not by people speaking into phones, and the Android alerts not on a real phone.
+
+- The coach runs as a LangGraph graph. It can stop to ask for a price, then continue, and it takes spoken questions.
+- Spoken entries, coach questions and refusals work in all eleven languages.
+- UPI screenshots, next to receipts. A statement now says how many unclear rows were left out.
+- Categories: edit or delete a payment, shops you marked are remembered, and Sarvam can suggest a category for the others. Only shop names are sent, and nothing is saved until you tap it.
+- A weekly recap to read or hear, and an export of your data.
+- Android payment alerts in a separate build, off by default ([android/app/README.md](android/app/README.md)).
+
 [docs/features.md](docs/features.md) lists every feature with its state.
 
 ## Run it
@@ -89,6 +100,21 @@ stop command before starting with new ones.
 | Document AI | Reads receipts and statements into drafts | `agents/documents/`, `api/documents.py` | Live |
 | Prism | Works out what a question is about | `agents/team/` | Tested, switched off with the coach |
 | Token Factory | A backup model chooses which figures to look up when Sarvam 105B fails | `agents/team/` | Tested, switched off with the coach |
+| Prism and EmbeddingGemma 2 | Suggest a category for a shop you have not marked | `agents/shops.py`, `api/shop_routes.py` | Tested, not live yet |
+
+### Real tests of the code that is not live yet, 27 December 2026
+
+Invented data, computer voices, one try each unless noted.
+
+| Feature | Result |
+|---|---|
+| Coach, one buying question in each of 11 languages, twice | 22 of 22 gave the right verdict with advice that passed every check. Answers took 4 to 7 seconds. No empty replies from Sarvam 105B |
+| Spoken spend in 11 languages | 11 of 11 amounts right. In Tamil the word for tea was misheard, so its category was wrong |
+| Spoken setup | Income, bill and goal right |
+| UPI screenshot | Amount, shop and date right. When the payment was already saved, nothing was added |
+| Receipts and statements | 2 of 2 receipts, 6 of 6 rows in one column, 12 of 12 in two columns |
+| Suggested categories | Right for 3 unknown shops. None offered for a person's name |
+| Weekly recap and goal reminder in your own voice | Sound came back; nobody has judged how it sounds |
 
 ### Real tests, 26 December 2026
 
@@ -146,8 +172,10 @@ On 26 December these also passed: 1,007 Python tests and 23 web test scripts, wi
 
 - Fluent readers have not checked the wording in the nine newer languages.
 - The coach is still off on the live site.
-- Screenshots of UPI payments are not read yet. The receipt and coach panels are in English and Hindi only.
-- The Android app does not read payment alerts yet. In the demo you send sample alerts by hand.
+- The live site does not read UPI screenshots yet, and its statement panel is in English and Hindi only.
+- How alike two shop names must be before a category is suggested rests on only 17 invented pairs.
+- The voice call with the coach is off. In real calls with computer-spoken questions, the agent understood English and all ten Indian languages, gave the sample figure correctly each time and refused to send money. The button on the screen worked in a browser. Real figures by voice are not tested: the agent's tools can only reach this code after it is online ([docs/voice-agent.md](docs/voice-agent.md)).
+- The published Android build does not read payment alerts, and they have not been checked on a real phone. In the demo you send sample alerts by hand.
 - Two-column statements have been tested with one real sample. Rows that are not clear are left out; the app says this can happen, but not how many. Where a statement prints no balance, a misread amount cannot be noticed, so check it in Review.
 - A salary row in that sample was labelled as a refund. Its amount and direction were right.
 - Voice has only been tested with computer voices.

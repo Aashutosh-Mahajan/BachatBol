@@ -562,7 +562,7 @@ class SarvamClient:
         source_language_code: str,
         target_language_code: str,
         *,
-        mode: str = "modern-colloquial",
+        mode: str = "formal",  # the colloquial modes keep many English words
         estimated_cost_paise: Optional[int] = None,
     ) -> str:
         """Translate text via Mayura (`mayura:v1`, POST /translate, max 1,000 chars)."""
@@ -697,6 +697,29 @@ class SarvamClient:
             purpose="sarvam_prism",
             estimated_cost_paise=cost,
         )
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        """Unit vectors from EmbeddingGemma 2 (POST /v2/embeddings), in the order of the texts."""
+        if not texts or any(not t.strip() for t in texts):
+            raise InvalidInputError("texts cannot be empty")
+        raw = self._request_json(
+            "POST",
+            "/v2/embeddings",
+            json_body={"model": MODELS["embeddings"], "input": texts},
+            purpose="embeddinggemma_2",
+            estimated_cost_paise=1,  # Rs 2 per 1M input tokens; 1 paisa pays for 5,000
+        )
+        rows = raw.get("data")
+        try:
+            vectors = [row["embedding"] for row in sorted(rows, key=lambda r: r["index"])]
+            size = len(vectors[0])
+            if len(vectors) != len(texts) or not size:
+                raise ValueError
+            if any(len(v) != size or not all(type(x) in (int, float) for x in v) for v in vectors):
+                raise ValueError
+        except (TypeError, KeyError, ValueError, IndexError) as exc:
+            raise SarvamError("Sarvam returned unusable embeddings", retryable=False) from exc
+        return vectors
 
     def decide(
         self,

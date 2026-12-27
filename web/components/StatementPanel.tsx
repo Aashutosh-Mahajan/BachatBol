@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError, apiForm } from "@/lib/api";
 import type { CaptureStatus, Draft, DraftList } from "@/lib/contracts";
 import type { Lang } from "@/lib/copy";
+import drafted from "@/lib/i18n/statement.json";
 import { formatWaitDate, istYmd } from "@/lib/calendar";
 import { formatPaise } from "@/lib/format";
 import { getAccountId, getDemoVoiceKey, getTabToken, getToken } from "@/lib/session";
@@ -58,7 +59,8 @@ export function StatementPanel(props: Props) {
 }
 
 function Panel({ lang, setup, onSaved, onIncome, onBalance }: Props) {
-  const say = (en: string, hi: string) => lang === "hi-IN" ? hi : en;
+  const say = (en: string, hi: string) =>
+    lang === "hi-IN" ? hi : lang === "en-IN" ? en : (drafted[lang] as Record<string, string>)[en] ?? en;
   const money = (amount: number) => formatPaise(amount, lang);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [hidden, setHidden] = useState(false);

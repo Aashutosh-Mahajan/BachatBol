@@ -81,6 +81,12 @@ POST /goals/{goal_id}/own-voice speaks one goal reminder in the person's own voi
 
 The question is not stored. The answer is, so the same Idempotency-Key returns it. If the visitor leaves, the step already running finishes and no further step starts. A repeated key gets 429 while its first request is still working.
 
+A question about buying something without a price stops and answers with waiting_for "price". POST /agents/answers/{answer_id}/reply continues it. The paused state holds no question text, belongs to one account and is deleted after 24 hours. POST /agents/heard turns a spoken question into text for the person to check; neither the sound nor the text is stored.
+
+POST /calls starts a spoken call with the coach; GET /calls/{id} lists the sentences the agent was given; POST /calls/{id}/end stops it. The agent reads through /call-tools/* with a pass that lasts for one call. It needs sarvam_voice and sarvam_text, and CALL_DAILY_CAP_PAISE. See docs/voice-agent.md.
+
+POST /shops/suggestions suggests categories for up to eight shops that have none. It sends shop names to Sarvam, never amounts, and skips names that look like a UPI ID or a phone number. It needs sarvam_text, uses the coach's budget and limits, and changes nothing: PUT /transactions/{id} saves a choice.
+
 ## Private accounts
 
 POST /account creates an empty private account. ACCOUNTS_PER_HOUR defaults to 30 per visitor network per UTC hour. ACCOUNTS_PER_DAY defaults to 1000 across all networks per India calendar day. The server logs a warning at 80% and 100% of the daily account limit. Demo sessions use a separate limit. Use the random account_id as Android ownerId only. Authorization always uses the bearer token. DELETE also accepts a demo token and clears that demo only. Keep the returned bearer token in secure device storage. It has no scheduled expiry. Recovery invalidates all previous sessions. Without the token or a saved recovery code, the account cannot be recovered. The profile and ledger are stored on the server.

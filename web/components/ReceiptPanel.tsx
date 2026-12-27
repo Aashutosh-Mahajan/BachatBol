@@ -11,7 +11,7 @@ import { MAX_FILE_BYTES, scanErrorKey, scanKind, scanOutcome, type ScanKind } fr
 import { getToken } from "@/lib/session";
 import { beginWrite, finishWrite } from "@/lib/writeKey";
 
-type Chosen = { file: Blob; kind: ScanKind; name: string };
+type Chosen = { file: Blob; kind: ScanKind; name: string; photo: CaptureImageMeta["kind"] };
 
 /** Redraws a photo as a smaller JPG. This also drops the place and phone details that cameras store in it. */
 async function cleanPhoto(file: File): Promise<Blob | null> {
@@ -36,7 +36,8 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
   const [needConsent, setNeedConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState(0);
-  const [statement, setStatement] = useState(false);
+  const [leftOut, setLeftOut] = useState<number | null>(null);
+  const [photo, setPhoto] = useState<CaptureImageMeta["kind"]>("receipt");
   const [note, setNote] = useState<AssistKey | null>(null);
   const [pages, setPages] = useState(0);
   const run = useRef(0);
@@ -70,7 +71,7 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
     if (mine !== run.current) return;
     if (!ready) return setNote("scanType");
     if (ready.size > MAX_FILE_BYTES) return setNote("scanTooLarge");
-    const next = { file: ready, kind, name: file.name };
+    const next = { file: ready, kind, name: file.name, photo };
     setChosen(next);
     await send(next);
   }
@@ -80,20 +81,20 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
     const form = new FormData();
     form.append("file", next.file, next.kind === "image" ? "receipt.jpg" : "statement.pdf");
     if (next.kind === "image") {
-      const meta: CaptureImageMeta = { kind: "receipt", taken_at: null };
+      const meta: CaptureImageMeta = { kind: next.photo, taken_at: null };
       form.append("meta", JSON.stringify(meta));
     }
     const path = `/captures/${next.kind}`;
     setBusy(true);
     setNote(null);
     try {
-      const key = beginWrite(path, { name: next.name, size: next.file.size });
+      const key = beginWrite(path, { name: next.name, size: next.file.size, photo: next.photo });
       const status = await apiForm<CaptureStatus>(path, { form, lang, idempotencyKey: key });
       finishWrite(path);
       if (mine !== run.current) return;
       const outcome = scanOutcome(status);
       setFound(outcome.found);
-      setStatement(next.kind !== "image");
+      setLeftOut(next.kind === "image" ? null : (status.statement?.unclear ?? null));
       setNote(outcome.message);
       setChosen(null);
     } catch (err) {
@@ -150,6 +151,16 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
           </button>
         </div>
       ) : (
+        <>
+        <fieldset className="pick-kind" disabled={busy}>
+          <legend>{assist(lang, "scanKind")}</legend>
+          {(["receipt", "screenshot"] as const).map((kind) => (
+            <label className="check" key={kind}>
+              <input type="radio" name="photo-kind" checked={photo === kind} onChange={() => setPhoto(kind)} />
+              {assist(lang, kind === "receipt" ? "scanKindReceipt" : "scanKindScreenshot")}
+            </label>
+          ))}
+        </fieldset>
         <label className={`btn file-pick${busy ? " off" : ""}`}>
           {assist(lang, busy ? "scanReading" : "scanPick")}
           <input
@@ -163,6 +174,7 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
             }}
           />
         </label>
+        </>
       )}
       <div aria-live="polite">
         {note ? <p className="warn">{assist(lang, note, { n: pages })}</p> : null}
@@ -174,7 +186,7 @@ export function ReceiptPanel({ lang }: { lang: Lang }) {
             </Link>
           </p>
         ) : null}
-        {found && statement ? <p className="muted">{assist(lang, "scanMissing")}</p> : null}
+        {leftOut ? <p className="warn">{assist(lang, "scanLeftOut", { n: leftOut })}</p> : null}
       </div>
     </section>
   );

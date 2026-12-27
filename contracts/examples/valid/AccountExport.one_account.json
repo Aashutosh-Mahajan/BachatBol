@@ -1,0 +1,86 @@
+{
+  "exported_at": "2026-12-27T10:00:00+05:30",
+  "profile": {
+    "language": "hi-IN",
+    "balance_paise": 4500000,
+    "balance_as_of": "2026-12-26T09:15:00+05:30",
+    "next_income_date": "2027-01-25",
+    "next_income_paise": 5000000,
+    "income_confirmed": true,
+    "buffer_paise": 200000,
+    "daily_essentials_paise": 40000
+  },
+  "transactions": [],
+  "drafts": [
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "version": 1,
+      "proposed": {
+        "txn_type": "spend",
+        "direction": "debit",
+        "amount_paise": null,
+        "original_amount_minor": 1200,
+        "original_currency": "USD",
+        "merchant": "OPENAI",
+        "category": null,
+        "essential": false,
+        "account_last4": "1234",
+        "event_time": "2026-12-26T09:15:00+05:30"
+      },
+      "missing": [
+        "amount"
+      ],
+      "reason": "foreign_currency",
+      "possible_duplicate_of": null,
+      "status": "open"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "version": 1,
+      "proposed": {
+        "txn_type": "spend",
+        "direction": "debit",
+        "amount_paise": 25000,
+        "original_amount_minor": null,
+        "original_currency": null,
+        "merchant": "Chai Point",
+        "category": null,
+        "essential": false,
+        "account_last4": "1234",
+        "event_time": "2026-12-26T09:15:00+05:30"
+      },
+      "missing": [
+        "same_or_new"
+      ],
+      "reason": "possible_duplicate",
+      "possible_duplicate_of": "00000000-0000-4000-8000-000000000002",
+      "status": "open"
+    }
+  ],
+  "bills": [
+    {
+      "id": "00000000-0000-4000-8000-000000000041",
+      "version": 0,
+      "name": "Rent",
+      "amount_paise": 800000,
+      "due_date": "2026-12-31",
+      "repeats": "monthly",
+      "status": "upcoming",
+      "paid_at": null,
+      "transaction_id": null
+    }
+  ],
+  "goals": [
+    {
+      "name": "Emergency fund",
+      "target_paise": 2400000,
+      "target_date": "2027-12-26",
+      "set_aside_per_cycle_paise": 200000,
+      "saved_paise": 0,
+      "id": "00000000-0000-4000-8000-000000000081",
+      "version": 0,
+      "status": "on_track",
+      "needed_per_cycle_paise": 200000
+    }
+  ]
+}

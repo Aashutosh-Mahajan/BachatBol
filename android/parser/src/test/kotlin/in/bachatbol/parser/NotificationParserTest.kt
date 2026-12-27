@@ -96,6 +96,44 @@ class NotificationParserTest {
     }
 
     @Test
+    fun `a payee being credited does not turn a payment into income`() {
+        val paid = NotificationParser.parse(
+            smsPkg, "VM-ICICIB", "Acct XX123 debited for Rs 250.00 on 26-Dec-25; SWIGGY credited. UPI Ref 635912345678", null, t0
+        )!!
+        assertEquals(TxnType.SPEND, paid.txnType)
+        assertEquals(Direction.DEBIT, paid.direction)
+        assertEquals("SWIGGY", paid.merchantRaw)
+        val received = NotificationParser.parse(smsPkg, "VM-ICICIB", "Acct XX1234 credited with Rs 90.00, paid by RAVI", null, t0)!!
+        assertEquals(Direction.CREDIT, received.direction)
+    }
+
+    @Test
+    fun `alerts in ten languages reach Review with the right amount and direction`() {
+        // Invented samples: no bank publishes its regional formats.
+        val debits = listOf(
+            "आपके खाते XX1234 से रु.250.00 डेबिट किए गए", "உங்கள் கணக்கிலிருந்து ரூ.250.00 டெபிட் செய்யப்பட்டது",
+            "আপনার অ্যাকাউন্ট থেকে ₹250.00 ডেবিট হয়েছে", "మీ ఖాతా నుండి రూ.250.00 డెబిట్ అయింది",
+            "ನಿಮ್ಮ ಖಾತೆಯಿಂದ ರೂ.250.00 ಡೆಬಿಟ್ ಆಗಿದೆ", "നിങ്ങളുടെ അക്കൗണ്ടിൽ നിന്ന് രൂ.250.00 ഡെബിറ്റ് ചെയ്തു",
+            "तुमच्या खात्यातून रु.250.00 डेबिट झाले", "તમારા ખાતામાંથી રૂ.250.00 ડેબિટ થયા",
+            "ਤੁਹਾਡੇ ਖਾਤੇ ਵਿੱਚੋਂ ₹250.00 ਡੈਬਿਟ ਹੋਏ", "ଆପଣଙ୍କ ଖାତାରୁ ₹250.00 ଡେବିଟ୍ ହୋଇଛି"
+        )
+        for (body in debits) {
+            val p = NotificationParser.parse(smsPkg, "AD-SBIINB", body, null, t0)
+            assertNotNull(body, p)
+            assertEquals(body, 25000L, p!!.amountPaise)
+            assertEquals(body, Direction.DEBIT, p.direction)
+            assertTrue(body, p.confidence <= 0.60)
+        }
+        val credit = NotificationParser.parse(smsPkg, "AD-SBIINB", "आपके खाते में रु.900 जमा हुए", null, t0)!!
+        assertEquals(Direction.CREDIT, credit.direction)
+        assertEquals(90000L, credit.amountPaise)
+        for (body in listOf(
+            "आपके खाते से रु.250 कल डेबिट किए जाएगा", "रु.250 का भुगतान विफल, डेबिट नहीं हुआ", "ரூ.250 டெபிட் தோல்வி",
+            "₹250 ডেবিট হবে", "రూ.250 డెబిట్ కాలేదు", "રૂ.250 ડેબિટ થશે", "आपका ओटीपी 1234 है, रु.500 डेबिट"
+        )) assertNull(body, NotificationParser.parse(smsPkg, "AD-SBIINB", body, null, t0))
+    }
+
+    @Test
     fun `failed and reversed alerts upload as status updates`() {
         val failed = NotificationParser.parse(
             packageName = smsPkg,

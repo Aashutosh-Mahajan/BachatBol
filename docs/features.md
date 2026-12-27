@@ -40,6 +40,12 @@ The app in `android/` opens the web app. The code that reads payment alerts has 
 not include the alert listener. An earlier signed build was
 opened on one Samsung phone with sample data. It is not on Google Play.
 
+## In the code, not live yet
+
+Tested with real Sarvam calls on invented data, except the Android build: a weekly recap to read or hear, data export, editing and deleting payments,
+remembered shops, suggested categories (Prism and EmbeddingGemma 2), UPI screenshots, spoken questions for the coach,
+speech in all eleven languages, goal reminders in your own voice, and an Android build with payment alerts.
+
 ## Not built
 
-Weekly spoken recap, a phone or voice-call coach, and nudges in the user's own voice.
+The voice call with the coach is off. In real calls with computer-spoken questions, the agent understood English and all ten Indian languages, gave the sample figure correctly each time and refused to send money. The button on the screen worked in a browser. Real figures by voice are not tested: the agent's tools can only reach this code after it is online ([docs/voice-agent.md](voice-agent.md)).

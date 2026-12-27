@@ -29,6 +29,21 @@
     "CaptureManual": {
       "$ref": "#/$defs/CaptureManual"
     },
+    "CallStart": {
+      "$ref": "#/$defs/CallStart"
+    },
+    "CallTicket": {
+      "$ref": "#/$defs/CallTicket"
+    },
+    "CallAddress": {
+      "$ref": "#/$defs/CallAddress"
+    },
+    "CallAnswer": {
+      "$ref": "#/$defs/CallAnswer"
+    },
+    "CallFacts": {
+      "$ref": "#/$defs/CallFacts"
+    },
     "CaptureVoiceMeta": {
       "$ref": "#/$defs/CaptureVoiceMeta"
     },
@@ -110,11 +125,26 @@
     "LeakList": {
       "$ref": "#/$defs/LeakList"
     },
+    "Recap": {
+      "$ref": "#/$defs/Recap"
+    },
+    "AccountExport": {
+      "$ref": "#/$defs/AccountExport"
+    },
     "Spending": {
       "$ref": "#/$defs/Spending"
     },
+    "ShopSuggestionList": {
+      "$ref": "#/$defs/ShopSuggestionList"
+    },
     "AgentAskRequest": {
       "$ref": "#/$defs/AgentAskRequest"
+    },
+    "HeardQuestion": {
+      "$ref": "#/$defs/HeardQuestion"
+    },
+    "AgentReplyRequest": {
+      "$ref": "#/$defs/AgentReplyRequest"
     },
     "AgentStep": {
       "$ref": "#/$defs/AgentStep"
@@ -124,6 +154,58 @@
     }
   },
   "$defs": {
+    "AccountExport": {
+      "additionalProperties": false,
+      "description": "GET /export. Everything the person can see in the app. No key, code or token.",
+      "properties": {
+        "exported_at": {
+          "format": "date-time",
+          "title": "Exported At",
+          "type": "string"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "transactions": {
+          "items": {
+            "$ref": "#/$defs/Transaction"
+          },
+          "title": "Transactions",
+          "type": "array"
+        },
+        "drafts": {
+          "items": {
+            "$ref": "#/$defs/Draft"
+          },
+          "title": "Drafts",
+          "type": "array"
+        },
+        "bills": {
+          "items": {
+            "$ref": "#/$defs/Bill"
+          },
+          "title": "Bills",
+          "type": "array"
+        },
+        "goals": {
+          "items": {
+            "$ref": "#/$defs/Goal"
+          },
+          "title": "Goals",
+          "type": "array"
+        }
+      },
+      "required": [
+        "exported_at",
+        "profile",
+        "transactions",
+        "drafts",
+        "bills",
+        "goals"
+      ],
+      "title": "AccountExport",
+      "type": "object"
+    },
     "AccountSession": {
       "additionalProperties": false,
       "properties": {
@@ -549,20 +631,61 @@
     },
     "AgentAnswer": {
       "additionalProperties": false,
-      "description": "SSE event `answer`. Always the last event, exactly one.\n\nreply_text comes from code, holds every number and fits SpeechResponse. coach_text is model text without numbers.\nreduced_reason says why Sarvam's models did not take part; the code answer still stands.",
-      "else": {
-        "properties": {}
-      },
-      "if": {
-        "properties": {
-          "kind": {
-            "enum": [
-              "clarify",
-              "refused"
-            ]
+      "allOf": [
+        {
+          "else": {
+            "properties": {}
+          },
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "clarify",
+                  "refused"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "safe_to_spend": {
+                "type": "null"
+              },
+              "affordability": {
+                "type": "null"
+              },
+              "forecast": {
+                "type": "null"
+              },
+              "leaks": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "else": {
+            "properties": {
+              "waiting_for": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "clarify"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {}
           }
         }
-      },
+      ],
+      "description": "SSE event `answer`. Always the last event, exactly one.\n\nreply_text comes from code, holds every number and fits SpeechResponse. coach_text is model text without numbers.\nreduced_reason says why Sarvam's models did not take part; the code answer still stands.",
       "properties": {
         "type": {
           "const": "answer",
@@ -685,6 +808,19 @@
               "type": "null"
             }
           ]
+        },
+        "waiting_for": {
+          "anyOf": [
+            {
+              "const": "price",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Waiting For"
         }
       },
       "required": [
@@ -701,22 +837,6 @@
         "forecast",
         "leaks"
       ],
-      "then": {
-        "properties": {
-          "safe_to_spend": {
-            "type": "null"
-          },
-          "affordability": {
-            "type": "null"
-          },
-          "forecast": {
-            "type": "null"
-          },
-          "leaks": {
-            "type": "null"
-          }
-        }
-      },
       "title": "AgentAnswer",
       "type": "object"
     },
@@ -752,6 +872,23 @@
         "language"
       ],
       "title": "AgentAskRequest",
+      "type": "object"
+    },
+    "AgentReplyRequest": {
+      "additionalProperties": false,
+      "description": "The price a paused question is waiting for, as the person typed it.",
+      "properties": {
+        "reply": {
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Reply",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reply"
+      ],
+      "title": "AgentReplyRequest",
       "type": "object"
     },
     "AgentStep": {
@@ -1075,6 +1212,187 @@
         }
       },
       "title": "BillPaid",
+      "type": "object"
+    },
+    "CallAddress": {
+      "additionalProperties": false,
+      "description": "The one-time address of a call, in the form Sarvam's browser kit expects.",
+      "properties": {
+        "url": {
+          "pattern": "^wss://",
+          "title": "Url",
+          "type": "string"
+        },
+        "reference_id": {
+          "minLength": 1,
+          "title": "Reference Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "reference_id"
+      ],
+      "title": "CallAddress",
+      "type": "object"
+    },
+    "CallAnswer": {
+      "additionalProperties": false,
+      "description": "What a voice agent tool gets: one sentence written by code.",
+      "properties": {
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "title": "CallAnswer",
+      "type": "object"
+    },
+    "CallFact": {
+      "additionalProperties": false,
+      "description": "A sentence given to the agent. price_paise is the price it heard, or null.",
+      "properties": {
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "price_paise": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Price Paise"
+        }
+      },
+      "required": [
+        "text",
+        "price_paise"
+      ],
+      "title": "CallFact",
+      "type": "object"
+    },
+    "CallFacts": {
+      "additionalProperties": false,
+      "description": "GET /calls/{id}. The exact sentences, to check against what was heard.",
+      "properties": {
+        "active": {
+          "title": "Active",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/CallFact"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "active",
+        "items"
+      ],
+      "title": "CallFacts",
+      "type": "object"
+    },
+    "CallStart": {
+      "additionalProperties": false,
+      "description": "POST /calls. The Idempotency-Key becomes the call's id.",
+      "properties": {
+        "language": {
+          "enum": [
+            "en-IN",
+            "hi-IN",
+            "bn-IN",
+            "ta-IN",
+            "te-IN",
+            "kn-IN",
+            "ml-IN",
+            "mr-IN",
+            "gu-IN",
+            "pa-IN",
+            "od-IN"
+          ],
+          "title": "Language",
+          "type": "string"
+        }
+      },
+      "required": [
+        "language"
+      ],
+      "title": "CallStart",
+      "type": "object"
+    },
+    "CallTicket": {
+      "additionalProperties": false,
+      "description": "What the browser needs to start one call. It never holds the Sarvam key.",
+      "properties": {
+        "call_id": {
+          "format": "uuid",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "org_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Org Id",
+          "type": "string"
+        },
+        "workspace_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Workspace Id",
+          "type": "string"
+        },
+        "app_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "App Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "call_pass": {
+          "minLength": 43,
+          "title": "Call Pass",
+          "type": "string"
+        },
+        "language_name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Language Name",
+          "type": "string"
+        },
+        "max_seconds": {
+          "minimum": 1,
+          "title": "Max Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "call_id",
+        "org_id",
+        "workspace_id",
+        "app_id",
+        "version",
+        "call_pass",
+        "language_name",
+        "max_seconds"
+      ],
+      "title": "CallTicket",
       "type": "object"
     },
     "CaptureImageMeta": {
@@ -2843,6 +3161,23 @@
       "title": "GoalList",
       "type": "object"
     },
+    "HeardQuestion": {
+      "additionalProperties": false,
+      "description": "POST /agents/heard: what Saaras heard, for the person to check. It is not stored.",
+      "properties": {
+        "question": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "title": "HeardQuestion",
+      "type": "object"
+    },
     "Leak": {
       "additionalProperties": false,
       "description": "Rent, EMI, bills and yearly plans are never leaks. Code writes both texts.\n\nFor price_rise, the cost is only the increase. id stays the same between calls.",
@@ -3226,6 +3561,115 @@
       "title": "Profile",
       "type": "object"
     },
+    "Recap": {
+      "additionalProperties": false,
+      "description": "GET /recap?language=. The last seven days, today included. Code writes every line.\n\nprevious_paise is null when no payment is older than the seven days before.",
+      "else": {
+        "properties": {
+          "top_category": {
+            "not": {
+              "type": "null"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "total_paise": {
+            "const": 0
+          }
+        }
+      },
+      "properties": {
+        "from_day": {
+          "format": "date",
+          "title": "From Day",
+          "type": "string"
+        },
+        "to_day": {
+          "format": "date",
+          "title": "To Day",
+          "type": "string"
+        },
+        "total_paise": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Total Paise",
+          "type": "integer"
+        },
+        "previous_paise": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Previous Paise"
+        },
+        "top_category": {
+          "anyOf": [
+            {
+              "enum": [
+                "food",
+                "groceries",
+                "travel",
+                "bills",
+                "rent",
+                "shopping",
+                "health",
+                "education",
+                "entertainment",
+                "transfer",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Top Category"
+        },
+        "lines": {
+          "items": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        },
+        "ledger_version": {
+          "minimum": 0,
+          "title": "Ledger Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from_day",
+        "to_day",
+        "total_paise",
+        "previous_paise",
+        "top_category",
+        "lines",
+        "ledger_version"
+      ],
+      "then": {
+        "properties": {
+          "top_category": {
+            "type": "null"
+          }
+        }
+      },
+      "title": "Recap",
+      "type": "object"
+    },
     "RecoveryCode": {
       "additionalProperties": false,
       "properties": {
@@ -3600,6 +4044,77 @@
       "title": "SafeToSpend",
       "type": "object",
       "x-lines-sum-to": "pool_paise"
+    },
+    "ShopSuggestion": {
+      "additionalProperties": false,
+      "description": "A category to check for a shop that has none. The person's tap saves it, nothing else does.",
+      "properties": {
+        "transaction": {
+          "$ref": "#/$defs/Transaction"
+        },
+        "payments": {
+          "minimum": 1,
+          "title": "Payments",
+          "type": "integer"
+        },
+        "category": {
+          "enum": [
+            "food",
+            "groceries",
+            "travel",
+            "bills",
+            "rent",
+            "shopping",
+            "health",
+            "education",
+            "entertainment",
+            "transfer",
+            "other"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "similar_to": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Similar To"
+        }
+      },
+      "required": [
+        "transaction",
+        "payments",
+        "category",
+        "similar_to"
+      ],
+      "title": "ShopSuggestion",
+      "type": "object"
+    },
+    "ShopSuggestionList": {
+      "additionalProperties": false,
+      "description": "POST /shops/suggestions. Empty when there is nothing to mark, or nothing was clear.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ShopSuggestion"
+          },
+          "maxItems": 8,
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "ShopSuggestionList",
+      "type": "object"
     },
     "SpeechRequest": {
       "additionalProperties": false,

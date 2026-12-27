@@ -43,7 +43,7 @@ from .hosting import visitor
 from .session import Tenant, current_tenant
 from .speech import allow_request
 from .spend_cap import ScopedSpendCapStore
-from .store import Store
+from .store import Store, categorise
 
 documents_router = APIRouter()
 Session = Annotated[Tenant, Depends(current_tenant, scope="function")]
@@ -685,6 +685,7 @@ def _process_upload(
         draft_captures = dict(snapshot.get("draft_captures") or {})
         alerts = dict(snapshot.get("alerts") or {})
         for draft_id, draft_dict, alert_dict in draft_items_for_ledger:
+            categorise(snapshot, draft_dict)
             ledger_drafts.append(draft_dict)
             draft_captures[str(draft_id)] = str(draft_id)
             if alert_dict is not None:

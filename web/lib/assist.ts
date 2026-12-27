@@ -1,9 +1,10 @@
 import type { Lang } from "./copy";
+import drafted from "./i18n/assist.json" with { type: "json" };
 
-/** Words for the receipt and coach panels. Languages other than Hindi show English until a fluent person has written them. */
+/** Words for the receipt and coach panels. The other nine languages are in i18n/assist.json. */
 const en = {
-  scanTitle: "Add a receipt or statement",
-  scanHint: "Choose a photo of a receipt, or a bank statement PDF without a password. You check every payment before it is saved.",
+  scanTitle: "Add a receipt, screenshot or statement",
+  scanHint: "Choose a photo of a receipt, a screenshot of a payment, or a bank statement PDF without a password. You check every payment before it is saved.",
   scanConsentImage: "Allow sending this photo to Sarvam so it can read the shop, date and amount. BachatBol does not keep the photo.",
   scanConsentStatement: "Allow sending this statement to Sarvam so it can read the payments. BachatBol does not keep the file.",
   scanAllow: "Allow and read it",
@@ -12,7 +13,7 @@ const en = {
   scanReading: "Reading it. This can take up to a minute…",
   scanFound: "Payments to check: {n}",
   scanReview: "Check them in Review",
-  scanMissing: "Rows that were not clear are left out. Compare with your statement and add any that are missing.",
+  scanLeftOut: "Unclear rows left out: {n}. Compare with your statement and add any that are missing.",
   scanNothing: "No payment was found in that file. Add it by hand instead.",
   scanRepeat: "This file was read before, so nothing was added again. Any payments found then are in Review or Spending.",
   scanUnreadable: "That file could not be read. Try a clearer photo, or add the payment by hand.",
@@ -38,11 +39,44 @@ const en = {
   coachReduced: "Sarvam did not take part this time. The amounts are still right.",
   coachFailed: "No answer came back. Try again.",
   coachEmpty: "Type a question first.",
+  scanKind: "If it is a picture, what is it?",
+  scanKindReceipt: "A shop receipt",
+  scanKindScreenshot: "A payment screenshot",
+  coachPrice: "Price in rupees",
+  coachCheck: "Check it",
+  coachPriceUnclear: "Enter one price in rupees, like 18,000.",
+  askVoiceHint: "Or tap the mic and ask. You can check the words before sending them.",
+  askVoiceConsent: "Allow sending this recording to Sarvam to turn it into text. BachatBol does not keep the audio or the text. You can type instead.",
+  askVoiceSending: "Reading that recording…",
+  askVoiceBlocked: "The microphone is blocked. Allow it in the browser, or type your question.",
+  askVoiceNoMic: "No microphone was found. Type your question instead.",
+  askVoiceSilence: "No clear question was heard. Try again, or type it.",
+  askVoiceDayLimit: "Voice has reached its limit for today. Type your question instead.",
+  askVoiceTooMany: "Too many voice tries. Wait a while, or type your question.",
+  askVoiceUnavailable: "Voice is not available right now. Type your question instead.",
+  callTitle: "Call your coach",
+  callHint: "Talk for up to three minutes. Ask what is safe to spend today, if you can buy something, or where your money leaks.",
+  callWarn: "Never say a password, OTP or card number.",
+  callConsent: "Allow your voice and the amounts and shop names in the answers to go to Sarvam. Sarvam keeps a recording and the text of the call, and the BachatBol team can open them.",
+  callAllow: "Allow and call",
+  callStart: "Call now",
+  callConnecting: "Connecting…",
+  callOn: "The coach is listening.",
+  callMute: "Mute",
+  callUnmute: "Unmute",
+  callEnd: "End call",
+  callFacts: "Exact answers from BachatBol. If you hear something different, trust these.",
+  callPrice: "Price it heard: {n}",
+  callEnded: "The call has ended.",
+  callYou: "You",
+  callCoach: "Coach",
+  callFailed: "The call could not be connected. Try again, or type your question.",
+  callLimit: "Calls have reached their limit for now. Type your question instead.",
 };
 
 const hi: Record<keyof typeof en, string> = {
-  scanTitle: "रसीद या स्टेटमेंट जोड़ें",
-  scanHint: "रसीद की फ़ोटो या बिना पासवर्ड वाला बैंक स्टेटमेंट PDF चुनें। सहेजने से पहले हर भुगतान आप जाँचेंगे।",
+  scanTitle: "रसीद, स्क्रीनशॉट या स्टेटमेंट जोड़ें",
+  scanHint: "रसीद की फ़ोटो, भुगतान का स्क्रीनशॉट या बिना पासवर्ड वाला बैंक स्टेटमेंट PDF चुनें। सहेजने से पहले हर भुगतान आप जाँचेंगे।",
   scanConsentImage: "यह फ़ोटो Sarvam को भेजने की अनुमति दें, ताकि दुकान, तारीख और रकम पढ़ी जा सके। BachatBol फ़ोटो नहीं रखता।",
   scanConsentStatement: "यह स्टेटमेंट Sarvam को भेजने की अनुमति दें, ताकि भुगतान पढ़े जा सकें। BachatBol फ़ाइल नहीं रखता।",
   scanAllow: "अनुमति दें और पढ़ें",
@@ -51,7 +85,7 @@ const hi: Record<keyof typeof en, string> = {
   scanReading: "पढ़ा जा रहा है। इसमें एक मिनट तक लग सकता है…",
   scanFound: "जाँचने के लिए भुगतान: {n}",
   scanReview: "जाँच में देखें",
-  scanMissing: "जो पंक्तियाँ साफ़ नहीं थीं, वे नहीं जोड़ी गईं। अपने स्टेटमेंट से मिलाएँ और छूटे भुगतान खुद जोड़ें।",
+  scanLeftOut: "छोड़ी गई अस्पष्ट पंक्तियाँ: {n}। अपने स्टेटमेंट से मिलाएँ और छूटे भुगतान खुद जोड़ें।",
   scanNothing: "उस फ़ाइल में कोई भुगतान नहीं मिला। उसे खुद लिखकर जोड़ें।",
   scanRepeat: "यह फ़ाइल पहले पढ़ी जा चुकी है, इसलिए दोबारा कुछ नहीं जोड़ा गया। तब मिले भुगतान जाँच या खर्च में हैं।",
   scanUnreadable: "वह फ़ाइल पढ़ी नहीं जा सकी। साफ़ फ़ोटो लें या भुगतान खुद लिखें।",
@@ -77,12 +111,52 @@ const hi: Record<keyof typeof en, string> = {
   coachReduced: "इस बार Sarvam शामिल नहीं हुआ। रकम फिर भी सही है।",
   coachFailed: "जवाब नहीं आया। फिर कोशिश करें।",
   coachEmpty: "पहले सवाल लिखें।",
+  scanKind: "अगर तस्वीर है, तो किसकी?",
+  scanKindReceipt: "दुकान की रसीद",
+  scanKindScreenshot: "भुगतान का स्क्रीनशॉट",
+  coachPrice: "कीमत रुपयों में",
+  coachCheck: "जाँचें",
+  coachPriceUnclear: "एक ही कीमत रुपयों में लिखें, जैसे 18,000।",
+  askVoiceHint: "या माइक दबाकर पूछें। भेजने से पहले आप शब्द जाँच सकते हैं।",
+  askVoiceConsent: "इस रिकॉर्डिंग को शब्दों में बदलने के लिए Sarvam को भेजने की अनुमति दें। BachatBol आवाज़ या शब्द नहीं रखता। आप टाइप भी कर सकते हैं।",
+  askVoiceSending: "रिकॉर्डिंग पढ़ी जा रही है…",
+  askVoiceBlocked: "माइक्रोफ़ोन बंद है। ब्राउज़र में अनुमति दें, या सवाल टाइप करें।",
+  askVoiceNoMic: "माइक्रोफ़ोन नहीं मिला। सवाल टाइप करें।",
+  askVoiceSilence: "साफ़ सवाल सुनाई नहीं दिया। फिर कोशिश करें, या टाइप करें।",
+  askVoiceDayLimit: "आज के लिए आवाज़ की सीमा पूरी हो गई है। सवाल टाइप करें।",
+  askVoiceTooMany: "आवाज़ की बहुत कोशिशें हो गईं। थोड़ा रुकें, या सवाल टाइप करें।",
+  askVoiceUnavailable: "आवाज़ अभी उपलब्ध नहीं है। सवाल टाइप करें।",
+  callTitle: "अपने कोच को कॉल करें",
+  callHint: "तीन मिनट तक बात करें। पूछें कि आज कितना खर्च करना ठीक है, कुछ खरीद सकते हैं या नहीं, या पैसा कहाँ रिस रहा है।",
+  callWarn: "पासवर्ड, OTP या कार्ड नंबर कभी न बोलें।",
+  callConsent: "अपनी आवाज़ और जवाबों की रकम व दुकानों के नाम Sarvam को भेजने की अनुमति दें। Sarvam कॉल की रिकॉर्डिंग और लिखित रूप रखता है, और BachatBol की टीम उन्हें खोल सकती है।",
+  callAllow: "अनुमति दें और कॉल करें",
+  callStart: "अभी कॉल करें",
+  callConnecting: "जोड़ा जा रहा है…",
+  callOn: "कोच सुन रहा है।",
+  callMute: "माइक बंद करें",
+  callUnmute: "माइक चालू करें",
+  callEnd: "कॉल खत्म करें",
+  callFacts: "BachatBol के सही जवाब। कुछ अलग सुनाई दे, तो इन्हीं पर भरोसा करें।",
+  callPrice: "सुनी गई कीमत: {n}",
+  callEnded: "कॉल खत्म हो गई।",
+  callYou: "आप",
+  callCoach: "कोच",
+  callFailed: "कॉल नहीं जुड़ सकी। फिर कोशिश करें, या सवाल टाइप करें।",
+  callLimit: "अभी के लिए कॉल की सीमा पूरी हो गई है। सवाल टाइप करें।",
 };
 
 export type AssistKey = keyof typeof en;
 
 export function assist(lang: Lang, key: AssistKey, vars: Record<string, string | number> = {}): string {
-  return (lang === "hi-IN" ? hi : en)[key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
+  const words = lang === "en-IN" ? en : lang === "hi-IN" ? hi : (drafted[lang] as Record<AssistKey, string>);
+  return words[key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
 }
 
 export const ASSIST_KEYS = Object.keys(en) as AssistKey[];
+
+/** The coach has its own words for the shared voice messages, which talk about a spend. */
+export function askVoiceKey(key: string): AssistKey {
+  const own: Record<string, AssistKey> = { voiceOffline: "scanOffline", voiceNeedConsent: "askVoiceConsent", voiceFailed: "askVoiceSilence" };
+  return own[key] ?? (key.replace(/^voice/, "askVoice") as AssistKey);
+}

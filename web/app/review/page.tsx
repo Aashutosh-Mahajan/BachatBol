@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CategorySelect, type Category } from "@/components/CategorySelect";
 import { Shell, useLang } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { t } from "@/lib/copy";
@@ -29,6 +30,8 @@ function Review() {
   const [savedDay, setSavedDay] = useState<string | null>(null);
   const savedNote = useRef<HTMLDivElement>(null);
   const [amountById, setAmountById] = useState<Record<string, string>>({});
+
+  const [categoryById, setCategoryById] = useState<Record<string, Category | null>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -75,7 +78,7 @@ function Review() {
       direction: draft.proposed.direction,
       amount_paise,
       merchant: draft.proposed.merchant,
-      category: draft.proposed.category,
+      category: draft.id in categoryById ? categoryById[draft.id] : draft.proposed.category,
       essential: draft.proposed.essential,
       account_last4: draft.proposed.account_last4,
       event_time: draft.proposed.event_time ?? toIstIso(),
@@ -179,6 +182,15 @@ function Review() {
               }}
             />
           )}
+          {draft.proposed.direction === "debit" ? (
+            <CategorySelect
+              id={`category-${draft.id}`}
+              lang={lang}
+              value={draft.id in categoryById ? categoryById[draft.id] : draft.proposed.category}
+              empty="noCategory"
+              onChange={(next) => setCategoryById((prev) => ({ ...prev, [draft.id]: next }))}
+            />
+          ) : null}
           {needsSameOrNew(draft) ? (
             <>
               <button

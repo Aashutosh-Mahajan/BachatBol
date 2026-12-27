@@ -519,27 +519,39 @@ def test_fix7_8_9_tool_error_msg_unsupported_lang_skip_and_empty_coach() -> None
     assert "did not understand" not in ans_fail.reply_text.lower()
     assert "could not be loaded" in ans_fail.reply_text.lower()
 
-    # (8) Tamil skips coach + Mayura calls completely
+    # (8) Tamil advice is translated, read back in English, and kept only if that passes too
     paths: list[str] = []
+    read_back = {"text": "Small savings help."}
 
     def handler(request: httpx.Request) -> httpx.Response:
         paths.append(request.url.path)
         if request.url.path == "/v2/systemone":
             return httpx.Response(200, json={"answers": {"intent": {"probabilities": {"safe_to_spend": 0.9}}}})
+        if request.url.path == "/translate":
+            to_english = json.loads(request.content)["target_language_code"] == "en-IN"
+            text = read_back["text"] if to_english else "சின்னச் சின்ன சேமிப்பு உதவும்"
+            return httpx.Response(200, json={"translated_text": text})
+        if "tools" not in json.loads(request.content):
+            return httpx.Response(200, json={"choices": [{"message": {"content": "Small savings help."}}]})
         return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [{"id": "c1", "type": "function", "function": {"name": "get_safe_to_spend", "arguments": "{}"}}]}}]})
 
-    with _make_sarvam_client(handler) as client:
-        events_ta = list(run_agent_team(
-            user_id="u1",
-            question="Safe today?",
-            language="ta-IN",
-            backend=FakeTeamBackend(),
-            sarvam=client,
-            consent_flags={"sarvam_text": True},
-        ))
-    _assert_valid_trace(events_ta)
-    assert "/translate" not in paths
-    assert not any(e.agent == "coach" for e in events_ta[:-1])
+    def ask_in_tamil():
+        with _make_sarvam_client(handler) as client:
+            return _assert_valid_trace(list(run_agent_team(
+                user_id="u1",
+                question="Safe today?",
+                language="ta-IN",
+                backend=FakeTeamBackend(),
+                sarvam=client,
+                consent_flags={"sarvam_text": True},
+            )))
+
+    kept = ask_in_tamil()
+    assert kept.coach_text == "சின்னச் சின்ன சேமிப்பு உதவும்" and kept.verify_status == "pass"
+    assert paths.count("/translate") == 2
+    read_back["text"] = "Save five hundred."
+    dropped = ask_in_tamil()
+    assert dropped.coach_text is None and dropped.verify_status == "fallback"
 
     # (9) Empty coach content marks coach step failed
     call_n = 0

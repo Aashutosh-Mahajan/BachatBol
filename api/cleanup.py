@@ -24,6 +24,10 @@ def cleanup(settings, batch=10):
             DELETE FROM quota q USING stale s
             WHERE q.scope=s.scope AND q.bucket=s.bucket"""
         )
+        for table in ("checkpoints", "checkpoint_blobs", "checkpoint_writes", "calls"):
+            db.execute(
+                f"DELETE FROM {table} WHERE created_at <= now() - interval '24 hours'"
+            )
         expired = db.execute(
             """SELECT id FROM users WHERE is_demo AND expires_at <= now()
             ORDER BY expires_at LIMIT %s""",
@@ -38,7 +42,7 @@ def cleanup(settings, batch=10):
             ).fetchone():
                 db.execute(
                     "DELETE FROM quota WHERE scope=ANY(%s)",
-                    ([f"{kind}:user:{owner}" for kind in ("agents", "speech")],),
+                    ([f"{kind}:user:{owner}" for kind in ("agents", "speech", "calls")],),
                 )
         clips = db.execute(
             """SELECT user_id,key FROM requests WHERE saved_at <= now() - interval '24 hours'

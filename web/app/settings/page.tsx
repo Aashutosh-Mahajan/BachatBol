@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ExportData } from "@/components/ExportData";
 import { ProfileForm } from "@/components/ProfileForm";
 import { LegalLinks } from "@/components/Legal";
 import { RecoverySettingsSection } from "@/components/RecoverySettingsSection";
@@ -465,6 +466,7 @@ function Settings() {
           </button>
         </div>
       ) : null}
+      <ExportData lang={lang} />
       <LegalLinks lang={lang} />
     </div>
   );

@@ -26,6 +26,7 @@ import { showDate } from "./dates";
 import type {
   AffordabilityRequest,
   AffordabilityResponse,
+  AccountExport,
   CaptureManual,
   CaptureResult,
   CaptureStatus,
@@ -357,6 +358,17 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
     return { items: state.transactions.filter((item) => !item.deleted_at) } satisfies TransactionList;
   }
 
+  if (path === "/export" && method === "GET") {
+    return {
+      exported_at: new Date().toISOString(),
+      profile: state.profile,
+      transactions: state.transactions.filter((item) => !item.deleted_at),
+      drafts: state.drafts.filter((draft) => draft.status === "open"),
+      bills: [],
+      goals: [],
+    } satisfies AccountExport;
+  }
+
   const detailMatch = path.match(/^\/transactions\/([^/]+)$/);
   if (detailMatch && method === "GET") {
     const tx = state.transactions.find((item) => item.id === detailMatch[1]);
@@ -377,6 +389,19 @@ export async function mockFetch(path: string, init: RequestInit = {}, lang: Lang
         },
       ],
     } satisfies TransactionDetail;
+  }
+
+  if (detailMatch && (method === "PUT" || method === "DELETE")) {
+    const tx = state.transactions.find((item) => item.id === detailMatch[1] && !item.deleted_at);
+    if (!tx) throw Object.assign(new Error("NOT_FOUND"), { status: 404 });
+    if (headerValue(init, "If-Match") !== String(tx.version)) {
+      throw Object.assign(new Error("VERSION_CONFLICT"), { status: 409 });
+    }
+    if (method === "PUT") Object.assign(tx, JSON.parse(String(init.body)) as CaptureManual);
+    else tx.deleted_at = new Date().toISOString();
+    tx.version += 1;
+    saveState(state);
+    return method === "PUT" ? ({ transaction: tx, evidence: [] } satisfies TransactionDetail) : null;
   }
 
   const undoMatch = path.match(/^\/transactions\/([^/]+)\/undo$/);

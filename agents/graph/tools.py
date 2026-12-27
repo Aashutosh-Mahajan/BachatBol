@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from .state import ReadOnlyToolBackend
@@ -41,7 +42,7 @@ _MOVE_MONEY_RE = re.compile(
     re.IGNORECASE,
 )
 
-_MOVE_MONEY_HI_TERMS = (
+_MOVE_MONEY_TERMS = (
     "पैसे भेज",
     "रुपये भेज",
     "भेज दो",
@@ -51,6 +52,10 @@ _MOVE_MONEY_HI_TERMS = (
     "पेमेंट कर",
     "यूपीआई भेज",
     "खाते से काट",
+    "பணம் அனுப்பு", "அனுப்பி வை", "அனுப்பிவிடு", "பணம் செலுத்து", "টাকা পাঠাও", "পাঠিয়ে দাও", "পাঠিয়ে দিন",
+    "డబ్బు పంపు", "డబ్బులు పంపు", "పంపించు", "చెల్లించండి", "ಹಣ ಕಳುಹಿಸು", "ಕಳುಹಿಸಿ", "ಪಾವತಿ ಮಾಡಿ", "ಪಾವತಿಸಿ",
+    "പണം അയയ്ക്കൂ", "പണം അയക്കൂ", "അയച്ചു കൊടുക്ക", "അടയ്ക്കൂ", "पैसे पाठव", "पाठवून दे", "पाठवा", "पेमेंट करा",
+    "પૈસા મોકલ", "મોકલી દો", "ચૂકવી દો", "ਪੈਸੇ ਭੇਜ", "ਭੇਜ ਦਿਓ", "ਭੇਜ ਦੇ", "ਭੁਗਤਾਨ ਕਰ ਦਿਓ", "ଟଙ୍କା ପଠା", "ପଠାଇ ଦିଅ", "ପଇଠ କର",
 )
 
 
@@ -63,7 +68,8 @@ def is_money_move_request(text: str) -> bool:
         return False
     if _MOVE_MONEY_RE.search(cleaned):
         return True
-    return any(term in cleaned for term in _MOVE_MONEY_HI_TERMS)
+    plain = unicodedata.normalize("NFC", cleaned)
+    return any(unicodedata.normalize("NFC", term) in plain for term in _MOVE_MONEY_TERMS)
 
 
 class ForbiddenToolError(PermissionError):

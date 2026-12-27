@@ -12,6 +12,11 @@ export interface Contracts {
   ConsentRequest?: ConsentRequest;
   CaptureNotification?: CaptureNotification;
   CaptureManual?: CaptureManual;
+  CallStart?: CallStart;
+  CallTicket?: CallTicket;
+  CallAddress?: CallAddress;
+  CallAnswer?: CallAnswer;
+  CallFacts?: CallFacts;
   CaptureVoiceMeta?: CaptureVoiceMeta;
   CaptureImageMeta?: CaptureImageMeta;
   CaptureResult?: CaptureResult;
@@ -39,8 +44,13 @@ export interface Contracts {
   ForecastRequest?: ForecastRequest;
   Forecast?: Forecast;
   LeakList?: LeakList;
+  Recap?: Recap;
+  AccountExport?: AccountExport;
   Spending?: Spending;
+  ShopSuggestionList?: ShopSuggestionList;
   AgentAskRequest?: AgentAskRequest;
+  HeardQuestion?: HeardQuestion;
+  AgentReplyRequest?: AgentReplyRequest;
   AgentStep?: AgentStep;
   AgentAnswer?: AgentAnswer;
 }
@@ -183,6 +193,70 @@ export interface CaptureManual {
   essential: boolean;
   account_last4: string | null;
   event_time: string;
+}
+/**
+ * POST /calls. The Idempotency-Key becomes the call's id.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "CallStart".
+ */
+export interface CallStart {
+  language: "en-IN" | "hi-IN" | "bn-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "pa-IN" | "od-IN";
+}
+/**
+ * What the browser needs to start one call. It never holds the Sarvam key.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "CallTicket".
+ */
+export interface CallTicket {
+  call_id: string;
+  org_id: string;
+  workspace_id: string;
+  app_id: string;
+  version: number;
+  call_pass: string;
+  language_name: string;
+  max_seconds: number;
+}
+/**
+ * The one-time address of a call, in the form Sarvam's browser kit expects.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "CallAddress".
+ */
+export interface CallAddress {
+  url: string;
+  reference_id: string;
+}
+/**
+ * What a voice agent tool gets: one sentence written by code.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "CallAnswer".
+ */
+export interface CallAnswer {
+  message: string;
+}
+/**
+ * GET /calls/{id}. The exact sentences, to check against what was heard.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "CallFacts".
+ */
+export interface CallFacts {
+  active: boolean;
+  items: CallFact[];
+}
+/**
+ * A sentence given to the agent. price_paise is the price it heard, or null.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "CallFact".
+ */
+export interface CallFact {
+  text: string;
+  price_paise: number | null;
 }
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
@@ -819,6 +893,51 @@ export interface LeakPayment {
   amount_paise: number;
 }
 /**
+ * GET /recap?language=. The last seven days, today included. Code writes every line.
+ *
+ * previous_paise is null when no payment is older than the seven days before.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "Recap".
+ */
+export interface Recap {
+  from_day: string;
+  to_day: string;
+  total_paise: number;
+  previous_paise: number | null;
+  top_category:
+    | (
+        | "food"
+        | "groceries"
+        | "travel"
+        | "bills"
+        | "rent"
+        | "shopping"
+        | "health"
+        | "education"
+        | "entertainment"
+        | "transfer"
+        | "other"
+      )
+    | null;
+  lines: string[];
+  ledger_version: number;
+}
+/**
+ * GET /export. Everything the person can see in the app. No key, code or token.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "AccountExport".
+ */
+export interface AccountExport {
+  exported_at: string;
+  profile: Profile;
+  transactions: Transaction[];
+  drafts: Draft[];
+  bills: Bill[];
+  goals: Goal[];
+}
+/**
  * GET /spending?language=. This month so far, and last month up to the same day.
  *
  * not_enough_data: no payments from last month, so every last_month field is null.
@@ -860,12 +979,62 @@ export interface SpendingCategory {
   last_month_paise: number | null;
 }
 /**
+ * POST /shops/suggestions. Empty when there is nothing to mark, or nothing was clear.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ShopSuggestionList".
+ */
+export interface ShopSuggestionList {
+  items: ShopSuggestion[];
+}
+/**
+ * A category to check for a shop that has none. The person's tap saves it, nothing else does.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ShopSuggestion".
+ */
+export interface ShopSuggestion {
+  transaction: Transaction;
+  payments: number;
+  category:
+    | "food"
+    | "groceries"
+    | "travel"
+    | "bills"
+    | "rent"
+    | "shopping"
+    | "health"
+    | "education"
+    | "entertainment"
+    | "transfer"
+    | "other";
+  similar_to: string | null;
+}
+/**
  * This interface was referenced by `Contracts`'s JSON-Schema
  * via the `definition` "AgentAskRequest".
  */
 export interface AgentAskRequest {
   question: string;
   language: "en-IN" | "hi-IN" | "bn-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "pa-IN" | "od-IN";
+}
+/**
+ * POST /agents/heard: what Saaras heard, for the person to check. It is not stored.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "HeardQuestion".
+ */
+export interface HeardQuestion {
+  question: string;
+}
+/**
+ * The price a paused question is waiting for, as the person typed it.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "AgentReplyRequest".
+ */
+export interface AgentReplyRequest {
+  reply: string;
 }
 /**
  * SSE event `step`. Sent when the work really happens, never replayed or made up.
@@ -906,4 +1075,5 @@ export interface AgentAnswer {
   affordability: AffordabilityResponse | null;
   forecast: Forecast | null;
   leaks: LeakList | null;
+  waiting_for?: "price" | null;
 }

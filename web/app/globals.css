@@ -243,6 +243,7 @@ input, select {
 .tx, .lines li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1.5px solid rgba(246, 247, 249, 0.14); }
 .lines li span:first-child { min-width: 0; }
 .lines li span:last-child { flex: none; white-space: nowrap; }
+.tx-form { padding: 14px 0; border-top: 1.5px solid rgba(246, 247, 249, 0.14); }
 .row + .tx, h2 + .tx { margin-top: 10px; }
 .tx .muted { font-size: 15px; }
 .more { margin-top: 12px; }
@@ -277,6 +278,7 @@ input, select {
 .review-tx > * + * { margin-top: 8px; }
 
 /* Receipts and the coach */
+.pick-kind { border: 0; padding: 0; margin: 12px 0; min-width: 0; }
 .file-pick { position: relative; margin-top: 14px; cursor: pointer; }
 .file-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .file-pick.off { opacity: 0.55; }
@@ -287,6 +289,10 @@ input, select {
 .ask-consent .quiet { display: block; }
 .coach-panel summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .coach-panel ol { padding-left: 20px; }
+.call-panel > * + * { margin-top: 12px; }
+.call-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.call-panel ul { padding-left: 20px; }
+.call-panel li + li { margin-top: 8px; }
 .amt { font-size: 40px; font-weight: 450; font-stretch: 125%; letter-spacing: -0.05em; line-height: 1; }
 
 @media (max-width: 350px) {

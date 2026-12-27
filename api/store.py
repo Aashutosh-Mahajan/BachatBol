@@ -18,6 +18,20 @@ def required(row):
     return row
 
 
+def categorise(snapshot, draft):
+    """An uploaded or spoken draft uses the person's own choice for the shop, or a known name."""
+    from services.categories import guess, shop_key
+
+    p = draft["proposed"]
+    if p["direction"] != "debit" or p["txn_type"] not in ("spend", "unknown"):
+        return
+    learned = (snapshot.get("shop_categories") or {}).get(shop_key(p["merchant"]))
+    if learned:
+        p["category"] = learned
+    elif p["category"] in (None, "other"):
+        p["category"] = guess(p["merchant"]) or p["category"]
+
+
 class Store:
     def __init__(self, tenant: Tenant):
         self.db = tenant.db
@@ -149,6 +163,9 @@ class Store:
 
     def undo(self, tx_id, version):
         return self.call("undo", tx_id, version)
+
+    def edit(self, tx_id, version, body):
+        return self.call("edit", tx_id, version, body)
 
     def split(self, tx_id, version):
         return self.call("split", tx_id, version)

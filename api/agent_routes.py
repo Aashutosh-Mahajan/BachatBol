@@ -15,12 +15,14 @@ import services
 from agents.sarvam import SarvamClient
 from agents.team import format_sse, run_agent_team
 from agents.team.runner import _build_code_reply
+from agents.team.tools import extract_price_from_question, read_price_reply
 from contracts import models as m
 from services.money import SAMPLES, label
 
 from .db import set_owner
 from .errors import ApiError
 from .hosting import visitor
+from .paused import PausedQuestions
 from .replay import once
 from .routes import Key, Session
 from .speech import allow_request, say
@@ -198,8 +200,15 @@ def _saved_text_consent(settings, owner):
     return check
 
 
-def _events(settings, owner, answer_id, body, backend, client, reason, consent_check):
-    saved = False
+def _events(
+    settings, owner, answer_id, body, backend, client, reason, consent_check, paused=None, price=None
+):
+    """`paused` is the answer that asked for the price; the graph carries on from there."""
+    saved = finished = False
+    # Only a question without a price can pause, so only that one needs a place to wait.
+    saver = None
+    if paused or extract_price_from_question(body.question) is None:
+        saver = PausedQuestions(settings, owner)
     try:
         for event in run_agent_team(
             user_id=str(owner),
@@ -209,13 +218,19 @@ def _events(settings, owner, answer_id, body, backend, client, reason, consent_c
             sarvam=client,
             consent_flags=consent_check,
             answer_id=answer_id,
+            checkpointer=saver,
+            thread_id=saver and saver.thread(paused or answer_id),
+            price_paise=price,
         ):
             if event.type == "answer":
                 if reason and event.kind != "refused":
                     event = event.model_copy(update={"reduced_reason": reason})
                 _finish(settings, owner, answer_id, event, backend)
                 saved = True
+                finished = event.waiting_for is None
             yield format_sse(event)
+        if saver and finished:
+            saver.delete_thread(saver.thread(paused or answer_id))
     finally:
         if client:
             client.close()
@@ -255,6 +270,36 @@ def ask(request: Request, t: Session, key: Key, body: m.AgentAskRequest):
         return StreamingResponse(
             iter([format_sse(answer)]), media_type="text/event-stream", headers=HEADERS
         )
+    return _run(request, t, answer_id, body)
+
+
+@router.post("/agents/answers/{answer_id}/reply", response_class=StreamingResponse)
+def reply(request: Request, t: Session, key: Key, answer_id: UUID, body: m.AgentReplyRequest):
+    """Give the price a paused question asked for. The answer is worked out on today's numbers."""
+    digest = sha256(json.dumps([str(answer_id), body.reply], ensure_ascii=False).encode()).digest()
+    new_id, saved = _reserve(t.db, t.user_id, key, digest)
+    if saved:
+        return StreamingResponse(
+            iter([format_sse(m.AgentAnswer.model_validate(saved))]),
+            media_type="text/event-stream",
+            headers=HEADERS,
+        )
+    asked = required(
+        t.db.execute(
+            "SELECT answer FROM agent_answers WHERE id=%s AND user_id=%s AND answer IS NOT NULL",
+            (answer_id, t.user_id),
+        ).fetchone()
+    )[0]
+    if not PausedQuestions(request.app.state.settings, t.user_id).waiting(answer_id):
+        raise ApiError(404, "NOT_FOUND", "Record not found")
+    price = read_price_reply(body.reply)
+    if price is None:
+        raise ApiError(422, "VALIDATION", "Enter a price in rupees")
+    question = m.AgentAskRequest.model_construct(question="", language=asked["language"])
+    return _run(request, t, new_id, question, paused=answer_id, price=price)
+
+
+def _run(request, t, answer_id, body, **resume):
     consent_check = _saved_text_consent(request.app.state.settings, t.user_id)
     consented = consent_check()
     backend = LedgerBackend(
@@ -270,6 +315,7 @@ def ask(request: Request, t: Session, key: Key, body: m.AgentAskRequest):
         client,
         reason,
         consent_check,
+        **resume,
     )
     return StreamingResponse(
         _stream(request, events), media_type="text/event-stream", headers=HEADERS

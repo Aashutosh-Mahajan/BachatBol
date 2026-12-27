@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shell, useLang } from "@/components/Shell";
 import { SampleAlerts } from "@/components/SampleAlerts";
+import { CategorySelect, type Category } from "@/components/CategorySelect";
 import { ReceiptPanel } from "@/components/ReceiptPanel";
 import { VoicePanel } from "@/components/VoicePanel";
 import { api } from "@/lib/api";
@@ -18,20 +19,6 @@ import { beginWrite, finishWrite } from "@/lib/writeKey";
 const VOICE_INPUT = process.env.NEXT_PUBLIC_VOICE_INPUT === "1";
 const RECEIPTS = process.env.NEXT_PUBLIC_RECEIPTS === "1";
 
-const CATEGORIES = [
-  "food",
-  "groceries",
-  "travel",
-  "bills",
-  "rent",
-  "shopping",
-  "health",
-  "education",
-  "entertainment",
-  "transfer",
-  "other",
-] as const;
-
 export default function AddPage() {
   return (
     <Shell>
@@ -45,7 +32,7 @@ function AddForm() {
   const router = useRouter();
   const [amount, setAmount] = useState("");
   const [merchant, setMerchant] = useState("");
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("other");
+  const [category, setCategory] = useState<Category | null>(null);
   const [essential, setEssential] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,21 +147,16 @@ function AddForm() {
           setMerchant(e.target.value);
         }}
       />
-      <label htmlFor="category">{t(lang, "category")}</label>
-      <select
+      <CategorySelect
         id="category"
+        lang={lang}
         value={category}
-        onChange={(e) => {
+        empty="categoryAuto"
+        onChange={(next) => {
           editForm();
-          setCategory(e.target.value as (typeof CATEGORIES)[number]);
+          setCategory(next);
         }}
-      >
-        {CATEGORIES.map((key) => (
-          <option key={key} value={key}>
-            {t(lang, key)}
-          </option>
-        ))}
-      </select>
+      />
       <label className="check">
         <input
           type="checkbox"
