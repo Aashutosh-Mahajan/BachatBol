@@ -1,6 +1,6 @@
 FROM node:22-slim AS web
 WORKDIR /build
-COPY web/package*.json ./
+COPY web/package*.json web/.npmrc ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 # Which optional screens to show. Empty hides them.
