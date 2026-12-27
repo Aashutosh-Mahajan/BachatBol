@@ -1,44 +1,79 @@
 # BachatBol
 
-Log UPI spending with almost no effort, see what is safe to spend today, and ask
-"can I buy this?" to get BUY, WAIT or SKIP with the arithmetic, on screen and spoken in English or Hindi.
+**Know what is safe to spend today, and ask before you buy.**
 
-**Live demo: <https://bachatbol.vercel.app>** (sample data, no sign-up)
-**Film, 55 seconds: <https://x.com/MRTAG08/status/2136800803579130148>**
+BachatBol is a money helper for people in India who pay by UPI. It logs spending with very little typing, shows one
+number that is safe to spend today, and answers "can I buy this?" with **BUY**, **WAIT** until a date, or **SKIP**,
+always with the sums. It works in English and ten Indian languages.
 
-Built for the Sarvam Year-End Hackathon, track "Save More Money".
+[**Try the live demo**](https://bachatbol.vercel.app) (sample data, no sign-up) ·
+[Watch the 55-second film](https://x.com/MRTAG08/status/2136800803579130148) ·
+[Run it yourself](#run-it)
 
 | Home | Buy or Wait | Leaks |
 |---|---|---|
 | ![Home screen: ₹1,900 is safe to spend today](docs/images/home.png) | ![Answer screen: WAIT until 5 January 2027 for a ₹25,000 phone](docs/images/buy-or-wait.png) | ![Leaks screen: ₹8,844 a year could be kept](docs/images/leaks.png) |
 
-Pictures of the live demo on 26 December 2026. All data in them is invented.
+Built for the Sarvam Year-End Hackathon, track "Save More Money". All data in the pictures and the demo is invented.
 
-## Status, 26 December 2026
+## What it does
 
-| Part | State |
+- **Safe to spend today.** One amount, after bills, goals, a buffer and daily essentials, spread until payday.
+- **Buy or Wait.** Type or say an item and its price. If income or balance is missing, it asks instead of guessing.
+- **Easy logging.** Speak a payment, or add a receipt photo, UPI screenshot or bank statement. You check every payment before it is saved.
+- **One payment, counted once.** The UPI app and the bank both send an alert; BachatBol keeps one entry.
+- **Money leaks.** Repeated small payments, forgotten subscriptions and fees, with their yearly cost.
+- **Plans.** Goals, bills, a 30-day forecast and a weekly recap.
+- **A coach.** Ask by typing, by voice, or on a spoken call. It can only read your figures. It cannot move money.
+
+## What is live
+
+The code on `main` is newer than the live site.
+
+| Live at [bachatbol.vercel.app](https://bachatbol.vercel.app) | In the code, not live yet |
 |---|---|
-| Safe to spend, Buy or Wait, spending, leaks, forecast, goals, bills, review | Live |
-| Spoken answers in English and Hindi | Live, with a daily limit. After it, answers stay as text |
-| Screens in Hindi and nine more Indian languages | Live. Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi and Odia are marked Beta: no fluent reader has checked them |
-| Private accounts with a recovery code, email sign-in for fixed demo accounts, privacy pages | Live |
-| Spoken entry and spoken setup | Live, with a daily limit. Tested with computer voices, not yet with people |
-| Receipts and bank statements, one or two columns | Live, with a daily limit. Every payment waits in Review until you confirm it |
-| A coach for typed questions | Built, switched off on the live site: in its last test Sarvam 105B sent back an empty reply |
-| Android app | In the code. Today's build opens the web app. Reading payment alerts is written and unit tested, but switched off. An earlier signed build was opened on one Samsung phone with sample data. Not on Google Play |
+| Safe to spend, Buy or Wait, spending, leaks, forecast, goals, bills, review | Coach by typing, voice or call |
+| Spoken entry, spoken setup, receipts, bank statements | UPI screenshots and suggested categories |
+| Screens in 11 languages; spoken answers in English and Hindi | Spoken answers in all 11 languages |
+| Private accounts with a recovery code | Editing payments, weekly recap, data export, reminders in your own voice |
 
-### In the code, not live yet, 27 December 2026
+The Android app opens the web app. Reading payment alerts is written and unit tested but switched off, because it has
+not been checked on a real phone. [docs/features.md](docs/features.md) lists every feature and its state.
 
-Tested with real Sarvam calls on invented data (results below), but not by people speaking into phones, and the Android alerts not on a real phone.
+## How it uses Sarvam
 
-- The coach runs as a LangGraph graph. It can stop to ask for a price, then continue, and it takes spoken questions.
-- Spoken entries, coach questions and refusals work in all eleven languages.
-- UPI screenshots, next to receipts. A statement now says how many unclear rows were left out.
-- Categories: edit or delete a payment, shops you marked are remembered, and Sarvam can suggest a category for the others. Only shop names are sent, and nothing is saved until you tap it.
-- A weekly recap to read or hear, and an export of your data.
-- Android payment alerts in a separate build, off by default ([android/app/README.md](android/app/README.md)).
+| Product | Job in BachatBol | Code |
+|---|---|---|
+| Saaras | Turns a spoken payment or question into text | `agents/voice/`, `api/voice.py` |
+| Bulbul | Speaks answers and the recap | `agents/sarvam/`, `api/speech.py` |
+| Dictate | Fills in income, bills and goals from one recording | `agents/voice/`, `api/setup_voice.py` |
+| Document AI | Reads receipts, screenshots and statements | `agents/documents/`, `api/documents.py` |
+| Sarvam 105B | Chooses which figures to look up, and adds advice without numbers | `agents/team/`, `agents/graph/` |
+| Prism | Works out what a question is about, and suggests categories | `agents/team/`, `agents/shops.py` |
+| Token Factory | EmbeddingGemma 2 compares shop names; a backup model steps in for the coach | `agents/shops.py`, `agents/team/` |
+| Voice Agents | The spoken call with the coach | `api/call_routes.py`, `web/components/CallPanel.tsx` |
+| Content Studio | Goal reminders in your own voice, only with your consent | `api/own_voice.py` |
 
-[docs/features.md](docs/features.md) lists every feature with its state.
+Each was tried with real Sarvam calls on invented data. [The results, good and bad, are here](docs/testing.md#results-of-real-sarvam-calls).
+
+## How it works
+
+```mermaid
+flowchart LR
+  I[Voice, receipt, statement,<br/>alert or typing] --> D[Draft to check]
+  D --> L[Ledger<br/>one entry per payment]
+  L --> M[Money rules<br/>plain Python]
+  M --> A[Answer from a<br/>prewritten sentence]
+  A --> O[Screen and voice]
+  Q[Question] --> C[Coach agents<br/>read only]
+  C --> M
+```
+
+- **AI never does the money maths.** Plain Python does it in whole paise, and fills the amounts into prewritten sentences.
+- **Advice with a number in it is dropped.** The calculated answer still appears.
+- **It works when Sarvam does not.** Typed entries, safe to spend and verdicts need no AI.
+
+Built with Next.js, FastAPI, PostgreSQL, LangGraph and Kotlin. More in [docs/architecture.md](docs/architecture.md).
 
 ## Run it
 
@@ -50,97 +85,30 @@ export APP_PASSWORD="$(openssl rand -hex 24)"
 docker compose -f docker-compose.yml -f api/integration.yml up --build -d --wait
 ```
 
-The first build takes a few minutes. Then open <http://127.0.0.1:8000>. To stop it and delete its data:
+The first build takes a few minutes. Then open <http://127.0.0.1:8000>.
+
+This runs without any key, with the Sarvam features off. To turn them on, copy [.env.example](.env.example) to `.env`,
+add your Sarvam key, the daily limits and the `NEXT_PUBLIC_` switches, and run the last command again. Those features
+cost money. `.env` is ignored by git; never commit it.
+
+To stop the app and delete its data:
 
 ```bash
 docker compose -f docker-compose.yml -f api/integration.yml down -v
 ```
 
-The database keeps the passwords from its first start. Use the same two values again, or run the
-stop command before starting with new ones.
+The database keeps the passwords from its first start. Use the same two values again, or run the stop command first.
 
-## Try it in a minute
+### Try it in a minute
 
 1. Press **Try demo**. Safe today starts at ₹1,900.
 2. Under **Sample alerts**, send the UPI payment. Safe today drops to ₹1,400.
 3. Send the same alert again, then the bank's copy. Nothing changes: it is still one payment.
-4. Send the OTP and the scam message. Nothing leaves the browser. The card shows a recorded result, because the real check belongs on the phone.
+4. Send the OTP and the scam message. Nothing is added.
 5. Open **Buy or Wait** and ask about the headphones, the ₹25,000 phone and the scooter: BUY, WAIT and SKIP.
 6. Switch to हिन्दी.
 
-## How it works
-
-1. A payment alert becomes parsed fields. The server refuses raw message text.
-2. The server keeps one entry per payment, even when a UPI app and a bank both announce it. Unclear matches go to **Review**.
-3. Plain Python does all the money maths, in whole paise. AI models never produce an amount you see.
-4. Every line with a verdict or an amount is a prewritten sentence, filled in by code.
-5. Typed entries, safe-to-spend and verdicts work without Sarvam.
-
-## Documentation
-
-| Read | For |
-|---|---|
-| [docs/features.md](docs/features.md) | What each feature does, and whether it is live |
-| [docs/architecture.md](docs/architecture.md) | How the parts fit together, and the safety rules |
-| [docs/api.md](docs/api.md) | Calling the API, settings and limits |
-| [docs/testing.md](docs/testing.md) | Running every test |
-| [docs/deploy.md](docs/deploy.md) | Hosting |
-| [docs/PLAN.md](docs/PLAN.md) | The original plan, with the money formulas |
-| [AGENTS.md](AGENTS.md) | The product brief our AI coding agents worked from |
-
-## Sarvam
-
-| Product | Use | Code | State |
-|---|---|---|---|
-| Bulbul | Speaks the answer | `agents/sarvam/`, `api/speech.py` | Live in English and Hindi |
-| Sarvam 105B | Drafted the nine newer languages from our own fixed texts, and translated them back as a check | `contracts/sentences.json`, `web/lib/` | Done, waiting for fluent readers |
-| Sarvam 105B | Coach advice, with no numbers in it | `agents/team/`, `agents/graph/` | Switched off on the live site after an empty reply in the last test |
-| Saaras | Turns a spoken entry into a draft to review | `agents/voice/`, `api/voice.py` | Live |
-| Dictate | Fills in income, bills and goals from one recording | `agents/voice/`, `api/setup_voice.py` | Live |
-| Document AI | Reads receipts and statements into drafts | `agents/documents/`, `api/documents.py` | Live |
-| Prism | Works out what a question is about | `agents/team/` | Tested, switched off with the coach |
-| Token Factory | A backup model chooses which figures to look up when Sarvam 105B fails | `agents/team/` | Tested, switched off with the coach |
-| Prism and EmbeddingGemma 2 | Suggest a category for a shop you have not marked | `agents/shops.py`, `api/shop_routes.py` | Tested, not live yet |
-
-### Real tests of the code that is not live yet, 27 December 2026
-
-Invented data, computer voices, one try each unless noted.
-
-| Feature | Result |
-|---|---|
-| Coach, one buying question in each of 11 languages, twice | 22 of 22 gave the right verdict with advice that passed every check. Answers took 4 to 7 seconds. No empty replies from Sarvam 105B |
-| Spoken spend in 11 languages | 11 of 11 amounts right. In Tamil the word for tea was misheard, so its category was wrong |
-| Spoken setup | Income, bill and goal right |
-| UPI screenshot | Amount, shop and date right. When the payment was already saved, nothing was added |
-| Receipts and statements | 2 of 2 receipts, 6 of 6 rows in one column, 12 of 12 in two columns |
-| Suggested categories | Right for 3 unknown shops. None offered for a person's name |
-| Weekly recap and goal reminder in your own voice | Sound came back; nobody has judged how it sounds |
-
-### Real tests, 26 December 2026
-
-We sent invented files and questions to Sarvam. No real person's data was used.
-
-| Product | Result |
-|---|---|
-| Document AI | 10 receipt images and 3 statements. All 38 amounts and 38 dates it returned were right. The two images that are not receipts gave nothing. The third statement, printed in two columns, gave no rows, so its 12 payments were missed. After a fix, a second real test read all 12, with the right dates and directions |
-| Saaras | 12 of 12 short lines right, in English, Hindi and Hinglish |
-| Dictate | One English and one Hindi setup, both filled in correctly |
-| Prism, Sarvam 105B and the Token Factory backup | One question each, all three correct. In a later test of the whole coach, Sarvam 105B sent back an empty reply twice, so the coach stays off |
-
-Just before release we sent a few more invented samples through the version that is now live:
-
-| Feature | Result |
-|---|---|
-| Spoken entry | 2 of 2 amounts right, one English and one Hindi. The Hindi shop name came out wrong |
-| Spoken setup | 1 of 1 fully right |
-| Receipts | 2 of 2 right |
-| Statements | 6 of 6 rows in one column, 12 of 12 in two columns |
-
-The voice clips were computer voices, not people speaking into phones. We have not measured real speech yet.
-
-In the demo, the name of an item you type is never sent to be spoken. The line says "This item" instead.
-
-## Check it
+### Check it
 
 With the app running, and Python 3.12:
 
@@ -150,37 +118,38 @@ python3 -m venv .venv
 .venv/bin/python evals/e2e/run_e2e.py --base-url http://127.0.0.1:8000
 ```
 
-GitHub runs these same steps from a clean copy ([quickstart.yml](.github/workflows/quickstart.yml)). This runs the main flow through the public API with made-up data: 61 checks on totals, verdicts,
-retries, privacy and reply formats. Each run uses two of the 100 demo sessions one network can start per hour.
-`DEMO_SESSIONS_PER_HOUR` changes that limit.
+This makes 61 checks through the public API. GitHub runs the same steps from a clean copy. On 27 December 2026, 960
+server tests also passed, with one skipped, along with 189 format checks and 30 web test scripts.
+[docs/testing.md](docs/testing.md) explains how to run them.
 
-On 26 December these also passed: 1,007 Python tests and 23 web test scripts, with one more Python test skipped outside Linux.
+## Privacy and safety
 
-## Folders
-
-| Folder | Contents |
-|---|---|
-| `contracts/` | Shared data formats and prewritten sentences |
-| `services/` | Ledger and money rules |
-| `api/` | FastAPI server, database, sign-in, speech, voice and document endpoints |
-| `agents/` | Sarvam client, coach, voice and document readers, and their checks |
-| `web/` | Next.js web app |
-| `android/` | Android app and its payment alert parser |
-| `evals/` | Sample alerts, invented receipts and statements, and the end-to-end check |
+- Nothing from a private account goes to Sarvam until you allow it. BachatBol does not keep recordings or uploaded files. Sarvam keeps a recording of a call with the coach, and the app says so first.
+- Raw alert messages are refused by the server. OTPs and personal messages are not used.
+- Each account's rows are kept apart in the database, and deleting an account deletes its data.
+- Keys stay on the server. Everything in this repository is made up.
 
 ## Known gaps
 
-- Fluent readers have not checked the wording in the nine newer languages.
-- The coach is still off on the live site.
-- The live site does not read UPI screenshots yet, and its statement panel is in English and Hindi only.
-- How alike two shop names must be before a category is suggested rests on only 17 invented pairs.
-- The voice call with the coach is off. In real calls with computer-spoken questions, the agent understood English and all ten Indian languages, gave the sample figure correctly each time and refused to send money. The button on the screen worked in a browser. Real figures by voice are not tested: the agent's tools can only reach this code after it is online ([docs/voice-agent.md](docs/voice-agent.md)).
-- The published Android build does not read payment alerts, and they have not been checked on a real phone. In the demo you send sample alerts by hand.
-- Two-column statements have been tested with one real sample. Rows that are not clear are left out; the app says this can happen, but not how many. Where a statement prints no balance, a misread amount cannot be noticed, so check it in Review.
-- A salary row in that sample was labelled as a refund. Its amount and direction were right.
-- Voice has only been tested with computer voices.
-- The email accounts are for sample data only. Do not put real financial details in them.
+- Fluent readers have not checked the nine newer languages (all except English and Hindi).
+- Voice has only been tested with computer voices, not people.
+- The call with the coach has not been tested with real account figures. Its agent can only reach this code after it is deployed ([docs/voice-agent.md](docs/voice-agent.md)).
+- Payment alerts have not been checked on a real Android phone. In the demo you send sample alerts by hand.
+- Unclear rows in a bank statement are left out. The newer code says how many; the live site does not.
+- The email sign-in accounts are for sample data only.
 
-## Privacy
+## Find your way around
 
-Everything in this repo is made up: no real messages, people or payments. Keys stay on the server and are never committed.
+| Folder | Contents |
+|---|---|
+| `web/` | Next.js web app |
+| `api/` | FastAPI server, database, sign-in and uploads |
+| `services/` | Ledger and money rules |
+| `agents/` | Sarvam client, coach, voice and document readers |
+| `contracts/` | Shared data formats and prewritten sentences |
+| `android/` | Android app and payment alert parser |
+| `evals/` | Invented samples and the end-to-end check |
+
+Guides: [features](docs/features.md) · [architecture](docs/architecture.md) · [API and settings](docs/api.md) ·
+[testing](docs/testing.md) · [hosting](docs/deploy.md) · [voice agent](docs/voice-agent.md) ·
+[original plan](docs/PLAN.md) · [brief for our AI coding agents](AGENTS.md)
