@@ -218,3 +218,31 @@ def test_a_shop_called_self_is_spending() -> None:
         "02/12/2026 UPI to Self Dr 100.00 600.00\n03/12/2026 Self Transfer Dr 100.00 500.00\n"
     ).drafts
     assert [d.txn_type for d in drafts] == ["spend", "self_transfer", "self_transfer"]
+
+
+def test_a_statement_as_sarvam_reads_it() -> None:
+    """Made-up rows in the shape of a real reading, 27 Dec 2026."""
+    result = parse_statement_text(
+        "Period: 01/11/2026 to 30/11/2026\nOpening Balance: 18,250.00\n"
+        "Date | Narration | Chq/Ref No | Withdrawal (Dr) | Deposit (Cr) | Balance\n"
+        "01/11/2026 | UPI/DR/630500100001/ROHAN K/HDFC/rent | 630500100001 | 12,000.00 | 6,250.00\n"
+        "05/11/2026 | NEFT CR SAMPLE TECH SALARY NOV | SBINN52026110501 | 42,000.00 | 48,250.00\n"
+        "SAMPLE BANK Page 2 of 2\nPeriod: 01/11/2026 to 30/11/2026\n"
+        "06/11/2026 | BILLPAY MSEDCL ELECTRICITY | BD0611202601 | 1,840.00 | 46,410.00\n"
+        "07/11/2026 | POS REFUND 7 ELEVEN | 000000598765 | 100.00 | 46,510.00\n"
+        "08/11/2026 | UPI/SHOPPER STOP/shop@okaxis/630500100002 | 100.00 | 46,410.00\n"
+    )
+    assert "unproven_statement_row" not in result.warnings
+    assert [d.merchant for d in result.drafts] == [
+        "ROHAN K", "SAMPLE TECH SALARY NOV", "BILLPAY MSEDCL ELECTRICITY", "POS REFUND 7 ELEVEN",
+        result.drafts[4].merchant,
+    ]
+    assert "SHOPPER STOP" in result.drafts[4].merchant
+    assert result.drafts[0].ref_id == "630500100001"
+
+
+def test_a_payment_without_a_readable_amount_is_still_reported() -> None:
+    result = parse_statement_text(
+        "Opening Balance 1,000.00\n01/12/2026 UPI Cafe Dr 300.00 700.00\n02/12/2026 value 03/12/2026 UPI Shop ???\n"
+    )
+    assert "unproven_statement_row" in result.warnings
