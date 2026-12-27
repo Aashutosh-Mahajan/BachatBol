@@ -35,6 +35,8 @@ All settings are environment variables. The Sarvam features are off until their 
 | `VOICE_DAILY_CAP_PAISE` | 0 | Part of that for spoken entry |
 | `DICTATE_DAILY_CAP_PAISE` | 0 | Part of that for spoken setup |
 | `OWN_VOICE_DAILY_CAP_PAISE` | 0 | Part of that for goal reminders in the person's own voice |
+| `CALL_DAILY_CAP_PAISE` | 0 | Part of that for calls with the coach |
+| `VOICE_AGENT_API_KEY`, `_ORG_ID`, `_WORKSPACE_ID`, `_APP_ID`, `_VERSION` | unset | The voice agent for calls. Without all five, calls are off. Keep the key in a secret store |
 | `DOCUMENTS_DAILY_CAP_PAISE` | 0 | Part of that for receipts and statements |
 | `DOCUMENT_FINGERPRINT_KEY` | random | Set one fixed secret, or the same file can be read and charged twice |
 | `COACH_DAILY_CAP_PAISE` | a quarter of the shared limit | Part of that for the coach. One network may use a fifth of it |

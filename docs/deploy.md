@@ -193,6 +193,25 @@ python3 evals/e2e/run_e2e.py --base-url "$API_URL"
 - On a phone-width browser at the Vercel address: sample alerts, Review, an expired session and the language switch.
 - Spoken answers fail politely, with the text still shown, because the cap is 0.
 
+## Release notes: calls and the new features
+
+Migrations 051 and 052 run by themselves when the new API version starts. Everything below is off until it is set, so the
+order is: API, agent, then screens.
+
+1. **API.** Follow step 3 with the new commit, keeping the variables the service already has. Store the Voice Agents key
+   (from the owner, never in chat or a file in this repo) as a secret and give it to `$RUN_SA`, then set it as
+   `VOICE_AGENT_API_KEY`. Add `VOICE_AGENT_ORG_ID`, `VOICE_AGENT_WORKSPACE_ID`, `VOICE_AGENT_APP_ID` and
+   `CALL_DAILY_CAP_PAISE` (5000 is ₹50, about 4 calls of full length). Calls also count towards `SARVAM_DAILY_CAP_PAISE`.
+2. **Agent.** In the Sarvam dashboard, check that the draft's three tools use this API's address
+   ([voice-agent.md](voice-agent.md)). Commit the draft and put its number in `VOICE_AGENT_VERSION`. Version 2 only reads
+   sample sentences, so never use it for real accounts.
+3. **Screens.** Add these to the build command in step 4. A flag that is left out hides its feature, including the ones
+   that are live today: `NEXT_PUBLIC_VOICE_INPUT=1 NEXT_PUBLIC_VOICE_SETUP=1 NEXT_PUBLIC_RECEIPTS=1
+   NEXT_PUBLIC_STATEMENTS=1 NEXT_PUBLIC_COACH=1 NEXT_PUBLIC_OWN_VOICE=1 NEXT_PUBLIC_CALL_COACH=1`. Each also needs its
+   daily limit on the API ([api.md](api.md)).
+4. **Check.** In the demo, call the coach and ask what is safe to spend. The amount you hear must match Home, and the same
+   sentence must appear under "Exact answers from BachatBol".
+
 ## Undo
 
 ```bash
