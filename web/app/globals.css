@@ -56,6 +56,8 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .lang-pick { position: relative; margin: 0; white-space: nowrap; }
 /* The pill shows only the language name; the list with the Beta marks opens on top of it. */
 .lang-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; appearance: none; -webkit-appearance: none; color: transparent; }
+/* Windows draws the open list with the select's own colours, so it would be white on white. */
+.lang-pick select option { color: #17181a; background: #fff; }
 .lang-pick:focus-within { outline: 3px solid var(--coral); outline-offset: 2px; }
 .nav {
   position: fixed; z-index: 9; inset: auto 0 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
